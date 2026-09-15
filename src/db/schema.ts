@@ -1,0 +1,221 @@
+import type { AdapterAccountType } from "next-auth/adapters";
+import type { JSONContent } from "@tiptap/react";
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  customType,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  varchar,
+} from "drizzle-orm/pg-core";
+import type { DocumentWorkspace } from "../../lib/documents/workspace";
+import type { EditorPreferences } from "../../lib/editor-preferences";
+import type { ManuscriptStructure } from "../../lib/manuscript/types";
+import type { PlotSnapshot } from "../../lib/plot/types";
+
+export const users = pgTable("users", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  name: text("name"),
+  email: text("email").unique(),
+  emailVerified: timestamp("emailVerified", { mode: "date" }),
+  image: text("image"),
+});
+
+export const accounts = pgTable(
+  "accounts",
+  {
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").$type<AdapterAccountType>().notNull(),
+    provider: text("provider").notNull(),
+    providerAccountId: text("providerAccountId").notNull(),
+    refresh_token: text("refresh_token"),
+    access_token: text("access_token"),
+    expires_at: integer("expires_at"),
+    token_type: text("token_type"),
+    scope: text("scope"),
+    id_token: text("id_token"),
+    session_state: text("session_state"),
+  },
+  (account) => [
+    primaryKey({
+      columns: [account.provider, account.providerAccountId],
+    }),
+  ],
+);
+
+export const sessions = pgTable("sessions", {
+  sessionToken: text("sessionToken").primaryKey(),
+  userId: text("userId")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expires: timestamp("expires", { mode: "date" }).notNull(),
+});
+
+export const verificationTokens = pgTable(
+  "verificationTokens",
+  {
+    identifier: text("identifier").notNull(),
+    token: text("token").notNull(),
+    expires: timestamp("expires", { mode: "date" }).notNull(),
+  },
+  (verificationToken) => [
+    primaryKey({
+      columns: [verificationToken.identifier, verificationToken.token],
+    }),
+  ],
+);
+
+export const primaryRoles = ["reader", "author"] as const;
+export const proseStyles = [
+  "fast_paced",
+  "dense_reflective",
+  "experimental",
+] as const;
+
+export type PrimaryRole = (typeof primaryRoles)[number];
+export type ProseStyle = (typeof proseStyles)[number];
+
+export const userPreferences = pgTable("userPreferences", {
+  userId: text("userId")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  primaryRole: varchar("primaryRole", {
+    length: 32,
+    enum: primaryRoles,
+  }).notNull(),
+  favoriteGenres: text("favoriteGenres")
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
+  proseStyle: varchar("proseStyle", {
+    length: 64,
+    enum: proseStyles,
+  }).notNull(),
+  favoriteAuthors: text("favoriteAuthors")
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
+  onboardingCompleted: boolean("onboardingCompleted").notNull().default(true),
+  editor: jsonb("editor").$type<EditorPreferences>(),
+  createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+const bytea = customType<{ data: Uint8Array; driverData: unknown }>({
+  dataType() {
+    return "bytea";
+  },
+  toDriver(value) {
+    return Buffer.from(value);
+  },
+  fromDriver(value) {
+    if (value instanceof Uint8Array) return value;
+    if (Buffer.isBuffer(value)) return Uint8Array.from(value);
+    if (typeof value === "string") {
+      const hex = value.startsWith("\\x") ? value.slice(2) : value;
+      return Uint8Array.from(Buffer.from(hex, "hex"));
+    }
+    if (
+      value &&
+      typeof value === "object" &&
+      "data" in value &&
+      Array.isArray((value as { data: unknown }).data)
+    ) {
+      return Uint8Array.from((value as { data: number[] }).data);
+    }
+    return Uint8Array.from(Buffer.from(value as ArrayBuffer));
+  },
+});
+
+export const userAvatars = pgTable("userAvatars", {
+  userId: text("userId")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  bytes: bytea("bytes").notNull(),
+  mime: varchar("mime", { length: 16 }).notNull(),
+  updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const documents = pgTable(
+  "documents",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    structure: jsonb("structure").$type<ManuscriptStructure>().notNull(),
+    plot: jsonb("plot").$type<PlotSnapshot>(),
+    workspace: jsonb("workspace").$type<DocumentWorkspace>(),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("documents_userId_idx").on(table.userId),
+    index("documents_userId_updatedAt_idx").on(table.userId, table.updatedAt),
+  ],
+);
+
+export const chapters = pgTable(
+  "chapters",
+  {
+    id: text("id").primaryKey(),
+    manuscriptId: text("manuscriptId")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    content: jsonb("content").$type<JSONContent>().notNull(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [index("chapters_manuscriptId_idx").on(table.manuscriptId)],
+);
+
+export const tastingChapters = pgTable(
+  "tastingChapters",
+  {
+    chapterId: text("chapterId")
+      .primaryKey()
+      .references(() => chapters.id, { onDelete: "cascade" }),
+    manuscriptId: text("manuscriptId")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    authorId: text("authorId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    bookTitle: text("bookTitle").notNull(),
+    chapterTitle: text("chapterTitle").notNull(),
+    authorName: text("authorName").notNull(),
+    content: jsonb("content").$type<JSONContent>().notNull(),
+    excerpt: text("excerpt").notNull(),
+    wordCount: integer("wordCount").notNull(),
+    truncated: boolean("truncated").notNull().default(false),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("tastingChapters_manuscriptId_idx").on(table.manuscriptId),
+    index("tastingChapters_updatedAt_idx").on(table.updatedAt),
+  ],
+);
+
+export const dailyWords = pgTable(
+  "dailyWords",
+  {
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    date: date("date", { mode: "string" }).notNull(),
+    words: integer("words").notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.date] })],
+);

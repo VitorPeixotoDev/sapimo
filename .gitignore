@@ -36,6 +36,10 @@ yarn-error.log*
 # vercel
 .vercel
 
+# Hunspell files copied from dictionary-pt on postinstall
+/public/dictionaries/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+.neon

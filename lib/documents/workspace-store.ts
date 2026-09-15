@@ -1,0 +1,135 @@
+"use client";
+
+import {
+  DEFAULT_DOCUMENT_WORKSPACE,
+  sanitizeDocumentWorkspace,
+  type DocumentWorkspace,
+} from "@/lib/documents/workspace";
+import { updateDocumentWorkspace } from "@/src/actions/documents";
+
+const AUTOSAVE_MS = 800;
+const cache = new Map<string, DocumentWorkspace>();
+const seeds = new Map<string, DocumentWorkspace>();
+const listeners = new Map<string, Set<() => void>>();
+const pending = new Map<string, DocumentWorkspace>();
+const persistTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function notify(documentId: string) {
+  listeners.get(documentId)?.forEach((callback) => callback());
+}
+
+async function persistToServer(documentId: string, workspace: DocumentWorkspace) {
+  try {
+    const result = await updateDocumentWorkspace(documentId, workspace);
+    if (!result.ok) {
+      pending.set(documentId, workspace);
+    }
+  } catch {
+    pending.set(documentId, workspace);
+  }
+}
+
+function schedulePersist(documentId: string, workspace: DocumentWorkspace) {
+  pending.set(documentId, workspace);
+  const existing = persistTimers.get(documentId);
+  if (existing) clearTimeout(existing);
+
+  persistTimers.set(
+    documentId,
+    setTimeout(() => {
+      persistTimers.delete(documentId);
+      const next = pending.get(documentId);
+      if (!next) return;
+      pending.delete(documentId);
+      void persistToServer(documentId, next);
+    }, AUTOSAVE_MS),
+  );
+}
+
+export function seedDocumentWorkspace(
+  documentId: string,
+  workspace: DocumentWorkspace | null | undefined,
+) {
+  if (typeof window === "undefined") return;
+  if (cache.has(documentId)) return;
+  seeds.set(documentId, sanitizeDocumentWorkspace(workspace));
+}
+
+export function subscribeDocumentWorkspace(
+  documentId: string,
+  onStoreChange: () => void,
+) {
+  let set = listeners.get(documentId);
+  if (!set) {
+    set = new Set();
+    listeners.set(documentId, set);
+  }
+  set.add(onStoreChange);
+
+  function onLeave() {
+    flushDocumentWorkspace(documentId);
+  }
+
+  function onVisibility() {
+    if (document.visibilityState === "hidden") onLeave();
+  }
+
+  window.addEventListener("pagehide", onLeave);
+  document.addEventListener("visibilitychange", onVisibility);
+
+  return () => {
+    set.delete(onStoreChange);
+    window.removeEventListener("pagehide", onLeave);
+    document.removeEventListener("visibilitychange", onVisibility);
+  };
+}
+
+export function getDocumentWorkspace(
+  documentId: string,
+  initial?: DocumentWorkspace | null,
+): DocumentWorkspace {
+  const cached = cache.get(documentId);
+  if (cached) return cached;
+
+  const seeded = sanitizeDocumentWorkspace(
+    initial ?? seeds.get(documentId) ?? DEFAULT_DOCUMENT_WORKSPACE,
+  );
+  cache.set(documentId, seeded);
+  return seeded;
+}
+
+export function patchDocumentWorkspace(
+  documentId: string,
+  patch: Partial<DocumentWorkspace>,
+) {
+  const current = getDocumentWorkspace(documentId);
+  const next = sanitizeDocumentWorkspace({
+    sapienteRuns: patch.sapienteRuns
+      ? { ...current.sapienteRuns, ...patch.sapienteRuns }
+      : current.sapienteRuns,
+    sapienteCollapsed: patch.sapienteCollapsed
+      ? { ...current.sapienteCollapsed, ...patch.sapienteCollapsed }
+      : current.sapienteCollapsed,
+    annotationsOpen:
+      patch.annotationsOpen === undefined
+        ? current.annotationsOpen
+        : patch.annotationsOpen,
+  });
+  cache.set(documentId, next);
+  schedulePersist(documentId, next);
+  notify(documentId);
+  return next;
+}
+
+export function flushDocumentWorkspace(documentId: string) {
+  const timer = persistTimers.get(documentId);
+  if (timer) {
+    clearTimeout(timer);
+    persistTimers.delete(documentId);
+  }
+
+  const next = pending.get(documentId);
+  if (!next) return;
+  pending.delete(documentId);
+  void persistToServer(documentId, next);
+}

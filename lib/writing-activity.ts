@@ -1,0 +1,156 @@
+import { countWords, db, type DailyWordRecord } from "@/lib/db";
+import type { ManuscriptNode } from "@/lib/manuscript";
+
+export const ACTIVITY_LEVELS = 5;
+export const HEATMAP_WEEKS = 53;
+
+export function localDateKey(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function parseLocalDateKey(key: string) {
+  const [year, month, day] = key.split("-").map(Number);
+  return new Date(year ?? 0, (month ?? 1) - 1, day ?? 1);
+}
+
+export function formatWordCount(value: number) {
+  return new Intl.NumberFormat("pt-BR").format(value);
+}
+
+export function formatActivityDate(date: Date) {
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(date);
+}
+
+export function formatMonthLabel(date: Date) {
+  return new Intl.DateTimeFormat("pt-BR", { month: "short" })
+    .format(date)
+    .replace(".", "");
+}
+
+export function activityLevel(
+  words: number,
+  goal: number | null,
+): 0 | 1 | 2 | 3 | 4 | 5 {
+  if (words <= 0 || !goal) return 0;
+  return Math.min(ACTIVITY_LEVELS, Math.floor(words / goal)) as
+    | 0
+    | 1
+    | 2
+    | 3
+    | 4
+    | 5;
+}
+
+export function countManuscriptWords(
+  nodes: ManuscriptNode[],
+  active?: { id: string; text: string },
+): number {
+  let total = 0;
+  for (const node of nodes) {
+    if (node.type === "folder") {
+      total += countManuscriptWords(node.children, active);
+      continue;
+    }
+    if (active && node.id === active.id) {
+      total += countWords(active.text);
+    } else {
+      total += countWords(node.content);
+    }
+  }
+  return total;
+}
+
+export async function addDailyWords(delta: number) {
+  if (!Number.isFinite(delta) || delta <= 0) return;
+  const date = localDateKey();
+  const amount = Math.round(delta);
+  await db.transaction("rw", db.dailyWords, async () => {
+    const current = await db.dailyWords.get(date);
+    await db.dailyWords.put({
+      date,
+      words: (current?.words ?? 0) + amount,
+    });
+  });
+}
+
+export async function listDailyWords(): Promise<DailyWordRecord[]> {
+  return db.dailyWords.toArray();
+}
+
+export type HeatmapDay = {
+  key: string;
+  date: Date;
+  weekday: number;
+  inFuture: boolean;
+  isToday: boolean;
+};
+
+export type HeatmapMonthLabel = {
+  weekIndex: number;
+  label: string;
+};
+
+export function buildHeatmap(now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayKey = localDateKey(today);
+  const weekday = today.getDay();
+  const weekEnd = new Date(today);
+  weekEnd.setDate(today.getDate() + (6 - weekday));
+
+  const start = new Date(weekEnd);
+  start.setDate(weekEnd.getDate() - (HEATMAP_WEEKS * 7 - 1));
+
+  const days: HeatmapDay[] = [];
+  const cursor = new Date(start);
+
+  while (cursor <= weekEnd) {
+    const key = localDateKey(cursor);
+    days.push({
+      key,
+      date: new Date(cursor),
+      weekday: cursor.getDay(),
+      inFuture: cursor > today,
+      isToday: key === todayKey,
+    });
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  const weeks: HeatmapDay[][] = [];
+  for (let index = 0; index < days.length; index += 7) {
+    weeks.push(days.slice(index, index + 7));
+  }
+
+  const months: HeatmapMonthLabel[] = [];
+  weeks.forEach((week, weekIndex) => {
+    const monthStart = week.find((day) => day.date.getDate() === 1);
+    if (monthStart) {
+      months.push({
+        weekIndex,
+        label: formatMonthLabel(monthStart.date),
+      });
+      return;
+    }
+    if (weekIndex === 0) {
+      months.push({
+        weekIndex: 0,
+        label: formatMonthLabel(week[0]?.date ?? today),
+      });
+    }
+  });
+
+  return { days, weeks, months, todayKey };
+}
+
+export function activityCaption(words: number, date: Date) {
+  const when = formatActivityDate(date);
+  if (words <= 0) return `Nenhuma palavra em ${when}`;
+  if (words === 1) return `1 palavra em ${when}`;
+  return `${formatWordCount(words)} palavras em ${when}`;
+}

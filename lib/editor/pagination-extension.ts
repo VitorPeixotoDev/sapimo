@@ -1,0 +1,215 @@
+"use client";
+
+import { Extension } from "@tiptap/core";
+import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import {
+  WORD_PAGE_CLASS,
+  createWordFirstPageHeader,
+  createWordPaginationRoot,
+  existingWordPageCount,
+  measureWordPageCount,
+  refreshWordPageMinHeight,
+  syncWordPagination,
+} from "@/lib/editor/word-page";
+
+const paginationKey = new PluginKey<PaginationState>("wordPagination");
+const PAGE_META = "wordPagination";
+
+type PaginationState = {
+  decorations: DecorationSet;
+  pageCount: number;
+};
+
+type PaginationStorage = {
+  enabled: boolean;
+};
+
+declare module "@tiptap/core" {
+  interface Commands<ReturnType> {
+    wordPagination: {
+      enableWordPages: () => ReturnType;
+      disableWordPages: () => ReturnType;
+      refreshWordPages: () => ReturnType;
+    };
+  }
+}
+
+function applyEnabled(view: EditorView, enabled: boolean) {
+  const dom = view.dom;
+  if (enabled) {
+    dom.classList.add(WORD_PAGE_CLASS);
+    dom.removeAttribute("data-word-pages-disabled");
+    return;
+  }
+
+  dom.classList.remove(WORD_PAGE_CLASS);
+  dom.setAttribute("data-word-pages-disabled", "");
+  dom.style.minHeight = "";
+}
+
+function createDecorations(doc: ProseMirrorNode, pageCount: number, enabled: boolean) {
+  if (!enabled) return DecorationSet.empty;
+
+  const header = Decoration.widget(0, () => createWordFirstPageHeader(), {
+    side: -2,
+    ignoreSelection: true,
+    key: "word-first-header",
+  });
+
+  const pages = Decoration.widget(
+    0,
+    () => {
+      const root = createWordPaginationRoot();
+      syncWordPagination(root, pageCount);
+      return root;
+    },
+    { side: -1, ignoreSelection: true, key: `word-pages-${pageCount}` },
+  );
+
+  return DecorationSet.create(doc, [header, pages]);
+}
+
+function recount(view: EditorView, enabled: boolean) {
+  if (view.isDestroyed || !enabled || view.dom.offsetWidth <= 0) return;
+
+  const wanted = measureWordPageCount(view.dom);
+  const current = existingWordPageCount(view.dom) || 1;
+  if (wanted === current) {
+    refreshWordPageMinHeight(view.dom);
+    return;
+  }
+
+  view.dispatch(view.state.tr.setMeta(PAGE_META, wanted));
+}
+
+export const WordPagination = Extension.create<Record<string, never>, PaginationStorage>({
+  name: "wordPagination",
+
+  addStorage() {
+    return { enabled: true };
+  },
+
+  addCommands() {
+    return {
+      enableWordPages:
+        () =>
+        ({ editor }) => {
+          this.storage.enabled = true;
+          if (!editor.isDestroyed) {
+            applyEnabled(editor.view, true);
+            editor.view.dispatch(editor.state.tr.setMeta(PAGE_META, true));
+            requestAnimationFrame(() => recount(editor.view, true));
+          }
+          return true;
+        },
+      disableWordPages:
+        () =>
+        ({ editor }) => {
+          this.storage.enabled = false;
+          if (!editor.isDestroyed) {
+            applyEnabled(editor.view, false);
+            editor.view.dispatch(editor.state.tr.setMeta(PAGE_META, false));
+          }
+          return true;
+        },
+      refreshWordPages:
+        () =>
+        ({ editor }) => {
+          if (editor.isDestroyed || !this.storage.enabled) return true;
+          applyEnabled(editor.view, true);
+          requestAnimationFrame(() => recount(editor.view, true));
+          return true;
+        },
+    };
+  },
+
+  onCreate() {
+    applyEnabled(this.editor.view, this.storage.enabled);
+  },
+
+  onDestroy() {
+    applyEnabled(this.editor.view, false);
+  },
+
+  addProseMirrorPlugins() {
+    const extension = this;
+
+    return [
+      new Plugin({
+        key: paginationKey,
+        state: {
+          init: (_, state: EditorState) => ({
+            decorations: createDecorations(state.doc, 1, extension.storage.enabled),
+            pageCount: 1,
+          }),
+          apply(tr, old, _oldState, newState) {
+            const meta = tr.getMeta(PAGE_META) as number | boolean | undefined;
+            const enabled = extension.storage.enabled;
+            if (!enabled) {
+              return { decorations: DecorationSet.empty, pageCount: 1 };
+            }
+
+            let pageCount = old.pageCount;
+            if (typeof meta === "number" && meta >= 1) pageCount = meta;
+
+            if (meta !== undefined) {
+              return {
+                decorations: createDecorations(newState.doc, pageCount, true),
+                pageCount,
+              };
+            }
+
+            if (tr.docChanged) {
+              return {
+                decorations: old.decorations.map(tr.mapping, newState.doc),
+                pageCount,
+              };
+            }
+
+            return old;
+          },
+        },
+        props: {
+          decorations(state) {
+            return paginationKey.getState(state)?.decorations ?? DecorationSet.empty;
+          },
+        },
+        view: (view) => {
+          applyEnabled(view, extension.storage.enabled);
+          let frame = 0;
+          const queue = () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => {
+              recount(view, extension.storage.enabled);
+            });
+          };
+
+          const observer = new ResizeObserver(queue);
+          observer.observe(view.dom);
+          queue();
+
+          return {
+            update(current, prevState) {
+              applyEnabled(current, extension.storage.enabled);
+              if (!extension.storage.enabled) return;
+              const prev = paginationKey.getState(prevState);
+              const next = paginationKey.getState(current.state);
+              if (
+                current.state.doc !== prevState.doc ||
+                prev?.pageCount !== next?.pageCount
+              ) {
+                queue();
+              }
+            },
+            destroy() {
+              cancelAnimationFrame(frame);
+              observer.disconnect();
+            },
+          };
+        },
+      }),
+    ];
+  },
+});
