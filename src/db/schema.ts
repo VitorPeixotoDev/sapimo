@@ -208,6 +208,88 @@ export const tastingChapters = pgTable(
   ],
 );
 
+export const librarySaves = pgTable(
+  "librarySaves",
+  {
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    chapterId: text("chapterId")
+      .notNull()
+      .references(() => tastingChapters.chapterId, { onDelete: "cascade" }),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.chapterId] }),
+    index("librarySaves_userId_idx").on(table.userId),
+    index("librarySaves_chapterId_idx").on(table.chapterId),
+  ],
+);
+
+export const tastingViews = pgTable(
+  "tastingViews",
+  {
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    chapterId: text("chapterId")
+      .notNull()
+      .references(() => tastingChapters.chapterId, { onDelete: "cascade" }),
+    count: integer("count").notNull().default(1),
+    lastViewedAt: timestamp("lastViewedAt", { mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.chapterId] }),
+    index("tastingViews_chapterId_idx").on(table.chapterId),
+  ],
+);
+
+export const tastingComments = pgTable(
+  "tastingComments",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    chapterId: text("chapterId")
+      .notNull()
+      .references(() => tastingChapters.chapterId, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    quote: text("quote"),
+    paragraphIndex: integer("paragraphIndex"),
+    startOffset: integer("startOffset"),
+    endOffset: integer("endOffset"),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("tastingComments_chapterId_idx").on(table.chapterId),
+    index("tastingComments_createdAt_idx").on(table.createdAt),
+  ],
+);
+
+export const tastingRatings = pgTable(
+  "tastingRatings",
+  {
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    chapterId: text("chapterId")
+      .notNull()
+      .references(() => tastingChapters.chapterId, { onDelete: "cascade" }),
+    score: integer("score").notNull(),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.chapterId] }),
+    index("tastingRatings_chapterId_idx").on(table.chapterId),
+  ],
+);
+
 export const dailyWords = pgTable(
   "dailyWords",
   {

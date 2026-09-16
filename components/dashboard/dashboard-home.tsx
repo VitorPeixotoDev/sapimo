@@ -1,7 +1,6 @@
 import { BibliotecaPanel } from "@/components/dashboard/biblioteca-panel";
-import { DashboardSidebar } from "@/components/dashboard/dashboard-sidebar";
+import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { OriginaisPanel } from "@/components/dashboard/originais-panel";
-import { PaperScene } from "@/components/shell/paper-scene";
 import type { AuthUser } from "@/lib/auth/types";
 import type { DashboardSection } from "@/lib/dashboard/section";
 import type { DocumentListItem } from "@/lib/documents/types";
@@ -15,6 +14,7 @@ export function DashboardHome({
   preferences,
   section,
   tastings,
+  savedTastings,
 }: {
   user: AuthUser;
   documents: DocumentListItem[];
@@ -22,23 +22,25 @@ export function DashboardHome({
   preferences: LiteraryPreferences;
   section: DashboardSection;
   tastings: TastingListItem[];
+  savedTastings: TastingListItem[];
 }) {
   return (
-    <PaperScene>
-      <div className="flex h-dvh min-h-dvh w-full flex-col overflow-hidden bg-white/40 backdrop-blur-lg md:flex-row">
-        <DashboardSidebar
+    <DashboardShell
+      user={user}
+      preferences={preferences}
+      section={section}
+      hasSavedTastings={savedTastings.length > 0}
+    >
+      {section === "originais" ? (
+        <OriginaisPanel documents={documents} dailyWords={dailyWords} />
+      ) : (
+        <BibliotecaPanel
           user={user}
           preferences={preferences}
-          section={section}
+          tastings={tastings}
+          savedTastings={savedTastings}
         />
-        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-6 sm:p-8">
-          {section === "originais" ? (
-            <OriginaisPanel documents={documents} dailyWords={dailyWords} />
-          ) : (
-            <BibliotecaPanel preferences={preferences} tastings={tastings} />
-          )}
-        </div>
-      </div>
-    </PaperScene>
+      )}
+    </DashboardShell>
   );
 }
