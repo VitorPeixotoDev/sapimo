@@ -146,7 +146,7 @@ export function OriginaisPanel({
       {isImporting ? (
         <p className="text-sm text-ink/60">Sincronizando textos locais…</p>
       ) : documents.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-3xl border border-white/50 bg-white/50 px-6 py-20 text-center shadow-sm shadow-black/5 backdrop-blur-md">
+        <div className="mb-28 flex flex-col items-center justify-center rounded-3xl border border-white/50 bg-white/50 px-6 py-20 text-center shadow-sm shadow-black/5 backdrop-blur-md">
           <FileText className="size-8 text-ink/35" strokeWidth={1.4} />
           <p className="mt-4 text-base font-medium text-ink">
             Nenhum original ainda
@@ -156,7 +156,7 @@ export function OriginaisPanel({
           </p>
         </div>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ul className="grid gap-3 pb-28 sm:grid-cols-2">
           {documents.map((doc) => (
             <li key={doc.id}>
               <OriginalCard

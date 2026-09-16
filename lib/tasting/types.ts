@@ -1,14 +1,43 @@
+import type { TastingRatingScore } from "@/lib/tasting/rating";
+
 export type TastingListItem = {
   chapterId: string;
   bookTitle: string;
   chapterTitle: string;
+  authorId: string;
   authorName: string;
+  authorImage: string | null;
   excerpt: string;
   wordCount: number;
   truncated: boolean;
+  createdAt: string;
   updatedAt: string;
+  saved: boolean;
+  own: boolean;
+  templateId: string;
+  authorFavoriteAuthors: string[];
+  authorFavoriteGenres: string[];
+  saveCount: number;
+  viewCount: number;
+  commentCount: number;
+  shareCount: number;
+};
+
+export type TastingComment = {
+  id: string;
+  body: string;
+  quote: string | null;
+  paragraphIndex: number | null;
+  startOffset: number | null;
+  endOffset: number | null;
+  createdAt: string;
+  authorName: string;
+  authorImage: string | null;
+  own: boolean;
 };
 
 export type TastingChapter = TastingListItem & {
   paragraphs: string[];
+  comments: TastingComment[];
+  rating: TastingRatingScore | null;
 };

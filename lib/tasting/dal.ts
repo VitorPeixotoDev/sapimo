@@ -1,8 +1,9 @@
 import { cache } from "react";
 import type { JSONContent } from "@tiptap/react";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { avatarSrc } from "@/lib/avatar/constants";
 import { EMPTY_DOCUMENT_CONTENT } from "@/lib/documents/types";
 import {
   collectDocumentTitles,
@@ -17,15 +18,27 @@ import {
   tastingExcerptFromContent,
   truncateJsonContent,
 } from "@/lib/tasting/content";
+import { isTastingRatingScore } from "@/lib/tasting/rating";
 import type { TastingChapter, TastingListItem } from "@/lib/tasting/types";
 import { db } from "@/src/db";
 import {
   chapters,
   documents,
+  librarySaves,
   tastingChapters,
+  tastingComments,
+  tastingRatings,
+  tastingViews,
+  userAvatars,
+  userPreferences,
   users,
 } from "@/src/db/schema";
 import type { ManuscriptStructure } from "@/lib/manuscript/types";
+
+function asCount(value: number | string | null | undefined) {
+  const count = Number(value);
+  return Number.isFinite(count) ? count : 0;
+}
 
 const FALLBACK_AUTHOR = "Autor";
 
@@ -63,6 +76,122 @@ function displayAuthorName(name: string | null | undefined, stored?: string) {
   return FALLBACK_AUTHOR;
 }
 
+function resolveAuthorImage(
+  authorId: string,
+  avatarUpdatedAt: Date | null,
+  oauthImage: string | null,
+) {
+  if (avatarUpdatedAt) return avatarSrc(authorId, avatarUpdatedAt);
+  return oauthImage;
+}
+
+const tastingListSelect = {
+  chapterId: tastingChapters.chapterId,
+  bookTitle: tastingChapters.bookTitle,
+  chapterTitle: tastingChapters.chapterTitle,
+  authorId: tastingChapters.authorId,
+  storedAuthorName: tastingChapters.authorName,
+  authorName: users.name,
+  oauthImage: users.image,
+  avatarUpdatedAt: sql<Date | null>`${userAvatars.updatedAt}`.as(
+    "avatarUpdatedAt",
+  ),
+  excerpt: tastingChapters.excerpt,
+  wordCount: tastingChapters.wordCount,
+  truncated: tastingChapters.truncated,
+  createdAt: tastingChapters.createdAt,
+  updatedAt: tastingChapters.updatedAt,
+  savedAt: sql<Date | null>`${librarySaves.createdAt}`.as("savedAt"),
+  templateId: sql<string>`coalesce(${documents.structure}->>'templateId', 'freeform')`.as(
+    "templateId",
+  ),
+  authorFavoriteAuthors: userPreferences.favoriteAuthors,
+  authorFavoriteGenres: userPreferences.favoriteGenres,
+  authorOnboardingCompleted: userPreferences.onboardingCompleted,
+  saveCount: sql<number>`(select count(*)::int from "librarySaves" where "chapterId" = ${tastingChapters.chapterId})`.as(
+    "saveCount",
+  ),
+  viewCount: sql<number>`(select coalesce(sum("count"), 0)::int from "tastingViews" where "chapterId" = ${tastingChapters.chapterId})`.as(
+    "viewCount",
+  ),
+  commentCount: sql<number>`(select count(*)::int from "tastingComments" where "chapterId" = ${tastingChapters.chapterId})`.as(
+    "commentCount",
+  ),
+  shareCount: sql<number>`(select count(*)::int from "tastingChapters" as "sharedTastings" where "sharedTastings"."manuscriptId" = ${tastingChapters.manuscriptId})`.as(
+    "shareCount",
+  ),
+};
+
+function mapTastingListItem(
+  row: {
+    chapterId: string;
+    bookTitle: string;
+    chapterTitle: string;
+    authorId: string;
+    storedAuthorName: string;
+    authorName: string | null;
+    oauthImage: string | null;
+    avatarUpdatedAt: Date | null;
+    excerpt: string;
+    wordCount: number;
+    truncated: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+    savedAt: Date | null;
+    templateId: string | null;
+    authorFavoriteAuthors: string[] | null;
+    authorFavoriteGenres: string[] | null;
+    authorOnboardingCompleted: boolean | null;
+    saveCount: number | string | null;
+    viewCount: number | string | null;
+    commentCount: number | string | null;
+    shareCount: number | string | null;
+  },
+  userId: string,
+): TastingListItem {
+  const prefsReady = Boolean(row.authorOnboardingCompleted);
+
+  return {
+    chapterId: row.chapterId,
+    bookTitle: row.bookTitle,
+    chapterTitle: row.chapterTitle,
+    authorId: row.authorId,
+    authorName: displayAuthorName(row.authorName, row.storedAuthorName),
+    authorImage: resolveAuthorImage(
+      row.authorId,
+      row.avatarUpdatedAt,
+      row.oauthImage,
+    ),
+    excerpt: row.excerpt,
+    wordCount: row.wordCount,
+    truncated: row.truncated,
+    createdAt: toIso(row.createdAt),
+    updatedAt: toIso(row.updatedAt),
+    saved: Boolean(row.savedAt),
+    own: row.authorId === userId,
+    templateId: row.templateId?.trim() || "freeform",
+    authorFavoriteAuthors: prefsReady ? (row.authorFavoriteAuthors ?? []) : [],
+    authorFavoriteGenres: prefsReady ? (row.authorFavoriteGenres ?? []) : [],
+    saveCount: asCount(row.saveCount),
+    viewCount: asCount(row.viewCount),
+    commentCount: asCount(row.commentCount),
+    shareCount: asCount(row.shareCount),
+  };
+}
+
+function tastingJoins(userId: string) {
+  return {
+    users: eq(users.id, tastingChapters.authorId),
+    avatars: eq(userAvatars.userId, tastingChapters.authorId),
+    saves: and(
+      eq(librarySaves.chapterId, tastingChapters.chapterId),
+      eq(librarySaves.userId, userId),
+    ),
+    manuscripts: eq(documents.id, tastingChapters.manuscriptId),
+    authorPrefs: eq(userPreferences.userId, tastingChapters.authorId),
+  };
+}
+
 export async function listTastingChapterIds(manuscriptId: string) {
   if (!manuscriptId) return [];
 
@@ -76,77 +205,306 @@ export async function listTastingChapterIds(manuscriptId: string) {
 
 export const listPublicTastingChapters = cache(
   async (): Promise<TastingListItem[]> => {
-    await requireUserId();
+    const userId = await requireUserId();
+    const joins = tastingJoins(userId);
 
     const rows = await db
-      .select({
-        chapterId: tastingChapters.chapterId,
-        bookTitle: tastingChapters.bookTitle,
-        chapterTitle: tastingChapters.chapterTitle,
-        storedAuthorName: tastingChapters.authorName,
-        authorName: users.name,
-        excerpt: tastingChapters.excerpt,
-        wordCount: tastingChapters.wordCount,
-        truncated: tastingChapters.truncated,
-        updatedAt: tastingChapters.updatedAt,
-      })
+      .select(tastingListSelect)
       .from(tastingChapters)
-      .innerJoin(users, eq(users.id, tastingChapters.authorId))
+      .innerJoin(users, joins.users)
+      .innerJoin(documents, joins.manuscripts)
+      .leftJoin(userAvatars, joins.avatars)
+      .leftJoin(userPreferences, joins.authorPrefs)
+      .leftJoin(librarySaves, joins.saves)
       .orderBy(desc(tastingChapters.updatedAt));
 
-    return rows.map((row) => ({
-      chapterId: row.chapterId,
-      bookTitle: row.bookTitle,
-      chapterTitle: row.chapterTitle,
-      authorName: displayAuthorName(row.authorName, row.storedAuthorName),
-      excerpt: row.excerpt,
-      wordCount: row.wordCount,
-      truncated: row.truncated,
-      updatedAt: toIso(row.updatedAt),
-    }));
+    return rows.map((row) => mapTastingListItem(row, userId));
+  },
+);
+
+export const listAuthorTastingChapters = cache(
+  async (authorId: string): Promise<TastingListItem[]> => {
+    const userId = await requireUserId();
+    if (!authorId) return [];
+    const joins = tastingJoins(userId);
+
+    const rows = await db
+      .select(tastingListSelect)
+      .from(tastingChapters)
+      .innerJoin(users, joins.users)
+      .innerJoin(documents, joins.manuscripts)
+      .leftJoin(userAvatars, joins.avatars)
+      .leftJoin(userPreferences, joins.authorPrefs)
+      .leftJoin(librarySaves, joins.saves)
+      .where(eq(tastingChapters.authorId, authorId))
+      .orderBy(desc(tastingChapters.updatedAt));
+
+    return rows.map((row) => mapTastingListItem(row, userId));
+  },
+);
+
+export const listSavedTastingChapters = cache(
+  async (): Promise<TastingListItem[]> => {
+    const userId = await requireUserId();
+    const joins = tastingJoins(userId);
+
+    const rows = await db
+      .select(tastingListSelect)
+      .from(librarySaves)
+      .innerJoin(
+        tastingChapters,
+        eq(tastingChapters.chapterId, librarySaves.chapterId),
+      )
+      .innerJoin(users, joins.users)
+      .innerJoin(documents, joins.manuscripts)
+      .leftJoin(userAvatars, joins.avatars)
+      .leftJoin(userPreferences, joins.authorPrefs)
+      .where(eq(librarySaves.userId, userId))
+      .orderBy(desc(librarySaves.createdAt));
+
+    return rows.map((row) => mapTastingListItem(row, userId));
   },
 );
 
 export async function getPublicTastingChapter(
   chapterId: string,
 ): Promise<TastingChapter | null> {
-  await requireUserId();
+  const userId = await requireUserId();
   if (!chapterId) return null;
+  const joins = tastingJoins(userId);
 
   const [row] = await db
     .select({
-      chapterId: tastingChapters.chapterId,
-      bookTitle: tastingChapters.bookTitle,
-      chapterTitle: tastingChapters.chapterTitle,
-      storedAuthorName: tastingChapters.authorName,
-      authorName: users.name,
-      excerpt: tastingChapters.excerpt,
-      wordCount: tastingChapters.wordCount,
-      truncated: tastingChapters.truncated,
-      updatedAt: tastingChapters.updatedAt,
+      ...tastingListSelect,
       content: tastingChapters.content,
     })
-    .from(tastingChapters)
-    .innerJoin(users, eq(users.id, tastingChapters.authorId))
-    .where(eq(tastingChapters.chapterId, chapterId))
+      .from(tastingChapters)
+      .innerJoin(users, joins.users)
+      .innerJoin(documents, joins.manuscripts)
+      .leftJoin(userAvatars, joins.avatars)
+      .leftJoin(userPreferences, joins.authorPrefs)
+      .leftJoin(librarySaves, joins.saves)
+      .where(eq(tastingChapters.chapterId, chapterId))
     .limit(1);
 
   if (!row) return null;
 
   const content = asJSONContent(row.content) ?? EMPTY_DOCUMENT_CONTENT;
   const paragraphs = contentToParagraphs(content);
+  const item = mapTastingListItem(row, userId);
+  const comments = await listTastingComments(chapterId, userId);
+  const rating = await getTastingRating(chapterId, userId);
 
   return {
-    chapterId: row.chapterId,
-    bookTitle: row.bookTitle,
-    chapterTitle: row.chapterTitle,
-    authorName: displayAuthorName(row.authorName, row.storedAuthorName),
-    excerpt: row.excerpt,
-    wordCount: row.wordCount,
-    truncated: row.truncated,
-    updatedAt: toIso(row.updatedAt),
+    ...item,
     paragraphs: paragraphs.length > 0 ? paragraphs : [row.excerpt].filter(Boolean),
+    comments,
+    rating,
   };
+}
+
+export async function recordTastingView(chapterId: string) {
+  const userId = await requireUserId();
+  if (!chapterId) return;
+
+  const now = new Date();
+  await db
+    .insert(tastingViews)
+    .values({
+      userId,
+      chapterId,
+      count: 1,
+      lastViewedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [tastingViews.userId, tastingViews.chapterId],
+      set: {
+        count: sql`${tastingViews.count} + 1`,
+        lastViewedAt: now,
+      },
+    });
+}
+
+export async function addTastingComment(
+  chapterId: string,
+  body: string,
+  quote?: {
+    quote: string;
+    paragraphIndex: number;
+    startOffset: number;
+    endOffset: number;
+  },
+) {
+  const userId = await requireUserId();
+  const text = body.trim().slice(0, 280);
+
+  if (!chapterId) {
+    return { ok: false as const, error: "Texto inválido." };
+  }
+
+  if (text.length < 2) {
+    return { ok: false as const, error: "Escreva um comentário um pouco mais longo." };
+  }
+
+  const [tasting] = await db
+    .select({ chapterId: tastingChapters.chapterId })
+    .from(tastingChapters)
+    .where(eq(tastingChapters.chapterId, chapterId))
+    .limit(1);
+
+  if (!tasting) {
+    return { ok: false as const, error: "Este trecho não está mais disponível." };
+  }
+
+  const anchor = sanitizeQuoteAnchor(quote);
+
+  const [comment] = await db
+    .insert(tastingComments)
+    .values({
+      chapterId,
+      userId,
+      body: text,
+      quote: anchor?.quote ?? null,
+      paragraphIndex: anchor?.paragraphIndex ?? null,
+      startOffset: anchor?.startOffset ?? null,
+      endOffset: anchor?.endOffset ?? null,
+      createdAt: new Date(),
+    })
+    .returning({ id: tastingComments.id });
+
+  if (!comment) {
+    return { ok: false as const, error: "Não foi possível comentar." };
+  }
+
+  return { ok: true as const, id: comment.id };
+}
+
+function sanitizeQuoteAnchor(quote?: {
+  quote: string;
+  paragraphIndex: number;
+  startOffset: number;
+  endOffset: number;
+}) {
+  if (!quote) return null;
+  const text = quote.quote.replace(/\s+/g, " ").trim().slice(0, 800);
+  if (text.length < 4) return null;
+  if (
+    !Number.isInteger(quote.paragraphIndex) ||
+    quote.paragraphIndex < 0 ||
+    !Number.isInteger(quote.startOffset) ||
+    !Number.isInteger(quote.endOffset) ||
+    quote.startOffset < 0 ||
+    quote.endOffset <= quote.startOffset
+  ) {
+    return null;
+  }
+  return {
+    quote: text,
+    paragraphIndex: quote.paragraphIndex,
+    startOffset: quote.startOffset,
+    endOffset: quote.endOffset,
+  };
+}
+
+async function listTastingComments(chapterId: string, userId: string) {
+  const rows = await db
+    .select({
+      id: tastingComments.id,
+      body: tastingComments.body,
+      quote: tastingComments.quote,
+      paragraphIndex: tastingComments.paragraphIndex,
+      startOffset: tastingComments.startOffset,
+      endOffset: tastingComments.endOffset,
+      createdAt: tastingComments.createdAt,
+      authorName: users.name,
+      oauthImage: users.image,
+      avatarUpdatedAt: sql<Date | null>`${userAvatars.updatedAt}`.as(
+        "avatarUpdatedAt",
+      ),
+      authorId: tastingComments.userId,
+    })
+    .from(tastingComments)
+    .innerJoin(users, eq(users.id, tastingComments.userId))
+    .leftJoin(userAvatars, eq(userAvatars.userId, tastingComments.userId))
+    .where(eq(tastingComments.chapterId, chapterId))
+    .orderBy(desc(tastingComments.createdAt))
+    .limit(20);
+
+  return rows.map((row) => ({
+    id: row.id,
+    body: row.body,
+    quote: row.quote,
+    paragraphIndex: row.paragraphIndex,
+    startOffset: row.startOffset,
+    endOffset: row.endOffset,
+    createdAt: toIso(row.createdAt),
+    authorName: displayAuthorName(row.authorName),
+    authorImage: resolveAuthorImage(
+      row.authorId,
+      row.avatarUpdatedAt,
+      row.oauthImage,
+    ),
+    own: row.authorId === userId,
+  }));
+}
+
+async function getTastingRating(chapterId: string, userId: string) {
+  const [row] = await db
+    .select({ score: tastingRatings.score })
+    .from(tastingRatings)
+    .where(
+      and(
+        eq(tastingRatings.chapterId, chapterId),
+        eq(tastingRatings.userId, userId),
+      ),
+    )
+    .limit(1);
+
+  if (!row || !isTastingRatingScore(row.score)) return null;
+  return row.score;
+}
+
+export async function upsertTastingRating(
+  chapterId: string,
+  score: number,
+) {
+  const userId = await requireUserId();
+  if (!chapterId) {
+    return { ok: false as const, error: "Texto inválido." };
+  }
+  if (!isTastingRatingScore(score)) {
+    return { ok: false as const, error: "Avaliação inválida." };
+  }
+
+  const [tasting] = await db
+    .select({ chapterId: tastingChapters.chapterId })
+    .from(tastingChapters)
+    .where(eq(tastingChapters.chapterId, chapterId))
+    .limit(1);
+
+  if (!tasting) {
+    return { ok: false as const, error: "Este trecho não está mais disponível." };
+  }
+
+  const now = new Date();
+  await db
+    .insert(tastingRatings)
+    .values({
+      userId,
+      chapterId,
+      score,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [tastingRatings.userId, tastingRatings.chapterId],
+      set: {
+        score,
+        updatedAt: now,
+      },
+    });
+
+  return { ok: true as const, score };
 }
 
 export async function setOwnedChapterTasting(

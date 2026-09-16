@@ -515,6 +515,25 @@
   animation: word-goal-celebrate 700ms ease-out;
 }
 
+.tasting-rating-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #232421;
+  border: 0;
+  box-shadow: 0 1px 2px rgb(35 36 33 / 0.18);
+}
+
+.tasting-rating-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #232421;
+  border: 0;
+  box-shadow: 0 1px 2px rgb(35 36 33 / 0.18);
+}
+
 .react-flow {
   width: 100%;
   height: 100%;
