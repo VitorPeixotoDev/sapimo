@@ -11,7 +11,15 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { BookOpen, Loader2, LogOut, PenLine, Pencil, ArrowLeft } from "lucide-react";
+import {
+  ArrowLeft,
+  BookOpen,
+  ChevronLeft,
+  Loader2,
+  LogOut,
+  PenLine,
+  Pencil,
+} from "lucide-react";
 import { AuthorSearch } from "@/components/onboarding/author-search";
 import { compressAvatar } from "@/lib/avatar/compress";
 import { AVATAR_ACCEPT } from "@/lib/avatar/constants";
@@ -190,7 +198,9 @@ function ProfileEditorOverlay({
   }, []);
 
   useEffect(() => {
-    nameRef.current?.focus();
+    if (window.matchMedia("(min-width: 768px)").matches) {
+      nameRef.current?.focus();
+    }
   }, []);
 
   useEffect(() => {
@@ -363,10 +373,21 @@ function ProfileEditorOverlay({
         aria-labelledby={titleId}
         aria-modal="true"
         role="dialog"
-        className="relative z-10 flex h-full min-h-0 w-full overflow-hidden bg-white/40 backdrop-blur-lg"
+        className="relative z-10 flex h-full min-h-0 w-full flex-col overflow-hidden bg-white/40 backdrop-blur-lg md:flex-row"
         inert={leaving ? true : undefined}
       >
-        <aside className="flex h-full w-44 shrink-0 flex-col border-r border-white/40 sm:w-64">
+        <h2 id={titleId} className="sr-only">
+          Editar o seu perfil
+        </h2>
+        <MobileProfileChrome
+          sections={PROFILE_SECTIONS}
+          activeSection={activeSection}
+          pending={pending}
+          onClose={onClose}
+          onSection={scrollToSection}
+        />
+
+        <aside className="hidden h-full w-44 shrink-0 flex-col border-r border-white/40 sm:w-64 md:flex">
           <div className="border-b border-white/40 px-4 py-5 sm:px-6 sm:py-6">
             <button
               type="button"
@@ -422,13 +443,12 @@ function ProfileEditorOverlay({
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex shrink-0 items-start gap-4 border-b border-white/40 px-6 py-5 sm:px-10 sm:py-6">
+        <div className="hidden shrink-0 items-start gap-4 border-b border-white/40 px-6 py-5 sm:px-10 sm:py-6 md:flex">
           <div className="min-w-0">
             <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
               Perfil
             </p>
             <h2
-              id={titleId}
               className="mt-2 text-2xl font-medium tracking-tight text-ink sm:text-[1.7rem]"
             >
               Editar o seu perfil
@@ -440,7 +460,7 @@ function ProfileEditorOverlay({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-3xl flex-col px-6 py-8 sm:px-10">
+          <div className="mx-auto flex w-full max-w-3xl flex-col px-4 py-6 sm:px-10 md:px-6 md:py-8">
             <input type="hidden" name="primaryRole" value={primaryRole} />
             <input type="hidden" name="proseStyle" value={proseStyle} />
             {genres.map((genre) => (
@@ -462,12 +482,38 @@ function ProfileEditorOverlay({
             {removeAvatar ? (
               <input type="hidden" name="removeAvatar" value="1" />
             ) : null}
+            <input
+              ref={avatarInputRef}
+              type="file"
+              name="avatar"
+              accept={AVATAR_ACCEPT}
+              onChange={onAvatarChange}
+              className="sr-only"
+            />
+
+          <div id="perfil-foto" className="scroll-mt-6">
+          <MobileProfileIdentity
+            name={name}
+            email={user.email}
+            preview={preview}
+            removeAvatar={removeAvatar}
+            roleLabel={
+              ROLE_OPTIONS.find((option) => option.value === primaryRole)
+                ?.kicker
+            }
+            compressing={compressing}
+            pending={pending}
+            avatarBytes={avatarBytes}
+            hasStoredAvatar={Boolean(user.image?.startsWith("/api/avatar/"))}
+            onPick={() => avatarInputRef.current?.click()}
+            onRemove={onRemoveAvatar}
+          />
 
           <FieldGroup
-            id="perfil-foto"
             kicker="Foto"
             title="Como você quer aparecer na Sapimo?"
             subtitle="Recortamos um quadrado mínimo em WebP para ocupar o menor espaço possível."
+            className="max-md:hidden"
           >
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
               <span className="relative size-20 shrink-0">
@@ -486,14 +532,6 @@ function ProfileEditorOverlay({
               </span>
 
               <div className="flex min-w-0 flex-1 flex-col gap-2">
-                <input
-                  ref={avatarInputRef}
-                  type="file"
-                  name="avatar"
-                  accept={AVATAR_ACCEPT}
-                  onChange={onAvatarChange}
-                  className="sr-only"
-                />
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -523,6 +561,7 @@ function ProfileEditorOverlay({
               </div>
             </div>
           </FieldGroup>
+          </div>
 
           <FieldGroup
             id="perfil-nome"
@@ -718,28 +757,38 @@ function ProfileEditorOverlay({
               }}
             />
           </FieldGroup>
+
+          <button
+            type="button"
+            onClick={() => setLeaving(true)}
+            disabled={pending}
+            className="mb-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-sm font-medium text-ink/55 transition hover:bg-white/40 hover:text-ink disabled:opacity-50 md:hidden"
+          >
+            <LogOut className="size-4" strokeWidth={1.5} />
+            Sair da Sapimo
+          </button>
           </div>
         </div>
 
         {error ? (
-          <p className="px-6 text-sm text-rose-600 sm:px-10" role="alert">
+          <p className="px-4 text-sm text-rose-600 sm:px-10" role="alert">
             {error}
           </p>
         ) : null}
 
-        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-white/40 px-6 py-4 sm:px-10 sm:py-5">
+        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-white/40 bg-white/70 px-4 py-3 backdrop-blur-lg max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-10 sm:py-5 md:bg-transparent md:px-6 md:backdrop-blur-none">
           <button
             type="button"
             onClick={onClose}
             disabled={pending}
-            className="inline-flex h-12 items-center justify-center rounded-2xl border border-white/50 bg-white/50 px-5 text-sm font-medium text-ink shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/70 disabled:opacity-50"
+            className="hidden h-12 items-center justify-center rounded-2xl border border-white/50 bg-white/50 px-5 text-sm font-medium text-ink shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/70 disabled:opacity-50 md:inline-flex"
           >
             Cancelar
           </button>
           <button
             type="submit"
             disabled={pending || compressing}
-            className="inline-flex h-12 min-w-40 items-center justify-center rounded-2xl bg-ink px-5 text-sm font-medium text-paper shadow-lg shadow-black/10 transition hover:opacity-90 disabled:opacity-50"
+            className="inline-flex h-12 min-w-0 flex-1 items-center justify-center rounded-2xl bg-ink px-5 text-sm font-medium text-paper shadow-lg shadow-black/10 transition hover:opacity-90 disabled:opacity-50 md:min-w-40 md:flex-none"
           >
             {pending ? (
               <span className="inline-flex items-center gap-2">
@@ -766,6 +815,156 @@ function ProfileEditorOverlay({
   return createPortal(overlay, document.body);
 }
 
+function MobileProfileChrome({
+  sections,
+  activeSection,
+  pending,
+  onClose,
+  onSection,
+}: {
+  sections: typeof PROFILE_SECTIONS;
+  activeSection: (typeof PROFILE_SECTIONS)[number]["id"];
+  pending: boolean;
+  onClose: () => void;
+  onSection: (id: (typeof PROFILE_SECTIONS)[number]["id"]) => void;
+}) {
+  return (
+    <header className="shrink-0 border-b border-white/40 bg-white/45 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-lg md:hidden">
+      <div className="flex items-center gap-1 px-2 pb-2">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={pending}
+          aria-label="Voltar"
+          className="inline-flex size-11 items-center justify-center rounded-full text-ink transition hover:bg-white/50 disabled:opacity-50"
+        >
+          <ChevronLeft className="size-6" strokeWidth={1.6} />
+        </button>
+        <div className="min-w-0 flex-1 pr-11 text-center">
+          <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
+            Conta
+          </p>
+          <h2 className="text-base font-medium tracking-tight text-ink">
+            Editar perfil
+          </h2>
+        </div>
+      </div>
+      <nav
+        aria-label="Seções do perfil"
+        className="flex gap-2 overflow-x-auto px-4 pb-3 scrollbar-none"
+      >
+        {sections.map((item) => {
+          const active = activeSection === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSection(item.id)}
+              aria-current={active ? "location" : undefined}
+              className={cn(
+                "shrink-0 rounded-full px-3.5 py-2 text-[13px] font-medium tracking-tight transition",
+                active
+                  ? "bg-ink text-paper"
+                  : "border border-white/50 bg-white/60 text-ink/70",
+              )}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </nav>
+    </header>
+  );
+}
+
+function MobileProfileIdentity({
+  name,
+  email,
+  preview,
+  removeAvatar,
+  roleLabel,
+  compressing,
+  pending,
+  avatarBytes,
+  hasStoredAvatar,
+  onPick,
+  onRemove,
+}: {
+  name: string;
+  email?: string | null;
+  preview: string;
+  removeAvatar: boolean;
+  roleLabel?: string;
+  compressing: boolean;
+  pending: boolean;
+  avatarBytes?: number;
+  hasStoredAvatar: boolean;
+  onPick: () => void;
+  onRemove: () => void;
+}) {
+  const initial = (name || email || "C").slice(0, 1).toUpperCase();
+  const showRemove = (avatarBytes || hasStoredAvatar) && !removeAvatar;
+
+  return (
+    <div className="mb-8 flex flex-col items-center pt-2 pb-2 md:hidden">
+      <button
+        type="button"
+        onClick={onPick}
+        disabled={pending || compressing}
+        aria-label="Escolher foto de perfil"
+        className="relative size-24 disabled:opacity-50"
+      >
+        {preview && !removeAvatar ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={preview}
+            alt=""
+            className="size-24 rounded-full border border-white/60 object-cover shadow-sm shadow-black/5"
+          />
+        ) : (
+          <span className="flex size-24 items-center justify-center rounded-full border border-white/60 bg-white/50 text-3xl font-medium text-ink shadow-sm shadow-black/5">
+            {initial}
+          </span>
+        )}
+        <span className="absolute -right-0.5 -bottom-0.5 flex size-8 items-center justify-center rounded-full border border-white/70 bg-ink text-paper shadow-sm shadow-black/10">
+          <Pencil className="size-3.5" strokeWidth={2} />
+        </span>
+      </button>
+      <p className="mt-4 max-w-full truncate text-lg font-medium tracking-tight text-ink">
+        {name || email || "Conta"}
+      </p>
+      {email && name ? (
+        <p className="mt-0.5 max-w-full truncate text-sm text-ink/55">{email}</p>
+      ) : null}
+      {roleLabel ? (
+        <span className="mt-3 inline-flex rounded-full border border-white/50 bg-white/50 px-2.5 py-1 text-[10px] font-medium tracking-[0.16em] text-ink/70 uppercase shadow-sm shadow-black/5 backdrop-blur-md">
+          {roleLabel}
+        </span>
+      ) : null}
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+        <button
+          type="button"
+          disabled={pending || compressing}
+          onClick={onPick}
+          className="inline-flex h-10 items-center justify-center rounded-full border border-white/50 bg-white/60 px-4 text-sm font-medium text-ink shadow-sm shadow-black/5 backdrop-blur-md transition disabled:opacity-50"
+        >
+          {compressing ? "Comprimindo…" : "Escolher foto"}
+        </button>
+        {showRemove ? (
+          <button
+            type="button"
+            disabled={pending || compressing}
+            onClick={onRemove}
+            className="inline-flex h-10 items-center justify-center rounded-full border border-white/50 bg-white/60 px-4 text-sm font-medium text-ink/70 shadow-sm shadow-black/5 backdrop-blur-md transition disabled:opacity-50"
+          >
+            Remover
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function SignOutConfirm({
   onCancel,
   disabled,
@@ -777,7 +976,7 @@ function SignOutConfirm({
 
   return (
     <div
-      className="absolute inset-0 z-50 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-sm"
+      className="absolute inset-0 z-50 flex items-end justify-center bg-ink/30 p-0 backdrop-blur-sm md:items-center md:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !disabled) onCancel();
       }}
@@ -786,7 +985,7 @@ function SignOutConfirm({
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-md rounded-3xl border border-white/50 bg-white/90 p-6 shadow-xl shadow-black/10 backdrop-blur-lg sm:p-7"
+        className="w-full rounded-t-3xl border border-white/50 bg-white/90 p-6 shadow-xl shadow-black/10 backdrop-blur-lg max-md:pb-[max(1.5rem,env(safe-area-inset-bottom))] md:max-w-md md:rounded-3xl md:p-7"
       >
         <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
           Conta
@@ -801,7 +1000,7 @@ function SignOutConfirm({
           Você precisa entrar de novo para voltar aos seus originais e à
           biblioteca.
         </p>
-        <div className="mt-6 flex items-center gap-3">
+        <div className="mt-6 flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center">
           <button
             type="button"
             onClick={onCancel}
@@ -810,7 +1009,7 @@ function SignOutConfirm({
           >
             Continuar aqui
           </button>
-          <form action={signOutToLogin} className="min-w-0 flex-1">
+          <form action={signOutToLogin} className="min-w-0 sm:flex-1">
             <button
               type="submit"
               disabled={disabled}
@@ -831,16 +1030,18 @@ function FieldGroup({
   kicker,
   title,
   subtitle,
+  className,
   children,
 }: {
   id?: string;
   kicker: string;
   title: string;
   subtitle: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-6 pb-10 last:pb-16">
+    <section id={id} className={cn("scroll-mt-6 pb-10 last:pb-16", className)}>
       <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
         {kicker}
       </p>
