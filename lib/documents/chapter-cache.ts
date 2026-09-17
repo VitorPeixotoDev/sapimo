@@ -39,13 +39,13 @@ export function toPlainJSONContent(content: JSONContent): JSONContent | null {
   }
 }
 
-export function persistChapterContent(chapterId: string, content: JSONContent) {
-  if (!chapterId) return;
+export async function persistChapterContent(chapterId: string, content: JSONContent) {
+  if (!chapterId) return { ok: false };
   const json = toPlainJSONContent(content);
-  if (!json) return;
+  if (!json) return { ok: false };
   const sanitized = stripInvalidAnnotationMarksFromJSON(json);
   rememberChapterContent(chapterId, sanitized, { dirty: true });
-  void updateChapterContent(
+  return updateChapterContent(
     chapterId,
     JSON.stringify(sanitized),
     localDateKey(),

@@ -1,13 +1,21 @@
+import {
+  DEFAULT_PAGE_SETUP,
+  sanitizePageSetup,
+  type PageSetup,
+} from "@/lib/editor/page-setup";
+
 export type DocumentWorkspace = {
   sapienteRuns: Record<string, string>;
   sapienteCollapsed: Record<string, boolean>;
   annotationsOpen: boolean;
+  pageSetup: PageSetup;
 };
 
 export const DEFAULT_DOCUMENT_WORKSPACE: DocumentWorkspace = {
   sapienteRuns: {},
   sapienteCollapsed: {},
   annotationsOpen: false,
+  pageSetup: { ...DEFAULT_PAGE_SETUP },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -37,11 +45,12 @@ function asBooleanRecord(value: unknown) {
 export function sanitizeDocumentWorkspace(
   value: unknown,
 ): DocumentWorkspace {
-  if (!isRecord(value)) return { ...DEFAULT_DOCUMENT_WORKSPACE };
+  if (!isRecord(value)) return { ...DEFAULT_DOCUMENT_WORKSPACE, pageSetup: { ...DEFAULT_PAGE_SETUP } };
 
   return {
     sapienteRuns: asStringRecord(value.sapienteRuns),
     sapienteCollapsed: asBooleanRecord(value.sapienteCollapsed),
     annotationsOpen: value.annotationsOpen === true,
+    pageSetup: sanitizePageSetup(value.pageSetup),
   };
 }

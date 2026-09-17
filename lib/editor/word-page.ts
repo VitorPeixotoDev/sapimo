@@ -5,7 +5,10 @@ export const WORD_PAGE_GAP = "20px";
 
 export const WORD_PAGE_CLASS = "word-with-pages";
 
-export function createWordPageBreak(pageNumber = 1): HTMLElement {
+export function createWordPageBreak(
+  pageNumber = 1,
+  options?: { pageCount?: number; header?: string; footerLabel?: string },
+): HTMLElement {
   const page = document.createElement("div");
   page.className = "word-page-break";
   page.contentEditable = "false";
@@ -23,7 +26,7 @@ export function createWordPageBreak(pageNumber = 1): HTMLElement {
   footer.className = "word-page-footer";
   const number = document.createElement("span");
   number.className = "word-page-number";
-  number.textContent = String(pageNumber);
+  number.textContent = options?.footerLabel ?? String(pageNumber);
   footer.append(number);
 
   const gap = document.createElement("div");
@@ -31,6 +34,7 @@ export function createWordPageBreak(pageNumber = 1): HTMLElement {
 
   const header = document.createElement("div");
   header.className = "word-page-header";
+  if (options?.header) header.textContent = options.header;
 
   breaker.append(footer, gap, header);
   page.append(slot, breaker);
@@ -55,23 +59,51 @@ function ensureContentProbe(root: HTMLElement) {
   return probe;
 }
 
-export function createWordFirstPageHeader(): HTMLElement {
+export function createWordFirstPageHeader(text = ""): HTMLElement {
   const header = document.createElement("div");
   header.className = "word-first-page-header";
   header.setAttribute("aria-hidden", "true");
   header.contentEditable = "false";
+  if (text) header.textContent = text;
   return header;
+}
+
+export type WordPageChrome = {
+  header: string;
+  footerMode: "number" | "ofTotal" | "none";
+};
+
+export function applyWordPageChrome(root: HTMLElement, chrome: WordPageChrome) {
+  root.dataset.pageHeader = chrome.header;
+  root.dataset.footerMode = chrome.footerMode;
+}
+
+function chromeFromRoot(root: HTMLElement): WordPageChrome {
+  const footerMode = root.dataset.footerMode;
+  return {
+    header: root.dataset.pageHeader ?? "",
+    footerMode:
+      footerMode === "ofTotal" || footerMode === "none" ? footerMode : "number",
+  };
 }
 
 export function syncWordPagination(root: HTMLElement, pageCount: number) {
   const count = Math.max(1, pageCount);
+  const chrome = chromeFromRoot(root);
   const breaks = [...root.querySelectorAll(":scope > .word-page-break")];
   while (breaks.length > count) {
     breaks.pop()?.remove();
   }
   while (root.querySelectorAll(":scope > .word-page-break").length < count) {
     const index = root.querySelectorAll(":scope > .word-page-break").length;
-    root.append(createWordPageBreak(index + 1));
+    const pageNumber = index + 1;
+    root.append(
+      createWordPageBreak(pageNumber, {
+        pageCount: count,
+        header: chrome.header,
+        footerLabel: formatFooter(pageNumber, count, chrome.footerMode),
+      }),
+    );
   }
 
   const next = [...root.querySelectorAll(":scope > .word-page-break")];
@@ -79,9 +111,21 @@ export function syncWordPagination(root: HTMLElement, pageCount: number) {
     node.classList.toggle("is-first", index === 0);
     node.classList.toggle("is-last", index === next.length - 1);
     const number = node.querySelector(".word-page-number");
-    if (number) number.textContent = String(index + 1);
+    if (number) number.textContent = formatFooter(index + 1, count, chrome.footerMode);
+    const header = node.querySelector(".word-page-header");
+    if (header) header.textContent = chrome.header;
   });
   ensureContentProbe(root);
+}
+
+function formatFooter(
+  pageNumber: number,
+  pageCount: number,
+  mode: WordPageChrome["footerMode"],
+) {
+  if (mode === "none") return "";
+  if (mode === "ofTotal") return `${pageNumber} / ${pageCount}`;
+  return String(pageNumber);
 }
 
 function layoutScale(root: HTMLElement) {
@@ -105,6 +149,10 @@ function contentBottom(root: HTMLElement) {
 
   const visit = (node: Element) => {
     if (isChrome(node)) return;
+    if (node.classList.contains("manual-page-break")) {
+      bottom = Math.max(bottom, node.getBoundingClientRect().bottom);
+      return;
+    }
     if (node.classList.contains("word-page-contents")) {
       for (const child of node.children) visit(child);
       return;

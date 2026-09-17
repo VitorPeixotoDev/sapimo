@@ -12,8 +12,14 @@ export function EditorPreferencesSync({
 }: {
   value: EditorPreferences;
 }) {
-  const { fontFamily, fontSize, theme, dailyWordGoal, hideSapienteIntro } =
-    normalizeEditorPreferences(value);
+  const {
+    fontFamily,
+    fontSize,
+    theme,
+    dailyWordGoal,
+    hideSapienteIntro,
+    showFormattingMarks,
+  } = normalizeEditorPreferences(value);
 
   useEffect(() => {
     const next = normalizeEditorPreferences({
@@ -22,6 +28,7 @@ export function EditorPreferencesSync({
       theme,
       dailyWordGoal,
       hideSapienteIntro,
+      showFormattingMarks,
     });
 
     void (async () => {
@@ -33,7 +40,8 @@ export function EditorPreferencesSync({
         current.fontSize === next.fontSize &&
         current.theme === next.theme &&
         current.dailyWordGoal === next.dailyWordGoal &&
-        current.hideSapienteIntro === next.hideSapienteIntro
+        current.hideSapienteIntro === next.hideSapienteIntro &&
+        current.showFormattingMarks === next.showFormattingMarks
       ) {
         return;
       }
@@ -44,7 +52,7 @@ export function EditorPreferencesSync({
         updatedAt: new Date(),
       });
     })();
-  }, [fontFamily, fontSize, theme, dailyWordGoal, hideSapienteIntro]);
+  }, [fontFamily, fontSize, theme, dailyWordGoal, hideSapienteIntro, showFormattingMarks]);
 
   return null;
 }

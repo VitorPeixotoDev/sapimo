@@ -48,6 +48,7 @@ function extractText(
 
   if (options.countable && content.type === SAPIENTE_NODE_NAME) return "";
   if (content.type === "sceneBreak") return "* * *";
+  if (content.type === "pageBreak") return "";
 
   const pieces: string[] = [];
   if (content.text) pieces.push(content.text);

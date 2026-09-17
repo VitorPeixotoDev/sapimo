@@ -59,7 +59,7 @@ export function AnnotationSidebar({ open, onClose, api }: AnnotationSidebarProps
           <div className="rounded-2xl border border-dashed border-border px-4 py-8 text-center">
             <p className="text-sm font-medium">Nenhuma anotação ainda</p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              Selecione um trecho, toque em criar anotação no toolkit e escolha uma cor.
+              Selecione um trecho, toque em criar anotação no menu de formatação e escolha uma cor.
             </p>
           </div>
         ) : (

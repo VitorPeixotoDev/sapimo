@@ -6,12 +6,14 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import {
   WORD_PAGE_CLASS,
+  applyWordPageChrome,
   createWordFirstPageHeader,
   createWordPaginationRoot,
   existingWordPageCount,
   measureWordPageCount,
   refreshWordPageMinHeight,
   syncWordPagination,
+  type WordPageChrome,
 } from "@/lib/editor/word-page";
 
 const paginationKey = new PluginKey<PaginationState>("wordPagination");
@@ -24,7 +26,11 @@ type PaginationState = {
 
 type PaginationStorage = {
   enabled: boolean;
+  pageCount: number;
+  chrome: WordPageChrome;
 };
+
+const DEFAULT_CHROME: WordPageChrome = { header: "", footerMode: "number" };
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -32,7 +38,12 @@ declare module "@tiptap/core" {
       enableWordPages: () => ReturnType;
       disableWordPages: () => ReturnType;
       refreshWordPages: () => ReturnType;
+      setPageChrome: (chrome: WordPageChrome) => ReturnType;
     };
+  }
+
+  interface Storage {
+    wordPagination: PaginationStorage;
   }
 }
 
@@ -49,33 +60,44 @@ function applyEnabled(view: EditorView, enabled: boolean) {
   dom.style.minHeight = "";
 }
 
-function createDecorations(doc: ProseMirrorNode, pageCount: number, enabled: boolean) {
+function createDecorations(
+  doc: ProseMirrorNode,
+  pageCount: number,
+  enabled: boolean,
+  chrome: WordPageChrome,
+) {
   if (!enabled) return DecorationSet.empty;
 
-  const header = Decoration.widget(0, () => createWordFirstPageHeader(), {
+  const header = Decoration.widget(0, () => createWordFirstPageHeader(chrome.header), {
     side: -2,
     ignoreSelection: true,
-    key: "word-first-header",
+    key: `word-first-header-${chrome.header}`,
   });
 
   const pages = Decoration.widget(
     0,
     () => {
       const root = createWordPaginationRoot();
+      applyWordPageChrome(root, chrome);
       syncWordPagination(root, pageCount);
       return root;
     },
-    { side: -1, ignoreSelection: true, key: `word-pages-${pageCount}` },
+    {
+      side: -1,
+      ignoreSelection: true,
+      key: `word-pages-${pageCount}-${chrome.footerMode}-${chrome.header}`,
+    },
   );
 
   return DecorationSet.create(doc, [header, pages]);
 }
 
-function recount(view: EditorView, enabled: boolean) {
+function recount(view: EditorView, enabled: boolean, storage: PaginationStorage) {
   if (view.isDestroyed || !enabled || view.dom.offsetWidth <= 0) return;
 
   const wanted = measureWordPageCount(view.dom);
   const current = existingWordPageCount(view.dom) || 1;
+  storage.pageCount = wanted === current ? current : wanted;
   if (wanted === current) {
     refreshWordPageMinHeight(view.dom);
     return;
@@ -88,7 +110,7 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
   name: "wordPagination",
 
   addStorage() {
-    return { enabled: true };
+    return { enabled: true, pageCount: 1, chrome: { ...DEFAULT_CHROME } };
   },
 
   addCommands() {
@@ -100,7 +122,7 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
           if (!editor.isDestroyed) {
             applyEnabled(editor.view, true);
             editor.view.dispatch(editor.state.tr.setMeta(PAGE_META, true));
-            requestAnimationFrame(() => recount(editor.view, true));
+            requestAnimationFrame(() => recount(editor.view, true, this.storage));
           }
           return true;
         },
@@ -108,6 +130,7 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
         () =>
         ({ editor }) => {
           this.storage.enabled = false;
+          this.storage.pageCount = 1;
           if (!editor.isDestroyed) {
             applyEnabled(editor.view, false);
             editor.view.dispatch(editor.state.tr.setMeta(PAGE_META, false));
@@ -119,7 +142,16 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
         ({ editor }) => {
           if (editor.isDestroyed || !this.storage.enabled) return true;
           applyEnabled(editor.view, true);
-          requestAnimationFrame(() => recount(editor.view, true));
+          editor.view.dispatch(editor.state.tr.setMeta(PAGE_META, this.storage.pageCount));
+          requestAnimationFrame(() => recount(editor.view, true, this.storage));
+          return true;
+        },
+      setPageChrome:
+        (chrome) =>
+        ({ editor }) => {
+          this.storage.chrome = chrome;
+          if (editor.isDestroyed || !this.storage.enabled) return true;
+          editor.view.dispatch(editor.state.tr.setMeta(PAGE_META, this.storage.pageCount));
           return true;
         },
     };
@@ -141,7 +173,12 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
         key: paginationKey,
         state: {
           init: (_, state: EditorState) => ({
-            decorations: createDecorations(state.doc, 1, extension.storage.enabled),
+            decorations: createDecorations(
+              state.doc,
+              1,
+              extension.storage.enabled,
+              extension.storage.chrome,
+            ),
             pageCount: 1,
           }),
           apply(tr, old, _oldState, newState) {
@@ -153,10 +190,16 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
 
             let pageCount = old.pageCount;
             if (typeof meta === "number" && meta >= 1) pageCount = meta;
+            extension.storage.pageCount = pageCount;
 
             if (meta !== undefined) {
               return {
-                decorations: createDecorations(newState.doc, pageCount, true),
+                decorations: createDecorations(
+                  newState.doc,
+                  pageCount,
+                  true,
+                  extension.storage.chrome,
+                ),
                 pageCount,
               };
             }
@@ -182,7 +225,7 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
           const queue = () => {
             cancelAnimationFrame(frame);
             frame = requestAnimationFrame(() => {
-              recount(view, extension.storage.enabled);
+              recount(view, extension.storage.enabled, extension.storage);
             });
           };
 

@@ -114,6 +114,9 @@ export function patchDocumentWorkspace(
       patch.annotationsOpen === undefined
         ? current.annotationsOpen
         : patch.annotationsOpen,
+    pageSetup: patch.pageSetup
+      ? { ...current.pageSetup, ...patch.pageSetup }
+      : current.pageSetup,
   });
   cache.set(documentId, next);
   schedulePersist(documentId, next);
