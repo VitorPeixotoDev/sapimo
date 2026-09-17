@@ -92,6 +92,13 @@
       "when": 1789592800223,
       "tag": "0012_tasting_ratings",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1789650990584,
+      "tag": "0013_tasting_shares",
+      "breakpoints": true
     }
   ]
 }

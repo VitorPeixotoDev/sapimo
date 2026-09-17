@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { authorProfileHref } from "@/lib/authors/paths";
 import {
   addTastingComment,
   getPublicTastingChapter,
+  recordTastingShare,
   recordTastingView,
   setOwnedChapterTasting,
   upsertTastingRating,
@@ -46,6 +48,15 @@ export async function saveTastingRating(chapterId: string, score: number) {
   const result = await upsertTastingRating(chapterId, score);
   if (result.ok) {
     revalidatePath("/dashboard");
+  }
+  return result;
+}
+
+export async function shareTastingChapter(chapterId: string) {
+  const result = await recordTastingShare(chapterId);
+  if (result.ok) {
+    revalidatePath("/dashboard");
+    revalidatePath(authorProfileHref(result.authorId));
   }
   return result;
 }

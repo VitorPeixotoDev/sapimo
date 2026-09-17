@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AuthorLink } from "@/components/dashboard/author-link";
 import { LibrarySaveButton } from "@/components/dashboard/library-save-button";
+import { TastingBookActions } from "@/components/dashboard/tasting-book-actions";
 import { TastingReader } from "@/components/dashboard/tasting-reader";
 import { tastingFormLabel } from "@/lib/tasting/categorize";
 import { MAX_TASTING_WORDS } from "@/lib/tasting/constants";
@@ -19,6 +20,7 @@ export function TastingShelf({
   emptyTitle = "Ainda não há degustações",
   emptyBody = "Quando um autor marcar um capítulo no editor, o trecho aparece aqui.",
   compact = false,
+  layout = "shelf",
 }: {
   items: TastingListItem[];
   id?: string;
@@ -28,6 +30,7 @@ export function TastingShelf({
   emptyTitle?: string;
   emptyBody?: string;
   compact?: boolean;
+  layout?: "shelf" | "grid";
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const description =
@@ -73,13 +76,24 @@ export function TastingShelf({
         ) : (
           <ul
             className={cn(
-              "flex snap-x snap-mandatory gap-3 overflow-x-auto scrollbar-none",
-              compact ? "-mx-4 px-4 pb-1" : "mt-6 pb-1",
+              layout === "grid"
+                ? "grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4"
+                : "flex snap-x snap-mandatory gap-3 overflow-x-auto scrollbar-none",
+              layout === "grid"
+                ? compact
+                  ? "pb-1"
+                  : "mt-6"
+                : compact
+                  ? "-mx-4 px-4 pb-1"
+                  : "mt-6 pb-1",
             )}
           >
             {items.map((item) => (
-              <li key={item.chapterId} className="w-36 shrink-0 snap-start">
-                <article className="flex flex-col gap-2">
+              <li
+                key={item.chapterId}
+                className={layout === "grid" ? "min-w-0" : "w-40 shrink-0 snap-start"}
+              >
+                <article className="flex h-full flex-col gap-2">
                   <header className="min-w-0">
                     <AuthorLink
                       authorId={item.authorId}
@@ -122,6 +136,10 @@ export function TastingShelf({
                       </div>
                     </div>
                   </div>
+                  <TastingBookActions
+                    item={item}
+                    onOpen={() => setOpenId(item.chapterId)}
+                  />
                 </article>
               </li>
             ))}

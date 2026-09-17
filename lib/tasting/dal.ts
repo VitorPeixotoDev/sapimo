@@ -28,6 +28,7 @@ import {
   tastingChapters,
   tastingComments,
   tastingRatings,
+  tastingShares,
   tastingViews,
   userAvatars,
   userPreferences,
@@ -87,6 +88,7 @@ function resolveAuthorImage(
 
 const tastingListSelect = {
   chapterId: tastingChapters.chapterId,
+  manuscriptId: tastingChapters.manuscriptId,
   bookTitle: tastingChapters.bookTitle,
   chapterTitle: tastingChapters.chapterTitle,
   authorId: tastingChapters.authorId,
@@ -111,20 +113,28 @@ const tastingListSelect = {
   saveCount: sql<number>`(select count(*)::int from "librarySaves" where "chapterId" = ${tastingChapters.chapterId})`.as(
     "saveCount",
   ),
-  viewCount: sql<number>`(select coalesce(sum("count"), 0)::int from "tastingViews" where "chapterId" = ${tastingChapters.chapterId})`.as(
+  viewCount: sql<number>`(select count(*)::int from "tastingViews" where "chapterId" = ${tastingChapters.chapterId})`.as(
     "viewCount",
   ),
   commentCount: sql<number>`(select count(*)::int from "tastingComments" where "chapterId" = ${tastingChapters.chapterId})`.as(
     "commentCount",
   ),
-  shareCount: sql<number>`(select count(*)::int from "tastingChapters" as "sharedTastings" where "sharedTastings"."manuscriptId" = ${tastingChapters.manuscriptId})`.as(
+  shareCount: sql<number>`(select count(*)::int from "tastingShares" where "chapterId" = ${tastingChapters.chapterId})`.as(
     "shareCount",
   ),
+  satisfaction: sql<number | null>`(
+    select "score" from "tastingRatings"
+    where "chapterId" = ${tastingChapters.chapterId}
+    group by "score"
+    order by count(*) desc, "score" desc
+    limit 1
+  )`.as("satisfaction"),
 };
 
 function mapTastingListItem(
   row: {
     chapterId: string;
+    manuscriptId: string;
     bookTitle: string;
     chapterTitle: string;
     authorId: string;
@@ -146,6 +156,7 @@ function mapTastingListItem(
     viewCount: number | string | null;
     commentCount: number | string | null;
     shareCount: number | string | null;
+    satisfaction: number | string | null;
   },
   userId: string,
 ): TastingListItem {
@@ -153,6 +164,7 @@ function mapTastingListItem(
 
   return {
     chapterId: row.chapterId,
+    manuscriptId: row.manuscriptId,
     bookTitle: row.bookTitle,
     chapterTitle: row.chapterTitle,
     authorId: row.authorId,
@@ -176,7 +188,14 @@ function mapTastingListItem(
     viewCount: asCount(row.viewCount),
     commentCount: asCount(row.commentCount),
     shareCount: asCount(row.shareCount),
+    satisfaction: asSatisfaction(row.satisfaction),
   };
+}
+
+function asSatisfaction(value: number | string | null | undefined) {
+  if (value == null || value === "") return null;
+  const score = Number(value);
+  return isTastingRatingScore(score) ? score : null;
 }
 
 function tastingJoins(userId: string) {
@@ -319,10 +338,44 @@ export async function recordTastingView(chapterId: string) {
     .onConflictDoUpdate({
       target: [tastingViews.userId, tastingViews.chapterId],
       set: {
-        count: sql`${tastingViews.count} + 1`,
         lastViewedAt: now,
       },
     });
+}
+
+export async function recordTastingShare(chapterId: string) {
+  const userId = await requireUserId();
+  if (!chapterId) {
+    return { ok: false as const, error: "Texto inválido." };
+  }
+
+  const [tasting] = await db
+    .select({
+      chapterId: tastingChapters.chapterId,
+      authorId: tastingChapters.authorId,
+    })
+    .from(tastingChapters)
+    .where(eq(tastingChapters.chapterId, chapterId))
+    .limit(1);
+
+  if (!tasting) {
+    return { ok: false as const, error: "Este trecho não está mais disponível." };
+  }
+
+  const [share] = await db
+    .insert(tastingShares)
+    .values({
+      chapterId,
+      userId,
+      createdAt: new Date(),
+    })
+    .returning({ id: tastingShares.id });
+
+  if (!share) {
+    return { ok: false as const, error: "Não foi possível registrar o compartilhamento." };
+  }
+
+  return { ok: true as const, id: share.id, authorId: tasting.authorId };
 }
 
 export async function addTastingComment(

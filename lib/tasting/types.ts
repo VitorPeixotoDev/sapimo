@@ -2,6 +2,7 @@ import type { TastingRatingScore } from "@/lib/tasting/rating";
 
 export type TastingListItem = {
   chapterId: string;
+  manuscriptId: string;
   bookTitle: string;
   chapterTitle: string;
   authorId: string;
@@ -21,6 +22,7 @@ export type TastingListItem = {
   viewCount: number;
   commentCount: number;
   shareCount: number;
+  satisfaction: TastingRatingScore | null;
 };
 
 export type TastingComment = {

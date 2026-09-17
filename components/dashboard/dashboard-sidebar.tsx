@@ -36,12 +36,10 @@ export function DashboardSidebar({
   user,
   preferences,
   section,
-  hasSavedTastings = false,
 }: {
   user: AuthUser;
   preferences: LiteraryPreferences;
   section: DashboardSection;
-  hasSavedTastings?: boolean;
 }) {
   const authorLayout = prefersAuthorLayout(preferences.primaryRole);
   const items = authorLayout
@@ -49,10 +47,7 @@ export function DashboardSidebar({
     : [...NAV_ITEMS].reverse();
   const bibliotecaAnchors =
     !authorLayout && section === "biblioteca"
-      ? bibliotecaSectionAnchors(
-          preferences.favoriteAuthors,
-          hasSavedTastings,
-        )
+      ? bibliotecaSectionAnchors(preferences.favoriteAuthors)
       : [];
 
   return (
@@ -166,24 +161,15 @@ export function DashboardSidebar({
 
 function bibliotecaSectionAnchors(
   favoriteAuthors: string[],
-  hasSavedTastings: boolean,
 ): BibliotecaAnchor[] {
-  const { favorites, discover } = buildLibraryShelf(favoriteAuthors);
+  const { discover } = buildLibraryShelf(favoriteAuthors);
   const items: BibliotecaAnchor[] = [
     { id: "biblioteca-degustacao", label: "Degustação" },
+    { id: "biblioteca-estante", label: "Biblioteca" },
   ];
 
-  if (hasSavedTastings) {
-    items.push({ id: "biblioteca-salvos", label: "Salvos" });
-  }
-
-  if (favorites.length === 0) {
-    items.push({ id: "biblioteca-estante", label: "Estante" });
-  } else {
-    items.push({ id: "biblioteca-cabeceira", label: "Cabeceira" });
-    if (discover.length > 0) {
-      items.push({ id: "biblioteca-descobrir", label: "Para descobrir" });
-    }
+  if (discover.length > 0) {
+    items.push({ id: "biblioteca-descobrir", label: "Para descobrir" });
   }
 
   return items;
