@@ -29,7 +29,6 @@ export function DashboardHome({
       user={user}
       preferences={preferences}
       section={section}
-      hasSavedTastings={savedTastings.length > 0}
     >
       {section === "originais" ? (
         <OriginaisPanel documents={documents} dailyWords={dailyWords} />

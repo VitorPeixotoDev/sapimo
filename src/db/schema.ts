@@ -290,6 +290,26 @@ export const tastingRatings = pgTable(
   ],
 );
 
+export const tastingShares = pgTable(
+  "tastingShares",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    chapterId: text("chapterId")
+      .notNull()
+      .references(() => tastingChapters.chapterId, { onDelete: "cascade" }),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("tastingShares_chapterId_idx").on(table.chapterId),
+    index("tastingShares_userId_idx").on(table.userId),
+  ],
+);
+
 export const dailyWords = pgTable(
   "dailyWords",
   {

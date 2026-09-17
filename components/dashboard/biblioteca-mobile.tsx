@@ -8,15 +8,13 @@ import {
   Search,
   type LucideIcon,
 } from "lucide-react";
-import {
-  AuthorGrid,
-  EmptyShelf,
-} from "@/components/dashboard/library-author-grid";
+import { AuthorGrid } from "@/components/dashboard/library-author-grid";
 import { ProfileEditor } from "@/components/dashboard/profile-editor";
 import { TastingFeed } from "@/components/dashboard/tasting-feed";
 import { TastingShelf } from "@/components/dashboard/tasting-shelf";
 import type { AuthUser } from "@/lib/auth/types";
 import type { LibraryAuthor } from "@/lib/dashboard/library";
+import { uniqueSavedBooks } from "@/lib/library/books";
 import { normalizeSearch, searchCatalogAuthors } from "@/lib/onboarding/authors";
 import type { LiteraryPreferences } from "@/lib/onboarding";
 import type { TastingListItem } from "@/lib/tasting/types";
@@ -24,7 +22,7 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { id: "degustacao", label: "Degustação", icon: BookOpen },
-  { id: "cabeceira", label: "Cabeceira", icon: BookMarked },
+  { id: "biblioteca", label: "Biblioteca", icon: BookMarked },
   { id: "descoberta", label: "Descoberta", icon: Compass },
   { id: "busca", label: "Busca", icon: Search },
 ] as const;
@@ -49,6 +47,7 @@ export function BibliotecaMobile({
   const [tab, setTab] = useState<BibliotecaTab>("degustacao");
   const searchRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const savedBooks = uniqueSavedBooks(savedTastings);
 
   useEffect(() => {
     if (tab !== "busca") return;
@@ -72,30 +71,11 @@ export function BibliotecaMobile({
 
       <div className="flex flex-col px-4">
         {tab === "degustacao" ? (
-          <div className="flex flex-col gap-8">
-            <TastingFeed items={tastings} reader={preferences} compact />
-            {savedTastings.length > 0 ? (
-              <TastingShelf
-                items={savedTastings}
-                compact
-                kicker="Salvos"
-                emptyTitle="Nenhum texto salvo"
-                emptyBody="Toque no marcador de um trecho em degustação para guardá-lo aqui."
-              />
-            ) : null}
-          </div>
+          <TastingFeed items={tastings} reader={preferences} compact />
         ) : null}
 
-        {tab === "cabeceira" ? (
-          favorites.length === 0 ? (
-            <EmptyShelf />
-          ) : (
-            <AuthorGrid
-              heading="Cabeceira"
-              authors={favorites}
-              featured
-            />
-          )
+        {tab === "biblioteca" ? (
+          <LibraryShelf books={savedBooks} />
         ) : null}
 
         {tab === "descoberta" ? (
@@ -126,7 +106,7 @@ export function BibliotecaMobile({
         aria-label="Seções da biblioteca"
         className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       >
-        <ul className="pointer-events-auto inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/60 bg-white/90 p-1.5 shadow-[0_8px_24px_rgba(35,36,33,0.08)] backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <ul className="pointer-events-auto inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/60 bg-white/90 p-1.5 shadow-[0_8px_24px_rgba(35,36,33,0.08)] backdrop-blur-md scrollbar-none">
           {TABS.map((item) => (
             <li key={item.id} className="shrink-0">
               <TabButton
@@ -163,13 +143,16 @@ function TabButton({
       className={cn(
         "flex items-center rounded-full transition-colors",
         active
-          ? "gap-2 bg-ink/8 px-4 py-2.5 text-ink"
+          ? "gap-2 bg-white px-4 py-2.5 text-ink shadow-sm ring-1 ring-ink/15"
           : "px-3.5 py-2.5 text-ink/35 hover:text-ink/60 active:bg-ink/5",
       )}
     >
       <Icon
-        className={cn("size-5 shrink-0", active && "fill-current")}
-        strokeWidth={active ? 1.8 : 1.7}
+        className={cn(
+          "size-5 shrink-0",
+          active && "fill-current [fill-opacity:0.22]",
+        )}
+        strokeWidth={1.7}
         aria-hidden
       />
       {active ? (
@@ -178,6 +161,39 @@ function TabButton({
         </span>
       ) : null}
     </button>
+  );
+}
+
+function LibraryShelf({ books }: { books: TastingListItem[] }) {
+  const countLabel =
+    books.length === 1 ? "1 livro guardado" : `${books.length} livros guardados`;
+
+  return (
+    <div className="flex flex-col">
+      <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
+        Biblioteca
+      </p>
+      <h1 className="mt-2 max-w-xl text-2xl font-medium tracking-tight text-ink">
+        Os livros que você guardou
+      </h1>
+      <p className="mt-2 max-w-lg text-sm leading-relaxed text-ink/65">
+        {books.length === 0
+          ? "Toque no marcador de um trecho em degustação para montar a sua estante."
+          : "A sua estante particular. Toque na capa para continuar a leitura."}
+      </p>
+      {books.length > 0 ? (
+        <p className="mt-4 inline-flex self-start rounded-full border border-white/50 bg-white/50 px-3 py-1.5 text-sm text-ink shadow-sm shadow-black/5 backdrop-blur-md">
+          {countLabel}
+        </p>
+      ) : null}
+      <div className="mt-8">
+        {books.length === 0 ? (
+          <EmptyLibrary />
+        ) : (
+          <TastingShelf items={books} compact layout="grid" kicker="" />
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -274,6 +290,20 @@ function authorMatches(author: LibraryAuthor, needle: string) {
   return normalizeSearch(
     [author.name, author.category, ...author.tags].join(" "),
   ).includes(needle);
+}
+
+function EmptyLibrary() {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-3xl border border-white/50 bg-white/50 px-6 py-20 text-center shadow-sm shadow-black/5 backdrop-blur-md">
+      <BookMarked className="size-8 text-ink/35" strokeWidth={1.4} />
+      <p className="mt-4 text-base font-medium text-ink">
+        Nenhum livro na biblioteca
+      </p>
+      <p className="mt-1 max-w-sm text-sm leading-relaxed text-ink/65">
+        Toque no marcador de um trecho em degustação para guardar o livro aqui.
+      </p>
+    </div>
+  );
 }
 
 function EmptyDiscover() {

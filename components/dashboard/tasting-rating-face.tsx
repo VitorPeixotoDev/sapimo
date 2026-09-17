@@ -18,6 +18,43 @@ export function RostinhoEstatico({
   return <Rostinho estado={estado} size="md" />;
 }
 
+export function RostinhoMini({
+  estado,
+}: {
+  estado: TastingRatingScore;
+}) {
+  const config = estadoPorValor(estado);
+  const mouthHeight = estado === 0 ? "3px" : estado === 1 ? "1.5px" : "4.5px";
+
+  return (
+    <span
+      className="inline-flex size-4 items-center justify-center rounded-full ring-1 ring-ink/10"
+      style={{ backgroundColor: config.background, color: config.faceColor }}
+      aria-hidden
+    >
+      <span className="flex flex-col items-center justify-center">
+        <span className="flex items-center gap-[2.5px]">
+          <span
+            className="size-[4px] bg-current"
+            style={{ borderRadius: config.eyeRadius }}
+          />
+          <span
+            className="size-[4px] bg-current"
+            style={{ borderRadius: config.eyeRadius }}
+          />
+        </span>
+        <span
+          className="mt-[1.5px] w-[7px] bg-current"
+          style={{
+            borderRadius: config.mouthRadius,
+            height: mouthHeight,
+          }}
+        />
+      </span>
+    </span>
+  );
+}
+
 function Rostinho({
   estado,
   size,

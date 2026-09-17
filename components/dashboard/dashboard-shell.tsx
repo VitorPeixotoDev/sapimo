@@ -13,13 +13,11 @@ export function DashboardShell({
   user,
   preferences,
   section,
-  hasSavedTastings = false,
   children,
 }: {
   user: AuthUser;
   preferences: LiteraryPreferences;
   section: DashboardSection;
-  hasSavedTastings?: boolean;
   children: ReactNode;
 }) {
   const authorLayout = prefersAuthorLayout(preferences.primaryRole);
@@ -36,7 +34,6 @@ export function DashboardShell({
           user={user}
           preferences={preferences}
           section={section}
-          hasSavedTastings={hasSavedTastings}
         />
         <div
           className={cn(
