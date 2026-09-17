@@ -12,12 +12,29 @@ import {
   WORD_PAGE_WIDTH,
   measureWordPageCount,
   refreshWordPageMinHeight,
+  type WordPageChrome,
 } from "@/lib/editor/word-page";
+import { formatPageFooter } from "@/lib/editor/page-setup";
+import type { ZoomValue } from "@/lib/editor/zoom";
 
-export function WordPageFloats({ pageCount }: { pageCount: number }) {
+export function WordPageFloats({
+  pageCount,
+  header = "",
+  footerMode = "number",
+}: {
+  pageCount: number;
+  header?: string;
+  footerMode?: WordPageChrome["footerMode"];
+}) {
   const count = Math.max(1, pageCount);
   return (
-    <div data-word-pagination="true" aria-hidden className="pointer-events-none">
+    <div
+      data-word-pagination="true"
+      data-page-header={header}
+      data-footer-mode={footerMode}
+      aria-hidden
+      className="pointer-events-none"
+    >
       {Array.from({ length: count }, (_, index) => (
         <div
           key={index}
@@ -32,10 +49,12 @@ export function WordPageFloats({ pageCount }: { pageCount: number }) {
           <div className="word-page-slot" contentEditable={false} />
           <div className="word-page-breaker" contentEditable={false}>
             <div className="word-page-footer">
-              <span className="word-page-number">{index + 1}</span>
+              <span className="word-page-number">
+                {formatPageFooter(index + 1, count, footerMode)}
+              </span>
             </div>
             <div className="word-page-gap" />
-            <div className="word-page-header" />
+            <div className="word-page-header">{header}</div>
           </div>
         </div>
       ))}
@@ -75,9 +94,18 @@ type WordDeskProps = {
   className?: string;
   pageColor?: string;
   theme?: string;
+  pageWidth?: string;
+  zoom?: ZoomValue;
 };
 
-export function WordDesk({ children, className, pageColor, theme }: WordDeskProps) {
+export function WordDesk({
+  children,
+  className,
+  pageColor,
+  theme,
+  pageWidth = WORD_PAGE_WIDTH,
+  zoom = "fit",
+}: WordDeskProps) {
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState({ scale: 1, height: 0 });
@@ -91,7 +119,8 @@ export function WordDesk({ children, className, pageColor, theme }: WordDeskProp
       if (!outer || !inner) return;
       const available = outer.clientWidth;
       const width = inner.offsetWidth;
-      const scale = width > 0 ? Math.min(1, available / width) : 1;
+      const scale =
+        zoom === "fit" ? (width > 0 ? Math.min(1, available / width) : 1) : zoom;
       setFit({ scale, height: inner.offsetHeight * scale });
     }
 
@@ -100,7 +129,7 @@ export function WordDesk({ children, className, pageColor, theme }: WordDeskProp
     observer.observe(outer);
     observer.observe(inner);
     return () => observer.disconnect();
-  }, []);
+  }, [zoom, pageWidth]);
 
   return (
     <div
@@ -113,13 +142,13 @@ export function WordDesk({ children, className, pageColor, theme }: WordDeskProp
         } as CSSProperties
       }
     >
-      <div style={fit.scale < 0.999 ? { height: fit.height } : undefined}>
+      <div style={Math.abs(fit.scale - 1) > 0.001 ? { height: fit.height } : undefined}>
         <div
           ref={innerRef}
           className="mx-auto"
           style={{
-            width: WORD_PAGE_WIDTH,
-            transform: fit.scale < 0.999 ? `scale(${fit.scale})` : undefined,
+            width: pageWidth,
+            transform: fit.scale < 0.999 || fit.scale > 1.001 ? `scale(${fit.scale})` : undefined,
             transformOrigin: "top center",
           }}
         >

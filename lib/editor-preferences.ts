@@ -129,6 +129,7 @@ export type EditorPreferences = {
   theme: WritingThemeId;
   dailyWordGoal: number | null;
   hideSapienteIntro: boolean;
+  showFormattingMarks: boolean;
 };
 
 export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
@@ -137,6 +138,7 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   theme: "pollen",
   dailyWordGoal: null,
   hideSapienteIntro: false,
+  showFormattingMarks: false,
 };
 
 export function isWritingFontId(value: string): value is WritingFontId {
@@ -186,6 +188,7 @@ export function normalizeEditorPreferences(
       : DEFAULT_EDITOR_PREFERENCES.theme,
     dailyWordGoal: parseDailyWordGoal(value?.dailyWordGoal),
     hideSapienteIntro: value?.hideSapienteIntro === true,
+    showFormattingMarks: value?.showFormattingMarks === true,
   };
 }
 

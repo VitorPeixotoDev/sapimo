@@ -76,7 +76,7 @@ export function BubbleOpener({
           sideOffset={10}
           className="rounded-full border border-gray-100 bg-white px-3 py-1 text-xs font-medium text-gray-600 shadow-md [&>*:last-child]:hidden"
         >
-          Abrir toolkit
+          Formatação
         </TooltipContent>
       </Tooltip>
 
@@ -104,8 +104,7 @@ export function BubbleOpener({
         </TooltipContent>
       </Tooltip>
 
-      {annotationCount > 0 ? (
-        <Tooltip>
+      <Tooltip>
           <TooltipTrigger
             delay={200}
             aria-label={annotationsOpen ? "Fechar anotações" : "Ver anotações"}
@@ -119,9 +118,11 @@ export function BubbleOpener({
             )}
           >
             <StickyNote className="size-4" strokeWidth={1.7} />
-            <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-gray-900 px-1 text-[10px] leading-4 font-semibold text-white">
-              {annotationCount}
-            </span>
+            {annotationCount > 0 ? (
+              <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-gray-900 px-1 text-[10px] leading-4 font-semibold text-white">
+                {annotationCount}
+              </span>
+            ) : null}
           </TooltipTrigger>
           <TooltipContent
             side="left"
@@ -131,7 +132,6 @@ export function BubbleOpener({
             Anotações
           </TooltipContent>
         </Tooltip>
-      ) : null}
     </div>
   );
 }

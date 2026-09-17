@@ -277,6 +277,20 @@
   width: 100%;
 }
 
+.word-page-header,
+.word-first-page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 12.5mm 6mm;
+  font-size: 10pt;
+  letter-spacing: 0.04em;
+  opacity: 0.55;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .word-page-footer {
   display: flex;
   align-items: flex-end;
@@ -331,6 +345,85 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
   opacity: 0.72;
+}
+
+.tiptap p,
+.publisher-preview p {
+  orphans: 2;
+  widows: 2;
+}
+
+.writing-canvas.literary-indent .tiptap.prose p {
+  text-indent: 2em;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.writing-canvas.literary-indent .tiptap.prose h1,
+.writing-canvas.literary-indent .tiptap.prose h2,
+.writing-canvas.literary-indent .tiptap.prose blockquote,
+.writing-canvas.literary-indent .tiptap.prose .scene-break,
+.writing-canvas.literary-indent .tiptap.prose .manual-page-break {
+  text-indent: 0;
+}
+
+.writing-canvas.hyphenate .tiptap,
+.publisher-preview.hyphenate {
+  hyphens: auto;
+  -webkit-hyphens: auto;
+}
+
+.tiptap .manual-page-break {
+  position: relative;
+  clear: both;
+  width: 100%;
+  height: 0;
+  margin: 1.5em 0 0;
+  border: none;
+  border-top: 1px dashed color-mix(in oklab, currentColor 42%, transparent);
+}
+
+.word-with-pages .manual-page-break {
+  float: left;
+  width: 100%;
+  margin: 0.25em 0 calc(var(--word-content-height) - 12px);
+}
+
+.tiptap .manual-page-break::after {
+  content: "Quebra de página";
+  position: absolute;
+  top: -0.7em;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.45;
+  background: var(--word-page-bg, #fff);
+  padding: 0 0.55em;
+}
+
+.tiptap .manual-page-break.ProseMirror-selectednode {
+  outline: 1px dashed currentColor;
+  outline-offset: 6px;
+}
+
+.find-match {
+  background: rgb(253 230 138 / 0.85);
+  border-radius: 2px;
+}
+
+.find-match-current {
+  background: rgb(251 191 36 / 0.95);
+}
+
+.show-formatting-marks .tiptap p::after,
+.show-formatting-marks .tiptap h1::after,
+.show-formatting-marks .tiptap h2::after {
+  content: "¶";
+  margin-left: 0.35em;
+  color: #94a3b8;
+  font-size: 0.8em;
 }
 
 .word-page-contents {

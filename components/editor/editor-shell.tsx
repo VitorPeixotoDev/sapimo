@@ -19,6 +19,11 @@ import {
 import { OutlineNav } from "@/components/editor/outline-nav";
 import { WordCountGoal } from "@/components/editor/word-count-goal";
 import { useWorkspace } from "@/components/editor/workspace-provider";
+import {
+  EditorStatusBar,
+  EditorUndoButtons,
+  type WriterChrome,
+} from "@/components/editor/editor-status-bar";
 import { countWords } from "@/lib/db";
 import {
   sanitizeDocumentWorkspace,
@@ -39,6 +44,7 @@ type EditorChromeContextValue = {
   annotationsOpen: boolean;
   setAnnotationsOpen: (open: boolean | ((current: boolean) => boolean)) => void;
   setAnnotationsApi: (api: AnnotationsApi | null) => void;
+  setWriterChrome: (chrome: WriterChrome | null) => void;
 };
 
 const EditorChromeContext = createContext<EditorChromeContextValue | null>(null);
@@ -88,6 +94,7 @@ export function EditorShell({
     [docId],
   );
   const [annotationsApi, setAnnotationsApi] = useState<AnnotationsApi | null>(null);
+  const [writerChrome, setWriterChrome] = useState<WriterChrome | null>(null);
   const [draftTitle, setDraftTitle] = useState(initialTitle);
   const [wordCount, setWordCountState] = useState(() =>
     countWords(getActiveDocument(toManuscript(initialContent))?.content),
@@ -104,6 +111,7 @@ export function EditorShell({
       annotationsOpen,
       setAnnotationsOpen,
       setAnnotationsApi,
+      setWriterChrome,
     }),
     [annotationsOpen, setAnnotationsOpen, setWordCount],
   );
@@ -185,6 +193,7 @@ export function EditorShell({
                 <PanelLeft className="size-4" />
               )}
             </button>
+            {writerChrome && !immersive ? <EditorUndoButtons chrome={writerChrome} /> : null}
             <input
               value={draftTitle}
               onChange={(event) => {
@@ -217,6 +226,7 @@ export function EditorShell({
               api={annotationsApi}
             />
           </div>
+          {writerChrome && mode !== "book" ? <EditorStatusBar chrome={writerChrome} /> : null}
         </div>
       </div>
     </EditorChromeContext.Provider>

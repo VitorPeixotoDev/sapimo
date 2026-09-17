@@ -8,25 +8,26 @@ export const BLOCK_STYLE_TYPES = ["paragraph", "heading"] as const;
 
 export const SELECTION_FONT_SIZES = [
   { id: "default", label: "Padrão", value: null },
-  { id: "12", label: "12", value: "12px" },
-  { id: "14", label: "14", value: "14px" },
-  { id: "16", label: "16", value: "16px" },
-  { id: "18", label: "18", value: "18px" },
-  { id: "20", label: "20", value: "20px" },
-  { id: "24", label: "24", value: "24px" },
-  { id: "28", label: "28", value: "28px" },
-  { id: "32", label: "32", value: "32px" },
-  { id: "40", label: "40", value: "40px" },
+  { id: "10", label: "10 pt", value: "10pt" },
+  { id: "11", label: "11 pt", value: "11pt" },
+  { id: "12", label: "12 pt", value: "12pt" },
+  { id: "14", label: "14 pt", value: "14pt" },
+  { id: "16", label: "16 pt", value: "16pt" },
+  { id: "18", label: "18 pt", value: "18pt" },
+  { id: "24", label: "24 pt", value: "24pt" },
+  { id: "36", label: "36 pt", value: "36pt" },
 ] as const;
 
 export const SELECTION_LINE_HEIGHTS = [
   { id: "default", label: "Padrão", value: null },
-  { id: "tight", label: "Compacto", value: "1.15" },
-  { id: "snug", label: "Justo", value: "1.35" },
-  { id: "normal", label: "Normal", value: "1.6" },
-  { id: "relaxed", label: "Folgado", value: "1.85" },
-  { id: "loose", label: "Duplo", value: "2.2" },
+  { id: "tight", label: "Simples", value: "1" },
+  { id: "snug", label: "1,15", value: "1.15" },
+  { id: "normal", label: "1,5", value: "1.5" },
+  { id: "relaxed", label: "1,75", value: "1.75" },
+  { id: "loose", label: "Duplo", value: "2" },
 ] as const;
+
+export const FIRST_LINE_INDENT = "2em";
 
 export const LINE_HEIGHT_RANGE = {
   min: 1,
@@ -142,6 +143,9 @@ declare module "@tiptap/core" {
         options?: { addToHistory?: boolean; isolate?: boolean },
       ) => ReturnType;
       setParagraphSpacing: (paragraphSpacing: string | null) => ReturnType;
+      setFirstLineIndent: (firstLineIndent: string | null) => ReturnType;
+      setBlockIndent: (indent: string | null) => ReturnType;
+      toggleFirstLineIndent: () => ReturnType;
       indentSelection: () => ReturnType;
       outdentSelection: () => ReturnType;
       clearSelectionFormatting: () => ReturnType;
@@ -232,6 +236,15 @@ export const BlockStyle = Extension.create({
               return { style: `padding-left: ${attributes.indent}` };
             },
           },
+          firstLineIndent: {
+            default: null,
+            parseHTML: (element: HTMLElement) =>
+              getStyleProperty(element, "text-indent") ?? (element.style.textIndent || null),
+            renderHTML: (attributes: { firstLineIndent?: string | null }) => {
+              if (!attributes.firstLineIndent) return {};
+              return { style: `text-indent: ${attributes.firstLineIndent}` };
+            },
+          },
         },
       },
     ];
@@ -258,6 +271,39 @@ export const BlockStyle = Extension.create({
           if (dispatch) dispatch(tr);
           return true;
         },
+      setFirstLineIndent:
+        (firstLineIndent) =>
+        ({ tr, dispatch }) => {
+          isolateSelectionInTransaction(tr);
+          applyBlockAttribute(tr, "firstLineIndent", firstLineIndent);
+          if (dispatch) dispatch(tr);
+          return true;
+        },
+      setBlockIndent:
+        (indent) =>
+        ({ tr, dispatch }) => {
+          isolateSelectionInTransaction(tr);
+          applyBlockAttribute(tr, "indent", indent);
+          if (dispatch) dispatch(tr);
+          return true;
+        },
+      toggleFirstLineIndent:
+        () =>
+        ({ tr, dispatch }) => {
+          isolateSelectionInTransaction(tr);
+          const { $from } = tr.selection;
+          let current: string | null = null;
+          for (let depth = $from.depth; depth > 0; depth -= 1) {
+            const node = $from.node(depth);
+            if (node.type.name === "paragraph" || node.type.name === "heading") {
+              current = node.attrs.firstLineIndent ?? null;
+              break;
+            }
+          }
+          applyBlockAttribute(tr, "firstLineIndent", current ? null : FIRST_LINE_INDENT);
+          if (dispatch) dispatch(tr);
+          return true;
+        },
       indentSelection:
         () =>
         ({ tr, dispatch }) => {
@@ -281,6 +327,7 @@ export const BlockStyle = Extension.create({
           applyBlockAttribute(tr, "lineHeight", null);
           applyBlockAttribute(tr, "paragraphSpacing", null);
           applyBlockAttribute(tr, "indent", null);
+          applyBlockAttribute(tr, "firstLineIndent", null);
           applyBlockAttribute(tr, "textAlign", null);
           const { from, to } = tr.selection;
           if (from !== to) {

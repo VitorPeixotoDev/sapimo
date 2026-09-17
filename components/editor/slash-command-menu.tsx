@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { type Editor, useEditorState } from "@tiptap/react";
 import { posToDOMRect } from "@tiptap/core";
-import { Heading1, Minus, Sparkles } from "lucide-react";
+import { FileOutput, Heading1, Minus, Quote, Sparkles } from "lucide-react";
 import {
   getSlashQuery,
   normalizeSlashText,
@@ -12,7 +12,7 @@ import {
 import { cn } from "@/lib/utils";
 
 type SlashItem = {
-  id: "capitulo" | "cena" | "fala";
+  id: "capitulo" | "cena" | "fala" | "citacao" | "quebra";
   label: string;
   hint: string;
   keywords: string[];
@@ -28,7 +28,7 @@ const ITEMS: SlashItem[] = [
     keywords: ["capitulo", "capítulo", "h1", "titulo", "título"],
     icon: Heading1,
     run: (editor, range) => {
-      editor.chain().focus().deleteRange(range).setHeading({ level: 1 }).run();
+      editor.chain().focus().deleteRange(range).toggleChapterTitle().run();
     },
   },
   {
@@ -49,6 +49,26 @@ const ITEMS: SlashItem[] = [
     icon: Minus,
     run: (editor, range) => {
       editor.chain().focus().deleteRange(range).insertDialogueLine().run();
+    },
+  },
+  {
+    id: "citacao",
+    label: "Citação / Bilhete",
+    hint: "/citação",
+    keywords: ["citacao", "citação", "bilhete", "quote"],
+    icon: Quote,
+    run: (editor, range) => {
+      editor.chain().focus().deleteRange(range).toggleLiteraryQuote().run();
+    },
+  },
+  {
+    id: "quebra",
+    label: "Quebra de página",
+    hint: "/página",
+    keywords: ["pagina", "página", "quebra", "page"],
+    icon: FileOutput,
+    run: (editor, range) => {
+      editor.chain().focus().deleteRange(range).insertPageBreak().run();
     },
   },
 ];

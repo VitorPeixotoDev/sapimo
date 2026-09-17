@@ -12,13 +12,16 @@ import {
   AlignVerticalSpaceAround,
   Bold,
   BookOpenText,
+  FileOutput,
   Heading1,
   Heading2,
   Highlighter,
+  IndentIncrease,
   Italic,
   ListIndentDecrease,
   ListIndentIncrease,
   Minus,
+  Paintbrush,
   Plus,
   RemoveFormatting,
   Rows3,
@@ -58,6 +61,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { WRITING_FONTS, writingFontFamilyValue } from "@/lib/editor-preferences";
+import { withShortcut } from "@/lib/editor/mod-key";
 import { suggestWord } from "@/lib/spellcheck/spellcheck-client";
 import type { SpellcheckStorage } from "@/lib/spellcheck/spellcheck-extension";
 import { replaceWordRange } from "@/lib/spellcheck/spellcheck-extension";
@@ -180,6 +184,8 @@ export function EditorBubbleMenu({
         textAlign: currentBlockAttr(instance, "textAlign"),
         lineHeight: currentBlockAttr(instance, "lineHeight"),
         paragraphSpacing: currentBlockAttr(instance, "paragraphSpacing"),
+        firstLineIndent: currentBlockAttr(instance, "firstLineIndent"),
+        painterArmed: Boolean(instance.storage.formatPainter?.armed),
         fontFamily: textStyle.fontFamily ?? null,
         fontSize: textStyle.fontSize ?? null,
         color: textStyle.color ?? null,
@@ -230,7 +236,7 @@ export function EditorBubbleMenu({
         return false;
       }
       if (getSlashQuery(instance)) return false;
-      if (instance.isActive("sceneBreak")) return false;
+      if (instance.isActive("sceneBreak") || instance.isActive("pageBreak")) return false;
       if (dismissedKey === `${from}:${to}` || dismissedKeyRef.current === `${from}:${to}`) {
         return false;
       }
@@ -735,6 +741,7 @@ export function EditorBubbleMenu({
 
         <BubbleAction
           label="Negrito"
+          shortcut="Mod-b"
           pressed={selection.bold}
           onClick={() => editor.chain().toggleBold().run()}
         >
@@ -742,6 +749,7 @@ export function EditorBubbleMenu({
         </BubbleAction>
         <BubbleAction
           label="Itálico"
+          shortcut="Mod-i"
           pressed={selection.italic}
           onClick={() => editor.chain().toggleItalic().run()}
         >
@@ -749,6 +757,7 @@ export function EditorBubbleMenu({
         </BubbleAction>
         <BubbleAction
           label="Sublinhado"
+          shortcut="Mod-u"
           pressed={selection.underline}
           onClick={() => editor.chain().toggleUnderline().run()}
         >
@@ -756,6 +765,7 @@ export function EditorBubbleMenu({
         </BubbleAction>
         <BubbleAction
           label="Riscado"
+          shortcut="Mod-Shift-s"
           pressed={selection.strike}
           onClick={() => editor.chain().toggleStrike().run()}
         >
@@ -771,9 +781,20 @@ export function EditorBubbleMenu({
         </BubbleAction>
         <BubbleAction
           label="Limpar formatação"
+          shortcut="Mod-m"
           onClick={() => editor.chain().clearSelectionFormatting().run()}
         >
           <RemoveFormatting className="size-4" />
+        </BubbleAction>
+        <BubbleAction
+          label="Pincel de formato"
+          pressed={selection.painterArmed}
+          onClick={() => {
+            if (selection.painterArmed) editor.commands.clearCopiedFormat();
+            else editor.commands.copySelectionFormat();
+          }}
+        >
+          <Paintbrush className="size-4" />
         </BubbleAction>
 
         <GridDivider />
@@ -806,18 +827,33 @@ export function EditorBubbleMenu({
         >
           <span className="font-serif text-lg leading-none">—</span>
         </BubbleAction>
+        <BubbleAction
+          label="Quebra de cena"
+          onClick={() => editor.chain().insertSceneBreak().run()}
+        >
+          <span className="font-serif text-[11px] tracking-[0.18em]">***</span>
+        </BubbleAction>
+        <BubbleAction
+          label="Quebra de página"
+          shortcut="Mod-Enter"
+          onClick={() => editor.chain().insertPageBreak().run()}
+        >
+          <FileOutput className="size-4" />
+        </BubbleAction>
 
         <GridDivider />
 
         <BubbleAction
           label="Alinhar à esquerda"
-          pressed={selection.textAlign === "left"}
+          shortcut="Mod-Shift-l"
+          pressed={!selection.textAlign || selection.textAlign === "left"}
           onClick={() => applyAlign("left")}
         >
           <AlignLeft className="size-4" />
         </BubbleAction>
         <BubbleAction
           label="Centralizar"
+          shortcut="Mod-Shift-e"
           pressed={selection.textAlign === "center"}
           onClick={() => applyAlign("center")}
         >
@@ -825,6 +861,7 @@ export function EditorBubbleMenu({
         </BubbleAction>
         <BubbleAction
           label="Alinhar à direita"
+          shortcut="Mod-Shift-r"
           pressed={selection.textAlign === "right"}
           onClick={() => applyAlign("right")}
         >
@@ -832,6 +869,7 @@ export function EditorBubbleMenu({
         </BubbleAction>
         <BubbleAction
           label="Justificar"
+          shortcut="Mod-Shift-j"
           pressed={selection.textAlign === "justify"}
           onClick={() => applyAlign("justify")}
         >
@@ -839,15 +877,24 @@ export function EditorBubbleMenu({
         </BubbleAction>
         <BubbleAction
           label="Diminuir recuo"
+          shortcut="Shift-Tab"
           onClick={() => editor.chain().outdentSelection().run()}
         >
           <ListIndentDecrease className="size-4" />
         </BubbleAction>
         <BubbleAction
           label="Aumentar recuo"
+          shortcut="Tab"
           onClick={() => editor.chain().indentSelection().run()}
         >
           <ListIndentIncrease className="size-4" />
+        </BubbleAction>
+        <BubbleAction
+          label="Recuo de primeira linha"
+          pressed={Boolean(selection.firstLineIndent)}
+          onClick={() => editor.chain().toggleFirstLineIndent().run()}
+        >
+          <IndentIncrease className="size-4" />
         </BubbleAction>
 
         <GridDivider />
@@ -880,14 +927,26 @@ export function EditorBubbleMenu({
         >
           <Rows3 className="size-4" />
         </BubbleAction>
-        <button
-          type="button"
-          aria-label="Preferências de estilo"
-          onClick={onOpenStyle}
-          className="flex size-9 items-center justify-center rounded-full bg-black text-white shadow-sm transition-colors hover:bg-gray-800"
-        >
-          <Settings2 className="size-4" />
-        </button>
+        <Tooltip>
+          <TooltipTrigger
+            delay={200}
+            aria-label="Preferências de estilo"
+            onPointerDown={keepBubblePointer}
+            onMouseDown={keepBubblePointer}
+            onClick={onOpenStyle}
+            className="flex size-9 items-center justify-center rounded-full bg-black text-white shadow-sm transition-colors hover:bg-gray-800"
+          >
+            <Settings2 className="size-4" />
+          </TooltipTrigger>
+          <TooltipContent
+            side="left"
+            sideOffset={12}
+            collisionAvoidance={bubbleTooltipCollision}
+            className={bubbleTooltipClass}
+          >
+            Preferências de estilo
+          </TooltipContent>
+        </Tooltip>
 
         <Tooltip>
           <TooltipTrigger
@@ -1009,6 +1068,7 @@ function SwatchRow({
 
 function BubbleAction({
   label,
+  shortcut,
   pressed,
   expanded,
   disabled,
@@ -1016,17 +1076,19 @@ function BubbleAction({
   children,
 }: {
   label: string;
+  shortcut?: string;
   pressed?: boolean;
   expanded?: boolean;
   disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
+  const tooltip = withShortcut(label, shortcut);
   return (
     <Tooltip>
       <TooltipTrigger
         delay={200}
-        aria-label={label}
+        aria-label={tooltip}
         aria-pressed={pressed}
         aria-expanded={expanded}
         aria-disabled={disabled}
@@ -1051,7 +1113,7 @@ function BubbleAction({
         collisionAvoidance={bubbleTooltipCollision}
         className={bubbleTooltipClass}
       >
-        {label}
+        {tooltip}
       </TooltipContent>
     </Tooltip>
   );

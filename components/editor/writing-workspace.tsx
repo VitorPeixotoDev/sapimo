@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { EditorContent, useEditor, useEditorState, type JSONContent } from "@tiptap/react";
 import { useDebouncedCallback } from "use-debounce";
 import TextAlign from "@tiptap/extension-text-align";
@@ -9,8 +9,10 @@ import StarterKit from "@tiptap/starter-kit";
 import { useLiveQuery } from "dexie-react-hooks";
 import { BookPreview } from "@/components/editor/book-preview";
 import { BubbleOpener, FLOATING_RAIL_INSET } from "@/components/editor/bubble-opener";
+import { EditorContextMenu } from "@/components/editor/editor-context-menu";
 import { useEditorChrome } from "@/components/editor/editor-shell";
 import { EditorBubbleMenu } from "@/components/editor/editor-bubble-menu";
+import { FindReplaceBar } from "@/components/editor/find-replace-bar";
 import { LexiconDialog } from "@/components/editor/lexicon-dialog";
 import { useManuscript } from "@/components/editor/manuscript-provider";
 import { PublisherPreview } from "@/components/editor/publisher-preview";
@@ -20,6 +22,7 @@ import { StyleSettings } from "@/components/editor/style-settings";
 import { isWritingMode, useWorkspace } from "@/components/editor/workspace-provider";
 import { WorkspaceToolbar } from "@/components/editor/workspace-toolbar";
 import { WritingCanvas } from "@/components/editor/writing-canvas";
+import type { SaveState } from "@/components/editor/editor-status-bar";
 import {
   countWords,
   extractCountableText,
@@ -40,6 +43,7 @@ import {
 } from "@/lib/editor-preferences";
 import {
   collectAnnotations,
+  ensureSelectionAnnotation,
   stripInvalidAnnotationMarksFromJSON,
   transactionTouchesAnnotations,
   ANNOTATION_SIDEBAR_WIDTH,
@@ -56,6 +60,20 @@ import {
   SceneBreak,
 } from "@/lib/editor/literary-extension";
 import { WordPagination } from "@/lib/editor/pagination-extension";
+import { PageBreak } from "@/lib/editor/page-break-extension";
+import { AutoCorrect } from "@/lib/editor/autocorrect-extension";
+import { WriterClipboard } from "@/lib/editor/clipboard-extension";
+import { WriterKeymap } from "@/lib/editor/writer-keymap";
+import { FormatPainter } from "@/lib/editor/format-painter-extension";
+import { FindReplace, setFindDecorations } from "@/lib/editor/find-replace-extension";
+import {
+  collectFindMatches,
+  nextFindIndex,
+  replaceAllMatches,
+  replaceFindMatch,
+  selectFindMatch,
+} from "@/lib/editor/find-replace";
+import type { ZoomValue } from "@/lib/editor/zoom";
 import { SapienteBriefing } from "@/lib/editor/sapiente-extension";
 import { Annotation } from "@/lib/editor/annotation-extension";
 import { PinnedSelection } from "@/lib/editor/pinned-selection";
@@ -75,14 +93,18 @@ import {
   sapienteBriefingCollapsed,
 } from "@/lib/sapiente/content";
 import { setSapienteCollapsed } from "@/lib/sapiente/prefs";
-import { getDocumentWorkspace } from "@/lib/documents/workspace-store";
+import {
+  getDocumentWorkspace,
+  patchDocumentWorkspace,
+  subscribeDocumentWorkspace,
+} from "@/lib/documents/workspace-store";
 
 const CHAPTER_AUTOSAVE_MS = 1500;
 const EMPTY_ANNOTATIONS: AnnotationRecord[] = [];
 
 export function WritingWorkspace({ document }: { document: OwnedDocument }) {
   const docId = document.id;
-  const { setWordCount, annotationsOpen, setAnnotationsOpen, setAnnotationsApi } =
+  const { setWordCount, annotationsOpen, setAnnotationsOpen, setAnnotationsApi, setWriterChrome } =
     useEditorChrome();
   const {
     nodes,
@@ -107,6 +129,23 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
     to: number;
   } | null>(null);
   const [sapienteOpen, setSapienteOpen] = useState(false);
+  const [saveState, setSaveState] = useState<SaveState>("saved");
+  const [zoom, setZoom] = useState<ZoomValue>("fit");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [findOpen, setFindOpen] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [findReplacement, setFindReplacement] = useState("");
+  const [findMatchCase, setFindMatchCase] = useState(false);
+  const [findWholeWord, setFindWholeWord] = useState(false);
+  const [findIndex, setFindIndex] = useState(0);
+
+  const workspace = useSyncExternalStore(
+    (onStoreChange) => subscribeDocumentWorkspace(docId, onStoreChange),
+    () => getDocumentWorkspace(docId, document.workspace),
+    () => document.workspace,
+  );
+  const pageSetup = workspace.pageSetup;
 
   const storedPreferences = useLiveQuery(
     () => db.userPreferences.get(USER_PREFERENCES_ID),
@@ -131,7 +170,12 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
 
   const persistChapter = useDebouncedCallback(
     (chapterId: string, content: JSONContent) => {
-      persistChapterContent(chapterId, content);
+      setSaveState("saving");
+      void persistChapterContent(chapterId, content)
+        .then((result) => {
+          setSaveState(result?.ok === false ? "unsaved" : "saved");
+        })
+        .catch(() => setSaveState("unsaved"));
     },
     CHAPTER_AUTOSAVE_MS,
   );
@@ -159,6 +203,12 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
         LetterSpacing,
         BlockStyle,
         SceneBreak,
+        PageBreak,
+        AutoCorrect,
+        WriterClipboard,
+        WriterKeymap,
+        FormatPainter,
+        FindReplace,
         SapienteBriefing,
         Literary,
         Spellcheck,
@@ -176,6 +226,7 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
       },
       onUpdate: ({ editor: currentEditor, transaction }) => {
         dirtyRef.current = true;
+        setSaveState("unsaved");
         const json = currentEditor.getJSON();
         const chapterId = activeNodeIdRef.current;
         saveActiveContentRef.current(json);
@@ -217,15 +268,25 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
           countable: "",
           annotations: [],
           sapiente: null,
+          canUndo: false,
+          canRedo: false,
+          selectionWords: 0,
+          pageCount: 1,
         };
       }
       const json = instance.getJSON();
+      const { from, to } = instance.state.selection;
+      const selected = from === to ? "" : instance.state.doc.textBetween(from, to, " ");
       return {
         text: instance.getText({ blockSeparator: "\n\n" }),
         html: instance.getHTML(),
         countable: extractCountableText(json),
         annotations: collectAnnotations(instance.state.doc),
         sapiente: findSapienteBriefing(json),
+        canUndo: instance.can().undo(),
+        canRedo: instance.can().redo(),
+        selectionWords: countWords(selected),
+        pageCount: instance.storage.wordPagination?.pageCount ?? 1,
       };
     },
   });
@@ -238,6 +299,54 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
   const annotations = snapshot?.annotations ?? EMPTY_ANNOTATIONS;
   const sapiente = snapshot?.sapiente ?? findSapienteBriefing(activeContent);
   const publisherHtml = toPublisherHtml(html);
+  const canUndo = snapshot?.canUndo ?? false;
+  const canRedo = snapshot?.canRedo ?? false;
+  const selectionWords = snapshot?.selectionWords ?? 0;
+  const pageCount = snapshot?.pageCount ?? 1;
+  const findOptions = { caseSensitive: findMatchCase, wholeWord: findWholeWord };
+  const findMatches = useMemo(() => {
+    if (!editor || !findOpen || !findQuery.trim()) return [];
+    return collectFindMatches(editor.state.doc, findQuery, {
+      caseSensitive: findMatchCase,
+      wholeWord: findWholeWord,
+    });
+  }, [editor, findOpen, findQuery, findMatchCase, findWholeWord, countableText]);
+
+  const goToPage = useCallback(
+    (page: number) => {
+      const next = Math.min(Math.max(1, page), Math.max(1, pageCount));
+      const scrollRoot = window.document.querySelector("[data-editor-scroll]");
+      if (!(scrollRoot instanceof HTMLElement) || !editor || editor.isDestroyed) return;
+      if (next <= 1) {
+        scrollRoot.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      const breakers = editor.view.dom.querySelectorAll(".word-page-breaker");
+      const target = breakers[next - 2];
+      if (target instanceof HTMLElement) {
+        target.scrollIntoView({ block: "start", behavior: "smooth" });
+      }
+    },
+    [editor, pageCount],
+  );
+
+  const stepFind = useCallback(
+    (direction: 1 | -1) => {
+      if (!editor || findMatches.length === 0) return;
+      const from = editor.state.selection.from;
+      const index = nextFindIndex(findMatches, from + (direction === 1 ? 1 : 0), direction);
+      const match = findMatches[index];
+      if (!match) return;
+      setFindIndex(index);
+      selectFindMatch(editor, match);
+    },
+    [editor, findMatches],
+  );
+
+  const applyFindQuery = useCallback((value: string) => {
+    setFindQuery(value);
+    setFindIndex(0);
+  }, []);
 
   useEffect(() => {
     setWordCount(countWords(countableText));
@@ -364,10 +473,6 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
   }, [editor, mode]);
 
   useEffect(() => {
-    if (!writing) setSapienteOpen(false);
-  }, [writing]);
-
-  useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     if (!writing) {
       editor.view.dispatch(editor.state.tr.setMeta("editorBubbleMenu", "hide"));
@@ -418,6 +523,137 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
     return () => setAnnotationsApi(null);
   }, [setAnnotationsApi]);
 
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    editor.commands.setPageChrome({
+      header: pageSetup.header,
+      footerMode: pageSetup.footerMode,
+    });
+  }, [editor, pageSetup.header, pageSetup.footerMode]);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const matches =
+      findOpen && findQuery.trim()
+        ? collectFindMatches(editor.state.doc, findQuery, {
+            caseSensitive: findMatchCase,
+            wholeWord: findWholeWord,
+          })
+        : [];
+    const current = matches.length === 0 ? 0 : Math.min(findIndex, matches.length - 1);
+    setFindDecorations(editor, matches, current);
+  }, [
+    editor,
+    findOpen,
+    findQuery,
+    findMatchCase,
+    findWholeWord,
+    findIndex,
+    countableText,
+  ]);
+
+  useEffect(() => {
+    if (!writing) return;
+
+    function onKeyDown(event: KeyboardEvent) {
+      const mod = event.metaKey || event.ctrlKey;
+      if (mod && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        setFindOpen(true);
+        setReplaceOpen(false);
+        return;
+      }
+      if (mod && event.key.toLowerCase() === "h") {
+        event.preventDefault();
+        setFindOpen(true);
+        setReplaceOpen(true);
+        return;
+      }
+      if (mod && event.key.toLowerCase() === "g") {
+        event.preventDefault();
+        const raw = window.prompt("Ir para a página", String(currentPage));
+        const page = Number.parseInt(raw ?? "", 10);
+        if (Number.isInteger(page)) goToPage(page);
+        return;
+      }
+      if (event.key === "F3") {
+        event.preventDefault();
+        if (!findOpen) setFindOpen(true);
+        else stepFind(event.shiftKey ? -1 : 1);
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [writing, findOpen, currentPage, goToPage, stepFind]);
+
+  useEffect(() => {
+    if (!editor) {
+      setWriterChrome(null);
+      return;
+    }
+
+    setWriterChrome({
+      canUndo,
+      canRedo,
+      undo: () => editor.chain().focus().undo().run(),
+      redo: () => editor.chain().focus().redo().run(),
+      saveState,
+      pageCount,
+      currentPage,
+      selectionWords,
+      chapterWords: countWords(countableText),
+      zoom,
+      setZoom,
+      paged: mode === "write" || mode === "publisher",
+      onFind: () => {
+        setMode("write");
+        setFindOpen(true);
+      },
+      onGoToPage: goToPage,
+    });
+  }, [
+    editor,
+    canUndo,
+    canRedo,
+    saveState,
+    pageCount,
+    currentPage,
+    selectionWords,
+    countableText,
+    zoom,
+    mode,
+    setWriterChrome,
+    setMode,
+    goToPage,
+  ]);
+
+  useEffect(() => {
+    return () => setWriterChrome(null);
+  }, [setWriterChrome]);
+
+  useEffect(() => {
+    const root = window.document.querySelector("[data-editor-scroll]");
+    if (!(root instanceof HTMLElement) || mode !== "write") {
+      return;
+    }
+
+    function update() {
+      if (!(root instanceof HTMLElement) || !editor || editor.isDestroyed) return;
+      const breakers = editor.view.dom.querySelectorAll(".word-page-breaker");
+      const top = root.getBoundingClientRect().top + 96;
+      let page = 1;
+      breakers.forEach((node, index) => {
+        if (node.getBoundingClientRect().top < top) page = index + 2;
+      });
+      setCurrentPage(Math.min(Math.max(1, page), Math.max(1, pageCount)));
+    }
+
+    update();
+    root.addEventListener("scroll", update, { passive: true });
+    return () => root.removeEventListener("scroll", update);
+  }, [editor, mode, pageCount]);
+
   function updatePreferences(patch: Partial<EditorPreferences>) {
     void saveUserPreferences(patch);
   }
@@ -434,6 +670,39 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
       {mode !== "book" ? <WorkspaceToolbar /> : null}
 
       {writing && editor ? (
+        <FindReplaceBar
+          open={findOpen}
+          replaceOpen={replaceOpen}
+          query={findQuery}
+          replacement={findReplacement}
+          matchCase={findMatchCase}
+          wholeWord={findWholeWord}
+          current={findMatches.length === 0 ? 0 : findIndex}
+          total={findMatches.length}
+          onQueryChange={applyFindQuery}
+          onReplacementChange={setFindReplacement}
+          onMatchCaseChange={setFindMatchCase}
+          onWholeWordChange={setFindWholeWord}
+          onNext={() => stepFind(1)}
+          onPrev={() => stepFind(-1)}
+          onReplace={() => {
+            const match = findMatches[findIndex];
+            if (!editor || !match) return;
+            replaceFindMatch(editor, match, findReplacement);
+          }}
+          onReplaceAll={() => {
+            if (!editor) return;
+            replaceAllMatches(editor, findQuery, findReplacement, findOptions);
+          }}
+          onClose={() => {
+            setFindOpen(false);
+            if (editor) setFindDecorations(editor, [], 0);
+          }}
+          onToggleReplace={() => setReplaceOpen((open) => !open)}
+        />
+      ) : null}
+
+      {writing && editor ? (
         <BubbleOpener
           editor={editor}
           offsetRight={annotationsOpen ? ANNOTATION_SIDEBAR_WIDTH : 0}
@@ -447,7 +716,7 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
         />
       ) : null}
 
-      {writing && sapienteOpen ? (
+  {writing && sapienteOpen ? (
         <SapientePanel
           content={sapiente}
           offsetRight={annotationsOpen ? ANNOTATION_SIDEBAR_WIDTH : 0}
@@ -473,6 +742,19 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
       ) : null}
 
       {writing && editor ? <SlashCommandMenu editor={editor} /> : null}
+      {writing && editor ? (
+        <EditorContextMenu
+          editor={editor}
+          enabled={writing}
+          onConsult={(word, from, to) => setLexicon({ word, from, to })}
+          onAnnotate={() => {
+            const { from, to } = editor.state.selection;
+            if (from === to) return;
+            ensureSelectionAnnotation(editor);
+            setForceBubble(true);
+          }}
+        />
+      ) : null}
 
       <div
         aria-hidden={!writing}
@@ -480,14 +762,24 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
           !writing && "pointer-events-none invisible h-0 overflow-hidden",
         )}
       >
-        <WritingCanvas preferences={preferences} offensive={mode === "offensive"}>
+        <WritingCanvas
+          preferences={preferences}
+          pageSetup={pageSetup}
+          zoom={zoom}
+          offensive={mode === "offensive"}
+        >
           <EditorContent editor={editor} />
         </WritingCanvas>
       </div>
 
       {mode === "publisher" ? (
         <div data-preserve-editor-focus>
-          <PublisherPreview html={publisherHtml} text={countableText} />
+          <PublisherPreview
+            html={publisherHtml}
+            text={countableText}
+            pageSetup={pageSetup}
+            zoom={zoom}
+          />
         </div>
       ) : null}
 
@@ -499,7 +791,16 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
 
       {mode === "settings" ? (
         <div data-preserve-editor-focus>
-          <StyleSettings preferences={preferences} onChange={updatePreferences} />
+          <StyleSettings
+            preferences={preferences}
+            pageSetup={pageSetup}
+            onChange={updatePreferences}
+            onPageSetupChange={(patch) => {
+              patchDocumentWorkspace(docId, {
+                pageSetup: { ...pageSetup, ...patch },
+              });
+            }}
+          />
         </div>
       ) : null}
 
