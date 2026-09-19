@@ -41,6 +41,7 @@ import {
   sapientePlotCards,
   sapientePlotLinks,
 } from "@/lib/plot/sapiente";
+import { ORIGINAIS_HREF } from "@/lib/dashboard/section";
 import { SAPIENTE_LABEL } from "@/lib/sapiente/constants";
 import {
   getSapienteRunFingerprint,
@@ -684,14 +685,14 @@ export function PlotBoard({
       <aside className="flex w-72 shrink-0 flex-col border-r border-white/40 bg-white/50 p-6 shadow-sm shadow-black/5 backdrop-blur-md">
         <div className="flex items-center gap-2">
           <Link
-            href="/dashboard?secao=originais"
+            href={ORIGINAIS_HREF}
             aria-label="Voltar aos originais"
             className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl text-ink/55 transition hover:bg-white/70 hover:text-ink"
           >
             <ArrowLeft className="size-4" />
           </Link>
           <Link
-            href="/dashboard?secao=originais"
+            href={ORIGINAIS_HREF}
             className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase transition hover:text-ink/70"
           >
             SAPIMO

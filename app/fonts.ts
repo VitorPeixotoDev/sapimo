@@ -10,6 +10,7 @@ import {
   Lora,
   Merriweather,
   Plus_Jakarta_Sans,
+  Great_Vibes,
 } from "next/font/google";
 
 export const geistSans = Geist({
@@ -86,6 +87,14 @@ export const atkinsonHyperlegible = Atkinson_Hyperlegible({
   preload: false,
 });
 
+export const greatVibes = Great_Vibes({
+  variable: "--font-script",
+  subsets: ["latin"],
+  weight: "400",
+  display: "swap",
+  preload: false,
+});
+
 export const writingFontVariables = [
   lora.variable,
   merriweather.variable,
@@ -96,4 +105,5 @@ export const writingFontVariables = [
   jetbrainsMono.variable,
   firaCode.variable,
   atkinsonHyperlegible.variable,
+  greatVibes.variable,
 ].join(" ");

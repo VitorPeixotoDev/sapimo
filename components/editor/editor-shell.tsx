@@ -24,6 +24,7 @@ import {
   EditorUndoButtons,
   type WriterChrome,
 } from "@/components/editor/editor-status-bar";
+import { ORIGINAIS_HREF } from "@/lib/dashboard/section";
 import { countWords } from "@/lib/db";
 import {
   sanitizeDocumentWorkspace,
@@ -148,14 +149,14 @@ export function EditorShell({
           <div className="flex h-full w-64 min-h-0 flex-col px-4 py-4">
             <div className="flex items-center gap-2">
               <Link
-                href="/dashboard?secao=originais"
+                href={ORIGINAIS_HREF}
                 aria-label="Voltar aos originais"
                 className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-sidebar-accent hover:text-foreground"
               >
                 <ArrowLeft className="size-4" />
               </Link>
               <Link
-                href="/dashboard?secao=originais"
+                href={ORIGINAIS_HREF}
                 className="text-muted-foreground hover:text-foreground text-xs tracking-wide uppercase"
               >
                 SAPIMO
@@ -172,7 +173,7 @@ export function EditorShell({
           >
             {sidebarOpen && !immersive ? null : (
               <Link
-                href="/dashboard?secao=originais"
+                href={ORIGINAIS_HREF}
                 aria-label="Voltar aos originais"
                 data-preserve-editor-focus
                 className="inline-flex size-9 shrink-0 items-center justify-center rounded-2xl border border-white/50 bg-white/50 text-ink/70 shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/70 hover:text-ink"

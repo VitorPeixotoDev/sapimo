@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { JSONContent } from "@tiptap/react";
+import { ORIGINAIS_HREF } from "@/lib/dashboard/section";
 import {
   createOwnedDocument as createOwnedDocumentRecord,
   deleteOwnedDocument as deleteOwnedDocumentRecord,
@@ -24,6 +25,7 @@ import type { PlotSnapshot } from "@/lib/plot/types";
 export async function createOwnedDocument(templateId: string) {
   const id = await createOwnedDocumentRecord(templateId);
   revalidatePath("/dashboard");
+  revalidatePath(ORIGINAIS_HREF);
   return { id };
 }
 
@@ -34,6 +36,7 @@ export async function updateOwnedDocument(
   const ok = await updateOwnedDocumentRecord(docId, patch);
   if (ok) {
     revalidatePath("/dashboard");
+    revalidatePath(ORIGINAIS_HREF);
   }
   return { ok };
 }
@@ -47,6 +50,7 @@ export async function updateManuscriptStructure(
     revalidatePath(`/editor/${manuscriptId}`);
     revalidatePath(`/editor/${manuscriptId}/trama`);
     revalidatePath("/dashboard");
+    revalidatePath(ORIGINAIS_HREF);
   }
   return { ok };
 }
@@ -105,6 +109,7 @@ export async function deleteOwnedDocument(docId: string) {
   const ok = await deleteOwnedDocumentRecord(docId);
   if (ok) {
     revalidatePath("/dashboard");
+    revalidatePath(ORIGINAIS_HREF);
     revalidatePath(`/editor/${docId}`);
   }
   return { ok };
@@ -114,6 +119,7 @@ export async function importOwnedDocuments(items: LocalDocumentImport[]) {
   const result = await importOwnedDocumentRecords(items);
   if (result.imported > 0) {
     revalidatePath("/dashboard");
+    revalidatePath(ORIGINAIS_HREF);
   }
   return result;
 }

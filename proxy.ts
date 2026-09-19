@@ -1,8 +1,17 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 
-function isPublicPath(pathname: string) {
+function isLoginPath(pathname: string) {
   return pathname === "/login" || pathname.startsWith("/login/");
+}
+
+function isPublicPath(pathname: string) {
+  return (
+    isLoginPath(pathname) ||
+    pathname === "/autor" ||
+    pathname.startsWith("/autor/") ||
+    pathname.startsWith("/api/avatar/")
+  );
 }
 
 function safeCallbackUrl(pathname: string) {
@@ -18,7 +27,7 @@ export const proxy = auth((req) => {
   const isApi = pathname.startsWith("/api/");
 
   if (req.auth) {
-    if (isPublic) {
+    if (isLoginPath(pathname)) {
       return NextResponse.redirect(new URL("/", req.nextUrl.origin));
     }
     return NextResponse.next();

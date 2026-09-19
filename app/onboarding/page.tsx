@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { OnboardingForm } from "@/components/onboarding/onboarding-form";
 import { PaperScene } from "@/components/shell/paper-scene";
-import { hasCompletedOnboarding } from "@/lib/onboarding";
+import { dashboardHomeHref } from "@/lib/dashboard/section";
+import { getLiteraryPreferences } from "@/lib/onboarding";
 
 export const metadata = {
   title: "Onboarding · SAPIMO",
@@ -15,8 +16,10 @@ export default async function OnboardingPage() {
     redirect("/login");
   }
 
-  if (await hasCompletedOnboarding(session.user.id)) {
-    redirect("/dashboard");
+  const preferences = await getLiteraryPreferences(session.user.id);
+
+  if (preferences) {
+    redirect(dashboardHomeHref(preferences.primaryRole));
   }
 
   const firstName = session.user.name?.split(" ")[0];

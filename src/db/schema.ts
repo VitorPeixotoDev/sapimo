@@ -12,8 +12,10 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   varchar,
 } from "drizzle-orm/pg-core";
+import type { AuthorPageData } from "../../lib/author-site/page-data";
 import type { DocumentWorkspace } from "../../lib/documents/workspace";
 import type { EditorPreferences } from "../../lib/editor-preferences";
 import type { ManuscriptStructure } from "../../lib/manuscript/types";
@@ -320,4 +322,18 @@ export const dailyWords = pgTable(
     words: integer("words").notNull().default(0),
   },
   (table) => [primaryKey({ columns: [table.userId, table.date] })],
+);
+
+export const authorSites = pgTable(
+  "authorSites",
+  {
+    userId: text("userId")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    slug: varchar("slug", { length: 80 }).notNull(),
+    pageData: jsonb("pageData").$type<AuthorPageData>().notNull(),
+    publishedAt: timestamp("publishedAt", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("authorSites_slug_idx").on(table.slug)],
 );
