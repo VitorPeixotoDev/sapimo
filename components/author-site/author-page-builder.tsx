@@ -28,6 +28,7 @@ import {
   selectAuthorSiteTemplate,
 } from "@/lib/author-site/draft";
 import { authorSiteHref } from "@/lib/author-site/paths";
+import { compressAuthorPageImages } from "@/lib/author-site/compress-site-image";
 import { ORIGINAIS_HREF } from "@/lib/dashboard/section";
 import { publishAuthorSite } from "@/src/actions/author-site";
 import { cn } from "@/lib/utils";
@@ -106,16 +107,22 @@ export function AuthorPageBuilder({
     setSaved(false);
     setError(null);
     try {
-      saveAuthorSiteDraft(userId, pageData);
-      const result = await publishAuthorSite(pageData);
+      const optimized = await compressAuthorPageImages(pageData);
+      setPageData(optimized);
+      saveAuthorSiteDraft(userId, optimized);
+      const result = await publishAuthorSite(optimized);
       if (!result.ok) {
         setError(result.error);
         return;
       }
       setSlug(result.slug);
       setSaved(true);
-    } catch {
-      setError("Não foi possível publicar. Tente de novo.");
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Não foi possível publicar. Tente de novo.",
+      );
     } finally {
       setSaving(false);
     }

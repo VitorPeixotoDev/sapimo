@@ -311,6 +311,7 @@ export function TemplateProfissionalModerno({
                   src={data.highlightBlock.signatureImage}
                   alt="Assinatura"
                   isEditing={isEditing}
+                  preset="signature"
                   objectFit="contain"
                   fallback="✍"
                   className="h-8 w-24 overflow-visible bg-transparent opacity-60"
@@ -598,6 +599,7 @@ export function TemplateProfissionalModerno({
                     src={book.cover}
                     alt={book.title}
                     isEditing={isEditing}
+                    preset="cover"
                     fallback={book.title.slice(0, 1).toUpperCase() || "L"}
                     className="aspect-2/3 w-full"
                     onChange={(cover) =>

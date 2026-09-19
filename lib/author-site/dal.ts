@@ -10,7 +10,7 @@ import {
 } from "@/lib/author-site/slug";
 import { requireAuthorWorkspace } from "@/lib/dashboard/viewer";
 import { db } from "@/src/db";
-import { authorSites, users } from "@/src/db/schema";
+import { authorSites } from "@/src/db/schema";
 
 export type PublishedAuthorSite = {
   userId: string;
@@ -83,6 +83,11 @@ export async function publishOwnedAuthorSite(pageData: AuthorPageData) {
     };
   }
 
+  const { optimizeAuthorPageImages } = await import(
+    "@/lib/author-site/optimize-site-images"
+  );
+  const optimized = await optimizeAuthorPageImages(parsed);
+
   const [existing] = await db
     .select({ slug: authorSites.slug })
     .from(authorSites)
@@ -94,7 +99,7 @@ export async function publishOwnedAuthorSite(pageData: AuthorPageData) {
     await db
       .update(authorSites)
       .set({
-        pageData: parsed,
+        pageData: optimized,
         updatedAt: now,
       })
       .where(eq(authorSites.userId, userId));
@@ -106,11 +111,11 @@ export async function publishOwnedAuthorSite(pageData: AuthorPageData) {
     };
   }
 
-  const slug = await allocateAuthorSlug(userId, slugSource(user.name, parsed));
+  const slug = await allocateAuthorSlug(userId, slugSource(user.name, optimized));
   await db.insert(authorSites).values({
     userId,
     slug,
-    pageData: parsed,
+    pageData: optimized,
     publishedAt: now,
     updatedAt: now,
   });
