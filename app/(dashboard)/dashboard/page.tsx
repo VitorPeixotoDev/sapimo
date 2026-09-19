@@ -1,9 +1,16 @@
+import { redirect } from "next/navigation";
 import { DashboardHome } from "@/components/dashboard/dashboard-home";
-import { parseDashboardSection } from "@/lib/dashboard/section";
+import {
+  ORIGINAIS_HREF,
+  parseDashboardSection,
+  prefersAuthorLayout,
+} from "@/lib/dashboard/section";
 import { requireDashboardViewer } from "@/lib/dashboard/viewer";
-import { listOwnedDocuments, getOwnedEditorPreferences } from "@/lib/documents/dal";
-import { listPublicTastingChapters, listSavedTastingChapters } from "@/lib/tasting/dal";
-import { listOwnedDailyWords } from "@/lib/writing/dal";
+import { getOwnedEditorPreferences } from "@/lib/documents/dal";
+import {
+  listPublicTastingChapters,
+  listSavedTastingChapters,
+} from "@/lib/tasting/dal";
 import { EditorPreferencesSync } from "@/components/editor/editor-preferences-sync";
 
 export const metadata = {
@@ -17,26 +24,27 @@ export default async function DashboardPage({
   const params = await searchParams;
   const section = parseDashboardSection(
     "secao" in params ? params.secao : undefined,
-    preferences.primaryRole,
   );
-  const documents = await listOwnedDocuments();
-  const [editorPreferences, dailyWords, tastings, savedTastings] =
-    await Promise.all([
-      getOwnedEditorPreferences(),
-      section === "originais" ? listOwnedDailyWords() : Promise.resolve([]),
-      section === "originais" ? Promise.resolve([]) : listPublicTastingChapters(),
-      section === "originais" ? Promise.resolve([]) : listSavedTastingChapters(),
-    ]);
+
+  if (section === "originais" && prefersAuthorLayout(preferences.primaryRole)) {
+    redirect(ORIGINAIS_HREF);
+  }
+
+  const [editorPreferences, tastings, savedTastings] = await Promise.all([
+    getOwnedEditorPreferences(),
+    listPublicTastingChapters(),
+    listSavedTastingChapters(),
+  ]);
 
   return (
     <>
       <EditorPreferencesSync value={editorPreferences} />
       <DashboardHome
         user={user}
-        documents={documents}
-        dailyWords={dailyWords}
+        documents={[]}
+        dailyWords={[]}
         preferences={preferences}
-        section={section}
+        section="biblioteca"
         tastings={tastings}
         savedTastings={savedTastings}
       />

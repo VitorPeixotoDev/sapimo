@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { ORIGINAIS_HREF } from "@/lib/dashboard/section";
 import { deleteUserAvatar, saveUserAvatar } from "@/lib/avatar/dal";
 import { MAX_AUTHORS, MIN_AUTHORS, MIN_GENRES } from "@/lib/onboarding/options";
 import {
@@ -112,6 +113,7 @@ export async function updateProfile(
     });
 
   revalidatePath("/dashboard");
+  revalidatePath(ORIGINAIS_HREF);
   revalidatePath("/");
   revalidatePath("/editor", "layout");
   revalidatePath(`/api/avatar/${user.id}`);

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { TastingShelf } from "@/components/dashboard/tasting-shelf";
 import type { PublicAuthor } from "@/lib/authors/dal";
+import { BIBLIOTECA_HREF } from "@/lib/dashboard/section";
 import { GENRE_OPTIONS, ROLE_OPTIONS } from "@/lib/onboarding/options";
 
 export function AuthorProfilePanel({ author }: { author: PublicAuthor }) {
@@ -14,7 +15,7 @@ export function AuthorProfilePanel({ author }: { author: PublicAuthor }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Link
-        href="/dashboard?secao=biblioteca"
+        href={BIBLIOTECA_HREF}
         className="mb-6 inline-flex w-fit items-center gap-2 rounded-2xl border border-white/50 bg-white/50 px-3 py-2 text-sm text-ink shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/80"
       >
         <ArrowLeft className="size-4" strokeWidth={1.6} />

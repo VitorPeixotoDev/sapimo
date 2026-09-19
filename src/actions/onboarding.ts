@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { dashboardHomeHref, ORIGINAIS_HREF } from "@/lib/dashboard/section";
 import { db } from "@/src/db";
 import {
   isPrimaryRole,
@@ -85,7 +86,8 @@ export async function completeOnboarding(
     });
 
   revalidatePath("/dashboard");
+  revalidatePath(ORIGINAIS_HREF);
   revalidatePath("/");
   revalidatePath("/onboarding");
-  redirect("/dashboard");
+  redirect(dashboardHomeHref(primaryRole));
 }

@@ -2,6 +2,10 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { resolveUserImage } from "@/lib/avatar/dal";
 import type { AuthUser } from "@/lib/auth/types";
+import {
+  BIBLIOTECA_HREF,
+  prefersAuthorLayout,
+} from "@/lib/dashboard/section";
 import { getLiteraryPreferences } from "@/lib/onboarding";
 import type { LiteraryPreferences } from "@/lib/onboarding";
 
@@ -31,4 +35,27 @@ export async function requireDashboardViewer(): Promise<DashboardViewer> {
     user: { ...session.user, image },
     preferences,
   };
+}
+
+export function canAccessAuthorWorkspace(viewer: DashboardViewer) {
+  if (!prefersAuthorLayout(viewer.preferences.primaryRole)) {
+    return false;
+  }
+
+  return hasAuthorEntitlement(viewer.userId);
+}
+
+export async function requireAuthorWorkspace(): Promise<DashboardViewer> {
+  const viewer = await requireDashboardViewer();
+
+  if (!canAccessAuthorWorkspace(viewer)) {
+    redirect(BIBLIOTECA_HREF);
+  }
+
+  return viewer;
+}
+
+export function hasAuthorEntitlement(_userId: string) {
+  // A valid subscription will be required here later.
+  return true;
 }

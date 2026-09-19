@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, PenLine } from "lucide-react";
+import { BookOpen, Globe, PenLine } from "lucide-react";
 import {
   BibliotecaSectionNav,
   type BibliotecaAnchor,
@@ -10,6 +10,7 @@ import { buildLibraryShelf } from "@/lib/dashboard/library";
 import {
   dashboardSectionHref,
   prefersAuthorLayout,
+  SITE_HREF,
   type DashboardSection,
 } from "@/lib/dashboard/section";
 import type { LiteraryPreferences } from "@/lib/onboarding";
@@ -44,7 +45,7 @@ export function DashboardSidebar({
   const authorLayout = prefersAuthorLayout(preferences.primaryRole);
   const items = authorLayout
     ? NAV_ITEMS
-    : [...NAV_ITEMS].reverse();
+    : NAV_ITEMS.filter((item) => item.id === "biblioteca");
   const bibliotecaAnchors =
     !authorLayout && section === "biblioteca"
       ? bibliotecaSectionAnchors(preferences.favoriteAuthors)
@@ -71,11 +72,31 @@ export function DashboardSidebar({
             : "md:min-h-0 md:flex-1 md:flex-col md:gap-6",
         )}
       >
+        {authorLayout ? (
+          <div className="min-w-0">
+            <p className="mb-2 text-[11px] font-medium tracking-[0.2em] text-ink/45 uppercase">
+              Presença
+            </p>
+            <Link
+              href={SITE_HREF}
+              className="flex min-w-0 items-center gap-3 rounded-2xl border border-ink/15 bg-[#f4f1e1]/70 px-3.5 py-3 shadow-sm shadow-black/5 ring-1 ring-ink/10 backdrop-blur-md transition hover:bg-[#f4f1e1]"
+            >
+              <Globe className="size-4 shrink-0 text-ink/70" strokeWidth={1.5} />
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-ink">
+                  Meu Site
+                </span>
+                <span className="hidden truncate text-[11px] text-ink/50 md:block">
+                  Página pública
+                </span>
+              </span>
+              <span className="ml-auto hidden h-1 w-6 rounded-full bg-ink/25 md:block" />
+            </Link>
+          </div>
+        ) : null}
         {items.map((item) => {
           const active = section === item.id;
-          const quiet = authorLayout
-            ? item.id === "biblioteca"
-            : item.id === "originais";
+          const quiet = authorLayout && item.id === "biblioteca";
           const Icon = item.icon;
 
           return (
@@ -83,7 +104,7 @@ export function DashboardSidebar({
               key={item.id}
               className={cn(
                 "min-w-0",
-                quiet && (authorLayout ? "mt-auto" : "md:mt-auto"),
+                quiet && "mt-auto",
                 !authorLayout && "flex-1 md:flex-none",
               )}
             >
@@ -97,7 +118,7 @@ export function DashboardSidebar({
                 {item.group}
               </p>
               <Link
-                href={dashboardSectionHref(item.id, preferences.primaryRole)}
+                href={dashboardSectionHref(item.id)}
                 scroll={false}
                 aria-current={active ? "page" : undefined}
                 className={cn(

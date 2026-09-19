@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { hasCompletedOnboarding } from "@/lib/onboarding";
+import { dashboardHomeHref } from "@/lib/dashboard/section";
+import { getLiteraryPreferences } from "@/lib/onboarding";
 
 export default async function HomePage() {
   const session = await auth();
@@ -9,9 +10,11 @@ export default async function HomePage() {
     redirect("/login");
   }
 
-  if (!(await hasCompletedOnboarding(session.user.id))) {
+  const preferences = await getLiteraryPreferences(session.user.id);
+
+  if (!preferences) {
     redirect("/onboarding");
   }
 
-  redirect("/dashboard");
+  redirect(dashboardHomeHref(preferences.primaryRole));
 }

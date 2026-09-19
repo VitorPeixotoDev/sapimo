@@ -713,3 +713,21 @@
 .book-spread h2[style*="text-align: right"] {
   text-indent: 0;
 }
+
+[data-author-site] {
+  color: var(--as-page-fg);
+}
+
+[data-author-site] :is(h1, h2, h3, h4, h5, p, span, li, a, blockquote) {
+  color: var(--as-page-fg) !important;
+}
+
+[data-author-site] [data-ink="dark"] :is(h1, h2, h3, h4, h5, p, span, li, a, blockquote),
+[data-author-site] [data-ink="dark"] {
+  color: var(--as-on-dark) !important;
+}
+
+[data-author-site] [data-ink="hero"] :is(h1, h2, h3, h4, h5, p, span, li, a, blockquote),
+[data-author-site] [data-ink="hero"] {
+  color: var(--as-on-hero) !important;
+}

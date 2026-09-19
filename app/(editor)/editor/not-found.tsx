@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ORIGINAIS_HREF } from "@/lib/dashboard/section";
 
 export default function EditorNotFound() {
   return (
@@ -13,7 +14,7 @@ export default function EditorNotFound() {
         Esse texto não existe ou não pertence à sua conta.
       </p>
       <Link
-        href="/dashboard"
+        href={ORIGINAIS_HREF}
         className="text-foreground mt-8 text-sm underline underline-offset-4"
       >
         Voltar aos seus documentos
