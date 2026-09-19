@@ -3,13 +3,16 @@
 import {
   useLayoutEffect,
   useRef,
+  useState,
   type ClipboardEvent,
   type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Camera } from "lucide-react";
+import { Camera, Loader2 } from "lucide-react";
+import { compressSiteImage } from "@/lib/author-site/compress-site-image";
+import type { SiteImagePreset } from "@/lib/author-site/site-image";
 import { cn } from "@/lib/utils";
 
 type InlineTag = "h1" | "h2" | "h3" | "h4" | "p" | "span";
@@ -100,6 +103,7 @@ export function ImageSlot({
   fallback,
   grayscale = false,
   objectFit = "cover",
+  preset = "photo",
 }: {
   src: string;
   alt: string;
@@ -110,11 +114,24 @@ export function ImageSlot({
   fallback: string;
   grayscale?: boolean;
   objectFit?: "cover" | "contain";
+  preset?: SiteImagePreset;
 }) {
+  const [busy, setBusy] = useState(false);
+
   async function handleFile(file?: File) {
-    if (!file || !file.type.startsWith("image/")) return;
-    const url = await readImageFile(file);
-    if (url) onChange(url);
+    if (!file || !file.type.startsWith("image/") || busy) return;
+    setBusy(true);
+    try {
+      const url =
+        file.type === "image/svg+xml"
+          ? await readImageFile(file)
+          : await compressSiteImage(file, preset);
+      if (url) onChange(url);
+    } catch {
+      // keep the current image instead of storing the raw file
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -137,21 +154,31 @@ export function ImageSlot({
         </span>
       )}
       {isEditing ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60 text-white opacity-0 transition group-hover:opacity-100">
-          <Camera className="pointer-events-none size-5" strokeWidth={1.6} />
+        <div
+          className={cn(
+            "absolute inset-0 flex flex-col items-center justify-center bg-black/60 text-white transition",
+            busy ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+          )}
+        >
+          {busy ? (
+            <Loader2 className="pointer-events-none size-5 animate-spin" />
+          ) : (
+            <Camera className="pointer-events-none size-5" strokeWidth={1.6} />
+          )}
           <span className="pointer-events-none mt-2 text-[10px] font-medium tracking-[0.18em] uppercase">
-            Alterar Imagem
+            {busy ? "Otimizando…" : "Alterar Imagem"}
           </span>
           <input
             type="file"
             accept="image/*"
+            disabled={busy}
             aria-label={`Alterar imagem: ${alt}`}
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
               void handleFile(file);
             }}
-            className="absolute inset-0 cursor-pointer opacity-0"
+            className="absolute inset-0 cursor-pointer opacity-0 disabled:cursor-wait"
           />
         </div>
       ) : null}

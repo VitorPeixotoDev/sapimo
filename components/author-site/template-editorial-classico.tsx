@@ -120,6 +120,7 @@ export function TemplateEditorialClassico({
             src={data.hero.bookCover}
             alt={data.hero.bookTitle}
             isEditing={isEditing}
+            preset="cover"
             fallback={data.hero.bookTitle.slice(0, 1).toUpperCase() || "L"}
             className="aspect-2/3 w-48 shrink-0 shadow-2xl transition hover:scale-105 md:w-64"
             imageClassName="border border-gray-700/20"
@@ -283,6 +284,7 @@ export function TemplateEditorialClassico({
                 src={book.cover}
                 alt={book.title}
                 isEditing={isEditing}
+                preset="cover"
                 fallback={book.title.slice(0, 1).toUpperCase() || "L"}
                 className="mb-6 aspect-2/3 w-48 shadow-lg"
                 onChange={(cover) =>

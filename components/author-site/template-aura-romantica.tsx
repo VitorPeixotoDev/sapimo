@@ -353,6 +353,7 @@ export function TemplateAuraRomantica({
                   src={book.cover}
                   alt={book.title || book.alt}
                   isEditing={isEditing}
+                  preset="cover"
                   fallback={(book.title || book.alt).slice(0, 1).toUpperCase() || "L"}
                   className="mb-6 aspect-2/3 w-full shadow-md transition hover:shadow-xl"
                   imageClassName="h-auto w-full object-cover"
@@ -505,6 +506,7 @@ export function TemplateAuraRomantica({
                     src={img}
                     alt="Instagram"
                     isEditing={isEditing}
+                    preset="thumb"
                     fallback="IG"
                     className="size-20 cursor-pointer transition hover:opacity-80"
                     onChange={(url) =>

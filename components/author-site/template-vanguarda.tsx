@@ -153,6 +153,7 @@ export function TemplateVanguarda({
           src={data.featuredBook.coverImage}
           alt={data.featuredBook.title}
           isEditing={isEditing}
+          preset="cover"
           fallback={data.featuredBook.title.slice(0, 1).toUpperCase() || "L"}
           className="aspect-2/3 w-full shrink-0 shadow-2xl shadow-black/20 md:w-1/3"
           onChange={(coverImage) =>
@@ -307,6 +308,7 @@ export function TemplateVanguarda({
                   src={book.cover}
                   alt={book.alt}
                   isEditing={isEditing}
+                  preset="cover"
                   fallback={book.alt.slice(0, 1).toUpperCase() || "L"}
                   className="aspect-2/3 w-32 shadow-lg transition-transform hover:-translate-y-2 md:w-40"
                   imageClassName="h-auto w-full object-cover"
@@ -423,6 +425,7 @@ export function TemplateVanguarda({
               src={data.articleSection.sideImage}
               alt="Capa secundária"
               isEditing={isEditing}
+              preset="cover"
               fallback="C"
               className="aspect-2/3 w-64 bg-white p-2 shadow-2xl shadow-black/50"
               onChange={(sideImage) =>
