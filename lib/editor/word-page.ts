@@ -134,6 +134,22 @@ function layoutScale(root: HTMLElement) {
   return root.getBoundingClientRect().width / layoutWidth;
 }
 
+export function firstWritableElement(root: HTMLElement): HTMLElement | null {
+  for (const child of root.children) {
+    if (!(child instanceof HTMLElement)) continue;
+    if (isChrome(child)) continue;
+    if (
+      child.classList.contains("word-page-slot") ||
+      child.classList.contains("word-page-breaker") ||
+      child.classList.contains("word-page-break")
+    ) {
+      continue;
+    }
+    return child;
+  }
+  return null;
+}
+
 function isChrome(node: Element) {
   if (!(node instanceof HTMLElement)) return false;
   return (

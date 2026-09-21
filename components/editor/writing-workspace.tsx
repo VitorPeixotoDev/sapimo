@@ -407,6 +407,13 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
       instance.commands.setContent(stripInvalidAnnotationMarksFromJSON(content), {
         emitUpdate: false,
       });
+      if (
+        instance.state.selection.empty &&
+        (instance.state.selection.from === 0 ||
+          !instance.state.selection.$from.parent.isTextblock)
+      ) {
+        instance.commands.setTextSelection(1);
+      }
       rememberChapterContent(activeNodeId, instance.getJSON());
       hydratedIdRef.current = hydrateKey;
       lastTotalRef.current = countManuscriptWords(nodesRef.current, {

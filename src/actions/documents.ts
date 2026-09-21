@@ -19,11 +19,14 @@ import {
 import type { LocalDocumentImport } from "@/lib/documents/types";
 import type { DocumentWorkspace } from "@/lib/documents/workspace";
 import type { EditorPreferences } from "@/lib/editor-preferences";
-import type { ManuscriptStructure } from "@/lib/manuscript";
+import type { ManuscriptLayout, ManuscriptStructure } from "@/lib/manuscript";
 import type { PlotSnapshot } from "@/lib/plot/types";
 
-export async function createOwnedDocument(templateId: string) {
-  const id = await createOwnedDocumentRecord(templateId);
+export async function createOwnedDocument(
+  templateId: string,
+  layout: ManuscriptLayout = "prestructured",
+) {
+  const id = await createOwnedDocumentRecord(templateId, layout);
   revalidatePath("/dashboard");
   revalidatePath(ORIGINAIS_HREF);
   return { id };

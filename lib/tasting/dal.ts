@@ -1,12 +1,16 @@
 import { cache } from "react";
 import type { JSONContent } from "@tiptap/react";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { avatarSrc } from "@/lib/avatar/constants";
 import { EMPTY_DOCUMENT_CONTENT } from "@/lib/documents/types";
 import {
-  collectDocumentTitles,
+  collectDocumentIds,
+  collectNodeTitles,
+  displayFolderTitle,
+  findFolderById,
+  findParentFolder,
   sanitizeStructure,
 } from "@/lib/manuscript";
 import {
@@ -15,6 +19,7 @@ import {
 } from "@/lib/tasting/constants";
 import {
   contentToParagraphs,
+  concatJsonContents,
   tastingExcerptFromContent,
   truncateJsonContent,
 } from "@/lib/tasting/content";
@@ -34,7 +39,10 @@ import {
   userPreferences,
   users,
 } from "@/src/db/schema";
-import type { ManuscriptStructure } from "@/lib/manuscript/types";
+import type {
+  ManuscriptStructure,
+  ManuscriptStructureFolderNode,
+} from "@/lib/manuscript/types";
 
 function asCount(value: number | string | null | undefined) {
   const count = Number(value);
@@ -601,6 +609,55 @@ export async function setOwnedChapterTasting(
   return { ok: true, tasting: true, truncated: written.truncated };
 }
 
+export async function setOwnedSectionTasting(
+  manuscriptId: string,
+  folderId: string,
+  available: boolean,
+): Promise<{ ok: boolean; tasting: boolean; error?: string; truncated?: boolean }> {
+  const userId = await requireUserId();
+  if (!manuscriptId || !folderId) {
+    return { ok: false, tasting: false, error: "Seção inválida." };
+  }
+
+  const [owned] = await db
+    .select({
+      id: documents.id,
+      structure: documents.structure,
+    })
+    .from(documents)
+    .where(and(eq(documents.id, manuscriptId), eq(documents.userId, userId)))
+    .limit(1);
+
+  if (!owned) return { ok: false, tasting: false, error: "Original não encontrado." };
+
+  const structure = sanitizeStructure(owned.structure);
+  const folder = structure ? findFolderById(structure.nodes, folderId) : null;
+  if (!folder || folder.type !== "folder") {
+    return { ok: false, tasting: false, error: "Seção não encontrada." };
+  }
+
+  if (!available) {
+    await db
+      .delete(tastingChapters)
+      .where(eq(tastingChapters.chapterId, folderId));
+    await db.delete(chapters).where(eq(chapters.id, folderId));
+    return { ok: true, tasting: false };
+  }
+
+  const written = await writeSectionTastingSnapshot(owned.id, folder);
+  if (!written.ok) {
+    return {
+      ok: false,
+      tasting: false,
+      error:
+        written.error ??
+        "Esta seção ainda não tem texto para disponibilizar.",
+    };
+  }
+
+  return { ok: true, tasting: true, truncated: written.truncated };
+}
+
 export async function refreshPublishedTasting(
   chapterId: string,
   content: JSONContent,
@@ -611,14 +668,16 @@ export async function refreshPublishedTasting(
     .where(eq(tastingChapters.chapterId, chapterId))
     .limit(1);
 
-  if (!existing) return;
-
-  const written = await writeTastingSnapshot(chapterId, content);
-  if (!written.ok) {
-    await db
-      .delete(tastingChapters)
-      .where(eq(tastingChapters.chapterId, chapterId));
+  if (existing) {
+    const written = await writeTastingSnapshot(chapterId, content);
+    if (!written.ok) {
+      await db
+        .delete(tastingChapters)
+        .where(eq(tastingChapters.chapterId, chapterId));
+    }
   }
+
+  await refreshParentSectionTasting(chapterId);
 }
 
 export async function syncTastingMetadata(
@@ -633,7 +692,7 @@ export async function syncTastingMetadata(
   if (rows.length === 0) return;
 
   const titles = patch.structure
-    ? collectDocumentTitles(patch.structure.nodes)
+    ? collectNodeTitles(patch.structure.nodes)
     : null;
   const now = new Date();
 
@@ -655,6 +714,7 @@ export async function syncTastingMetadata(
 async function writeTastingSnapshot(
   chapterId: string,
   content: JSONContent,
+  titleOverride?: string,
 ): Promise<{ ok: boolean; truncated?: boolean; error?: string }> {
   const [row] = await db
     .select({
@@ -686,8 +746,8 @@ async function writeTastingSnapshot(
   }
 
   const structure = sanitizeStructure(row.structure);
-  const titles = collectDocumentTitles(structure?.nodes ?? []);
-  const chapterTitle = titles.get(chapterId) ?? "Sem título";
+  const titles = collectNodeTitles(structure?.nodes ?? []);
+  const chapterTitle = titleOverride ?? titles.get(chapterId) ?? "Sem título";
   const authorName = displayAuthorName(row.authorName);
   const excerpt = tastingExcerptFromContent(capped, TASTING_EXCERPT_WORDS);
   const now = new Date();
@@ -723,4 +783,107 @@ async function writeTastingSnapshot(
     });
 
   return { ok: true, truncated };
+}
+
+async function refreshParentSectionTasting(chapterId: string) {
+  const [row] = await db
+    .select({
+      manuscriptId: chapters.manuscriptId,
+      structure: documents.structure,
+    })
+    .from(chapters)
+    .innerJoin(documents, eq(documents.id, chapters.manuscriptId))
+    .where(eq(chapters.id, chapterId))
+    .limit(1);
+
+  if (!row) return;
+
+  const structure = sanitizeStructure(row.structure);
+  if (!structure) return;
+
+  const folder = findParentFolder(structure.nodes, chapterId);
+  if (!folder) return;
+
+  const [tasting] = await db
+    .select({ chapterId: tastingChapters.chapterId })
+    .from(tastingChapters)
+    .where(eq(tastingChapters.chapterId, folder.id))
+    .limit(1);
+
+  if (!tasting) return;
+
+  const written = await writeSectionTastingSnapshot(row.manuscriptId, folder);
+  if (!written.ok) {
+    await db
+      .delete(tastingChapters)
+      .where(eq(tastingChapters.chapterId, folder.id));
+    await db.delete(chapters).where(eq(chapters.id, folder.id));
+  }
+}
+
+async function writeSectionTastingSnapshot(
+  manuscriptId: string,
+  folder: ManuscriptStructureFolderNode,
+): Promise<{ ok: boolean; truncated?: boolean; error?: string }> {
+
+  const documentIds = collectDocumentIds(folder.children);
+  if (documentIds.length === 0) {
+    return {
+      ok: false,
+      error: "Esta seção ainda não tem arquivos para disponibilizar.",
+    };
+  }
+
+  const rows = await db
+    .select({
+      id: chapters.id,
+      content: chapters.content,
+    })
+    .from(chapters)
+    .where(
+      and(
+        eq(chapters.manuscriptId, manuscriptId),
+        inArray(chapters.id, documentIds),
+      ),
+    );
+
+  const byId = new Map(
+    rows.map((row) => [row.id, asJSONContent(row.content) ?? EMPTY_DOCUMENT_CONTENT]),
+  );
+  const titles = collectNodeTitles(folder.children);
+  const parts = documentIds.map((id) => ({
+    title: titles.get(id) ?? "Sem título",
+    content: byId.get(id) ?? EMPTY_DOCUMENT_CONTENT,
+  }));
+
+  const concatenated = concatJsonContents(parts);
+  const now = new Date();
+
+  await db
+    .insert(chapters)
+    .values({
+      id: folder.id,
+      manuscriptId,
+      content: concatenated,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: chapters.id,
+      set: {
+        content: concatenated,
+        updatedAt: now,
+      },
+    });
+
+  const written = await writeTastingSnapshot(
+    folder.id,
+    concatenated,
+    displayFolderTitle(folder),
+  );
+
+  if (!written.ok) {
+    await db.delete(chapters).where(eq(chapters.id, folder.id));
+  }
+
+  return written;
 }

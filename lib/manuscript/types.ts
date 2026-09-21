@@ -7,10 +7,13 @@ export type ManuscriptDocumentNode = {
   content: JSONContent;
 };
 
+export type ManuscriptLayout = "prestructured" | "free";
+
 export type ManuscriptFolderNode = {
   id: string;
   type: "folder";
   title: string;
+  actLabel?: string;
   children: ManuscriptNode[];
 };
 
@@ -19,6 +22,7 @@ export type ManuscriptNode = ManuscriptDocumentNode | ManuscriptFolderNode;
 export type ManuscriptContent = {
   kind: "manuscript";
   templateId: string;
+  layout: ManuscriptLayout;
   activeNodeId: string;
   nodes: ManuscriptNode[];
 };
@@ -33,6 +37,7 @@ export type ManuscriptStructureFolderNode = {
   id: string;
   type: "folder";
   title: string;
+  actLabel?: string;
   children: ManuscriptStructureNode[];
 };
 
@@ -43,6 +48,7 @@ export type ManuscriptStructureNode =
 export type ManuscriptStructure = {
   kind: "manuscript";
   templateId: string;
+  layout: ManuscriptLayout;
   activeNodeId: string;
   nodes: ManuscriptStructureNode[];
 };

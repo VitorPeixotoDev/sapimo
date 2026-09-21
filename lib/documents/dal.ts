@@ -12,12 +12,15 @@ import {
 import {
   collectChapterRecords,
   collectDocumentIds,
+  collectFolderIds,
   getProjectTemplate,
+  instantiateFreeManuscript,
   instantiateTemplate,
   isTemplateId,
   sanitizeStructure,
   toManuscript,
   toStructure,
+  type ManuscriptLayout,
   type ManuscriptStructure,
 } from "@/lib/manuscript";
 import {
@@ -107,6 +110,11 @@ async function syncChapters(
   structure: ManuscriptStructure,
 ) {
   const wanted = collectDocumentIds(structure.nodes);
+  const folderIds = new Set(collectFolderIds(structure.nodes));
+  const tastingIds = await listTastingChapterIds(manuscriptId);
+  for (const id of tastingIds) {
+    if (folderIds.has(id) && !wanted.includes(id)) wanted.push(id);
+  }
   const wantedSet = new Set(wanted);
   const existing = await db
     .select({ id: chapters.id })
@@ -238,7 +246,10 @@ export async function getOwnedChapterContent(chapterId: string) {
   return asJSONContent(row.content) ?? EMPTY_DOCUMENT_CONTENT;
 }
 
-export async function createOwnedDocument(templateId: string) {
+export async function createOwnedDocument(
+  templateId: string,
+  layout: ManuscriptLayout = "prestructured",
+) {
   if (!isTemplateId(templateId)) {
     throw new Error("Modelo inválido.");
   }
@@ -249,7 +260,10 @@ export async function createOwnedDocument(templateId: string) {
   }
 
   const userId = await requireUserId();
-  const manuscript = instantiateTemplate(template);
+  const manuscript =
+    layout === "free"
+      ? instantiateFreeManuscript(template)
+      : instantiateTemplate(template);
   const structure = toStructure(manuscript);
   const id = crypto.randomUUID();
 

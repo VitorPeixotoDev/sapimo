@@ -3,6 +3,7 @@ import {
   templateChapterHintsByAct,
   type TemplateChapterHint,
 } from "@/lib/manuscript/templates";
+import { isFreeLayout } from "@/lib/manuscript";
 import type {
   ManuscriptStructure,
   ManuscriptStructureNode,
@@ -63,7 +64,12 @@ function snap(value: number) {
 function parseActTitle(
   title: string,
   index: number,
+  actLabel?: string,
 ): Pick<LaneDefinition, "kicker" | "title"> {
+  const label = actLabel?.trim();
+  if (label) {
+    return { kicker: label, title };
+  }
   const match = title.match(/^(Ato\s+[^:]+):\s*(.+)$/i);
   if (match) {
     return { kicker: match[1], title: match[2] };
@@ -95,7 +101,11 @@ function actsFromOutline(
   if (folders.length > 0) {
     return folders.map((folder, index) => ({
       id: `lane:${folder.id}`,
-      ...parseActTitle(folder.title, index),
+      ...parseActTitle(
+        folder.title,
+        index,
+        "actLabel" in folder ? folder.actLabel : undefined,
+      ),
       chapters: collectChapters(folder.children),
     }));
   }
@@ -170,8 +180,13 @@ export function getActDefinitions(
 
   if (structure?.nodes.length) {
     const acts = actsFromOutline(structure.nodes, resolvedTemplateId);
-    if (acts.length > 0) return attachTemplateHints(acts, resolvedTemplateId);
+    if (acts.length > 0) {
+      if (isFreeLayout(structure)) return acts;
+      return attachTemplateHints(acts, resolvedTemplateId);
+    }
   }
+
+  if (isFreeLayout(structure)) return [];
 
   const template = getProjectTemplate(templateId ?? "romance_3_acts");
   if (template) {
