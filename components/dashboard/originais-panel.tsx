@@ -9,6 +9,7 @@ import { SectionFrame } from "@/components/dashboard/section-frame";
 import {
   TemplatePickerDialog,
   type OriginalStartMode,
+  type OriginalWriteLayout,
 } from "@/components/dashboard/template-picker-dialog";
 import { WritingHeatmap } from "@/components/dashboard/writing-heatmap";
 import { clearLocalDocuments, listLocalDocuments } from "@/lib/db";
@@ -33,6 +34,9 @@ export function OriginaisPanel({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pendingTemplateId, setPendingTemplateId] = useState<string | null>(null);
   const [pendingMode, setPendingMode] = useState<OriginalStartMode | null>(null);
+  const [pendingLayout, setPendingLayout] = useState<OriginalWriteLayout | null>(
+    null,
+  );
   const [createError, setCreateError] = useState<string>();
   const [isImporting, setIsImporting] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -93,19 +97,25 @@ export function OriginaisPanel({
   async function handleCreateFromTemplate(
     templateId: string,
     mode: OriginalStartMode,
+    layout: OriginalWriteLayout = "prestructured",
   ) {
     setIsCreating(true);
     setPendingTemplateId(templateId);
     setPendingMode(mode);
+    setPendingLayout(mode === "write" ? layout : "prestructured");
     setCreateError(undefined);
     try {
-      const { id } = await createOwnedDocument(templateId);
+      const { id } = await createOwnedDocument(
+        templateId,
+        mode === "write" ? layout : "prestructured",
+      );
       router.push(mode === "plot" ? `/editor/${id}/trama` : `/editor/${id}`);
     } catch {
       setCreateError("Não foi possível criar o original. Tente de novo.");
       setIsCreating(false);
       setPendingTemplateId(null);
       setPendingMode(null);
+      setPendingLayout(null);
     }
   }
 
@@ -173,14 +183,15 @@ export function OriginaisPanel({
         <TemplatePickerDialog
           pendingId={pendingTemplateId}
           pendingMode={pendingMode}
+          pendingLayout={pendingLayout}
           error={createError}
           onCancel={() => {
             if (isCreating) return;
             setPickerOpen(false);
             setCreateError(undefined);
           }}
-          onSelect={(templateId, mode) => {
-            void handleCreateFromTemplate(templateId, mode);
+          onSelect={(templateId, mode, layout) => {
+            void handleCreateFromTemplate(templateId, mode, layout);
           }}
         />
       ) : null}

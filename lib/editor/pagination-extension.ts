@@ -1,7 +1,7 @@
 "use client";
 
 import { Extension } from "@tiptap/core";
-import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
+import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import {
@@ -10,6 +10,7 @@ import {
   createWordFirstPageHeader,
   createWordPaginationRoot,
   existingWordPageCount,
+  firstWritableElement,
   measureWordPageCount,
   refreshWordPageMinHeight,
   syncWordPagination,
@@ -90,6 +91,21 @@ function createDecorations(
   );
 
   return DecorationSet.create(doc, [header, pages]);
+}
+
+function clickIsAboveWritableContent(view: EditorView, event: MouseEvent) {
+  const first = firstWritableElement(view.dom);
+  if (!(first instanceof HTMLElement)) return false;
+  return event.clientY < first.getBoundingClientRect().top;
+}
+
+function writingSelectionAtStart(doc: ProseMirrorNode) {
+  return TextSelection.atStart(doc);
+}
+
+function placeWritingCaret(view: EditorView, selection = writingSelectionAtStart(view.state.doc)) {
+  view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());
+  if (!view.hasFocus()) view.focus();
 }
 
 function recount(view: EditorView, enabled: boolean, storage: PaginationStorage) {
@@ -218,6 +234,48 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
           decorations(state) {
             return paginationKey.getState(state)?.decorations ?? DecorationSet.empty;
           },
+          handleDOMEvents: {
+            mousedown(view, event) {
+              if (event.button !== 0 || !extension.storage.enabled) return false;
+              if (!clickIsAboveWritableContent(view, event)) return false;
+
+              event.preventDefault();
+              placeWritingCaret(view);
+              return true;
+            },
+          },
+          handleClick(view, pos, event) {
+            if (!extension.storage.enabled || event.button !== 0) return false;
+
+            const target = event.target;
+            if (target instanceof Element) {
+              if (target.closest(".manual-page-break, .scene-break")) return false;
+            }
+
+            if (clickIsAboveWritableContent(view, event)) {
+              placeWritingCaret(view);
+              return true;
+            }
+
+            const $pos = view.state.doc.resolve(pos);
+            if ($pos.parent.isTextblock) return false;
+
+            placeWritingCaret(
+              view,
+              TextSelection.near($pos, $pos.pos > 1 ? -1 : 1),
+            );
+            return true;
+          },
+        },
+        appendTransaction(_transactions, _oldState, newState) {
+          if (!extension.storage.enabled) return null;
+          const { selection, doc } = newState;
+          if (!selection.empty || selection.from !== 0) return null;
+          if (selection.$from.parent.isTextblock) return null;
+
+          const next = writingSelectionAtStart(doc);
+          if (next.from === selection.from && next.to === selection.to) return null;
+          return newState.tr.setSelection(next);
         },
         view: (view) => {
           applyEnabled(view, extension.storage.enabled);

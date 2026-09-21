@@ -108,3 +108,28 @@ function takeNode(
 export function tastingExcerptFromContent(content: JSONContent, maxWords: number) {
   return makeExcerpt(extractCountableText(content), maxWords);
 }
+
+export function concatJsonContents(
+  parts: { title: string; content: JSONContent }[],
+): JSONContent {
+  const content: JSONContent[] = [];
+
+  for (const part of parts) {
+    const title = part.title.trim();
+    if (title) {
+      content.push({
+        type: "heading",
+        attrs: { level: 1 },
+        content: [{ type: "text", text: title }],
+      });
+    }
+    if (Array.isArray(part.content.content) && part.content.content.length > 0) {
+      content.push(...part.content.content);
+    }
+  }
+
+  return {
+    type: "doc",
+    content: content.length > 0 ? content : [{ type: "paragraph" }],
+  };
+}

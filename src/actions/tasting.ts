@@ -8,11 +8,24 @@ import {
   recordTastingShare,
   recordTastingView,
   setOwnedChapterTasting,
+  setOwnedSectionTasting,
   upsertTastingRating,
 } from "@/lib/tasting/dal";
 
 export async function setChapterTasting(chapterId: string, available: boolean) {
   const result = await setOwnedChapterTasting(chapterId, available);
+  if (result.ok) {
+    revalidatePath("/dashboard");
+  }
+  return result;
+}
+
+export async function setSectionTasting(
+  manuscriptId: string,
+  folderId: string,
+  available: boolean,
+) {
+  const result = await setOwnedSectionTasting(manuscriptId, folderId, available);
   if (result.ok) {
     revalidatePath("/dashboard");
   }

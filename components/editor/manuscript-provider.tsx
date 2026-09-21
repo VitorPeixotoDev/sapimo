@@ -14,11 +14,20 @@ import type { JSONContent } from "@tiptap/react";
 import type { OwnedDocument } from "@/lib/documents/types";
 import {
   addDocumentNode,
+  addFolderNode,
+  collectDocumentIds,
+  collectFolderIds,
+  deleteNode as deleteManuscriptNode,
   findDocumentNode,
+  findFolder,
+  findNode,
   fromStoredManuscript,
   getActiveDocument,
   getProjectTemplate,
+  isFreeLayout,
+  moveNode as moveManuscriptNode,
   renameNode as renameManuscriptNode,
+  setFolderActLabel,
   toStructure,
   updateNodeContent,
   type ManuscriptContent,
@@ -30,7 +39,7 @@ import {
   updateChapterContent,
   updateManuscriptStructure,
 } from "@/src/actions/documents";
-import { setChapterTasting } from "@/src/actions/tasting";
+import { setChapterTasting, setSectionTasting } from "@/src/actions/tasting";
 import { seedDocumentWorkspace } from "@/lib/documents/workspace-store";
 import {
   persistChapterContent,
@@ -45,15 +54,24 @@ import { stripInvalidAnnotationMarksFromJSON } from "@/lib/editor/annotation";
 type ManuscriptContextValue = {
   nodes: ManuscriptNode[];
   templateName?: string;
+  freeLayout: boolean;
   activeNodeId: string;
   activeDocument: ManuscriptDocumentNode | null;
   tastingChapterIds: Set<string>;
   selectNode: (nodeId: string) => void;
   addChapter: (folderId: string | null) => string | null;
+  addSection: () => string | null;
+  moveNode: (nodeId: string, parentId: string | null, index: number) => boolean;
+  deleteNode: (nodeId: string) => { ok: boolean; error?: string };
   renameNode: (nodeId: string, title: string) => void;
+  setSectionActLabel: (folderId: string, actLabel: string | null) => void;
   saveActiveContent: (content: JSONContent) => void;
   setChapterAvailableForTasting: (
     chapterId: string,
+    available: boolean,
+  ) => Promise<{ ok: boolean; tasting: boolean; error?: string; truncated?: boolean }>;
+  setSectionAvailableForTasting: (
+    folderId: string,
     available: boolean,
   ) => Promise<{ ok: boolean; tasting: boolean; error?: string; truncated?: boolean }>;
   registerContentSource: (source: () => JSONContent) => () => void;
@@ -185,9 +203,90 @@ export function ManuscriptProvider({
     [flushCurrent, persistChapter, persistStructure],
   );
 
+  const addSection = useCallback(() => {
+    cancelSaveRef.current?.();
+    const flushed = flushCurrent();
+    const currentActive = getActiveDocument(flushed);
+    if (currentActive) {
+      persistChapter(currentActive.id, currentActive.content);
+    }
+
+    const created = addFolderNode(flushed);
+    if (!created) return null;
+
+    loadedChaptersRef.current.add(created.node.id);
+    manuscriptRef.current = created.manuscript;
+    setManuscript(created.manuscript);
+    persistStructure(created.manuscript);
+    return created.folder.id;
+  }, [flushCurrent, persistChapter, persistStructure]);
+
+  const moveNode = useCallback(
+    (nodeId: string, parentId: string | null, index: number) => {
+      const flushed = flushCurrent();
+      const next = moveManuscriptNode(flushed, nodeId, parentId, index);
+      if (!next || next === flushed) return false;
+
+      manuscriptRef.current = next;
+      setManuscript(next);
+      persistStructure(next);
+      return true;
+    },
+    [flushCurrent, persistStructure],
+  );
+
+  const deleteNode = useCallback(
+    (nodeId: string) => {
+      cancelSaveRef.current?.();
+      const flushed = flushCurrent();
+      const target = findNode(flushed.nodes, nodeId);
+      if (!target) {
+        return { ok: false, error: "Não foi possível encontrar o item." };
+      }
+
+      const removing = new Set<string>([nodeId]);
+      if (target.type === "folder") {
+        for (const id of collectDocumentIds(target.children)) removing.add(id);
+        for (const id of collectFolderIds(target.children)) removing.add(id);
+      }
+
+      const next = deleteManuscriptNode(flushed, nodeId);
+      if (!next) {
+        return {
+          ok: false,
+          error: "É preciso manter pelo menos um capítulo no original.",
+        };
+      }
+
+      manuscriptRef.current = next;
+      setManuscript(next);
+      persistStructure(next);
+      setTastingChapterIds((current) => {
+        let changed = false;
+        const copy = new Set(current);
+        for (const id of removing) {
+          if (copy.delete(id)) changed = true;
+        }
+        return changed ? copy : current;
+      });
+      return { ok: true };
+    },
+    [flushCurrent, persistStructure],
+  );
+
   const renameNode = useCallback(
     (nodeId: string, title: string) => {
       const next = renameManuscriptNode(manuscriptRef.current, nodeId, title);
+      manuscriptRef.current = next;
+      setManuscript(next);
+      persistStructure(next);
+    },
+    [persistStructure],
+  );
+
+  const setSectionActLabel = useCallback(
+    (folderId: string, actLabel: string | null) => {
+      const next = setFolderActLabel(manuscriptRef.current, folderId, actLabel);
       manuscriptRef.current = next;
       setManuscript(next);
       persistStructure(next);
@@ -242,6 +341,31 @@ export function ManuscriptProvider({
     [persistLatestChapter],
   );
 
+  const setSectionAvailableForTasting = useCallback(
+    async (folderId: string, available: boolean) => {
+      cancelSaveRef.current?.();
+      if (available) {
+        const folder = findFolder(manuscriptRef.current.nodes, folderId);
+        const childIds = folder ? collectDocumentIds(folder.children) : [];
+        for (const childId of childIds) {
+          await persistLatestChapter(childId);
+        }
+      }
+
+      const result = await setSectionTasting(document.id, folderId, available);
+      if (result.ok) {
+        setTastingChapterIds((current) => {
+          const next = new Set(current);
+          if (result.tasting) next.add(folderId);
+          else next.delete(folderId);
+          return next;
+        });
+      }
+      return result;
+    },
+    [document.id, persistLatestChapter],
+  );
+
   const registerContentSource = useCallback((source: () => JSONContent) => {
     contentSourceRef.current = source;
     return () => {
@@ -285,19 +409,26 @@ export function ManuscriptProvider({
 
   const activeDocument = getActiveDocument(manuscript);
   const templateName = getProjectTemplate(manuscript.templateId)?.name;
+  const freeLayout = isFreeLayout(manuscript);
 
   const value = useMemo(
     () => ({
       nodes: manuscript.nodes,
       templateName,
+      freeLayout,
       activeNodeId: manuscript.activeNodeId,
       activeDocument,
       tastingChapterIds,
       selectNode,
       addChapter,
+      addSection,
+      moveNode,
+      deleteNode,
       renameNode,
+      setSectionActLabel,
       saveActiveContent,
       setChapterAvailableForTasting,
+      setSectionAvailableForTasting,
       registerContentSource,
       registerCancelSave,
     }),
@@ -305,13 +436,19 @@ export function ManuscriptProvider({
       manuscript.nodes,
       manuscript.activeNodeId,
       templateName,
+      freeLayout,
       activeDocument,
       tastingChapterIds,
       selectNode,
       addChapter,
+      addSection,
+      moveNode,
+      deleteNode,
       renameNode,
+      setSectionActLabel,
       saveActiveContent,
       setChapterAvailableForTasting,
+      setSectionAvailableForTasting,
       registerContentSource,
       registerCancelSave,
     ],
