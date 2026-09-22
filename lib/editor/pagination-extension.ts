@@ -4,6 +4,7 @@ import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { withoutPinnedSelection } from "@/lib/editor/pinned-selection";
 import {
   WORD_PAGE_CLASS,
   applyWordPageChrome,
@@ -103,8 +104,34 @@ function writingSelectionAtStart(doc: ProseMirrorNode) {
   return TextSelection.atStart(doc);
 }
 
+const PAGE_CHROME =
+  "[data-word-pagination], .word-page-break, .word-page-breaker, .word-page-gap, .word-page-header, .word-page-footer, .word-page-slot, .word-first-page-header, .word-content-probe";
+
+function isPageChromeTarget(target: EventTarget | null) {
+  if (target instanceof Element) return Boolean(target.closest(PAGE_CHROME));
+  if (target instanceof Text) return Boolean(target.parentElement?.closest(PAGE_CHROME));
+  return false;
+}
+
+function posBehindChrome(view: EditorView, x: number, y: number) {
+  const nodes = [...view.dom.querySelectorAll<HTMLElement>(PAGE_CHROME)];
+  const snapshots = nodes.map((node) => node.style.visibility);
+  for (const node of nodes) node.style.visibility = "hidden";
+
+  let coords: ReturnType<EditorView["posAtCoords"]> = null;
+  try {
+    coords = view.posAtCoords({ left: x, top: y });
+  } finally {
+    nodes.forEach((node, index) => {
+      node.style.visibility = snapshots[index] ?? "";
+    });
+  }
+
+  return coords;
+}
+
 function placeWritingCaret(view: EditorView, selection = writingSelectionAtStart(view.state.doc)) {
-  view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());
+  view.dispatch(withoutPinnedSelection(view.state.tr.setSelection(selection).scrollIntoView()));
   if (!view.hasFocus()) view.focus();
 }
 
@@ -237,10 +264,18 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
           handleDOMEvents: {
             mousedown(view, event) {
               if (event.button !== 0 || !extension.storage.enabled) return false;
-              if (!clickIsAboveWritableContent(view, event)) return false;
+              const onChrome = isPageChromeTarget(event.target);
+              const above = clickIsAboveWritableContent(view, event);
+              if (!onChrome && !above) return false;
 
               event.preventDefault();
-              placeWritingCaret(view);
+              const coords = posBehindChrome(view, event.clientX, event.clientY);
+              if (!coords) {
+                placeWritingCaret(view);
+                return true;
+              }
+
+              placeWritingCaret(view, TextSelection.near(view.state.doc.resolve(coords.pos)));
               return true;
             },
           },
@@ -252,8 +287,14 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
               if (target.closest(".manual-page-break, .scene-break")) return false;
             }
 
-            if (clickIsAboveWritableContent(view, event)) {
-              placeWritingCaret(view);
+            if (isPageChromeTarget(event.target) || clickIsAboveWritableContent(view, event)) {
+              const coords = posBehindChrome(view, event.clientX, event.clientY);
+              placeWritingCaret(
+                view,
+                coords
+                  ? TextSelection.near(view.state.doc.resolve(coords.pos))
+                  : writingSelectionAtStart(view.state.doc),
+              );
               return true;
             }
 
@@ -275,7 +316,7 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
 
           const next = writingSelectionAtStart(doc);
           if (next.from === selection.from && next.to === selection.to) return null;
-          return newState.tr.setSelection(next);
+          return withoutPinnedSelection(newState.tr.setSelection(next));
         },
         view: (view) => {
           applyEnabled(view, extension.storage.enabled);

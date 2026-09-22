@@ -26,6 +26,7 @@ import {
   RemoveFormatting,
   Rows3,
   Settings2,
+  Sparkles,
   StickyNote,
   Strikethrough,
   Type,
@@ -64,7 +65,8 @@ import { WRITING_FONTS, writingFontFamilyValue } from "@/lib/editor-preferences"
 import { withShortcut } from "@/lib/editor/mod-key";
 import { suggestWord } from "@/lib/spellcheck/spellcheck-client";
 import type { SpellcheckStorage } from "@/lib/spellcheck/spellcheck-extension";
-import { replaceWordRange } from "@/lib/spellcheck/spellcheck-extension";
+import { addSessionVocabularyWord, replaceWordRange } from "@/lib/spellcheck/spellcheck-extension";
+import { vocabularyToken } from "@/lib/spellcheck/session-vocabulary";
 import { cn } from "@/lib/utils";
 
 type EditorBubbleMenuProps = {
@@ -159,8 +161,13 @@ export function EditorBubbleMenu({
       const { from, to } = instance.state.selection;
       const text = instance.state.doc.textBetween(from, to, " ").trim();
       const storage = instance.storage.spellcheck as SpellcheckStorage | undefined;
+      const token = vocabularyToken(text);
+      const tokenKey = token?.toLocaleLowerCase("pt-BR") ?? "";
+      const inVocabulary = Boolean(tokenKey && storage?.vocabulary?.has(tokenKey));
       const isMisspelled = Boolean(
-        storage?.misspelled.has(text.toLocaleLowerCase("pt-BR")),
+        tokenKey
+          ? storage?.misspelled.has(tokenKey) && !inVocabulary
+          : storage?.misspelled.has(text.toLocaleLowerCase("pt-BR")),
       );
       const textStyle = instance.getAttributes("textStyle") as {
         fontFamily?: string | null;
@@ -195,6 +202,8 @@ export function EditorBubbleMenu({
         from,
         to,
         isMisspelled,
+        vocabularyToken: token,
+        inVocabulary,
         annotation: getSelectionAnnotation(instance),
       };
     },
@@ -269,34 +278,24 @@ export function EditorBubbleMenu({
           onVisibleChange?.(false);
           return;
         }
-        if (!enabled) {
+        if (!enabled || from === to) {
           setOpenPanel(null);
           onForceHide?.();
           onVisibleChange?.(false);
           return;
         }
 
-        editor.commands.restorePinnedSelection();
-        const { from: pinnedFrom, to: pinnedTo } = editor.state.selection;
-        if (pinnedFrom !== pinnedTo) {
-          queueMicrotask(() => {
-            if (editor.isDestroyed) return;
-            editor.commands.restorePinnedSelection();
-            const { from: nextFrom, to: nextTo } = editor.state.selection;
-            if (nextFrom === nextTo) {
-              setOpenPanel(null);
-              onForceHide?.();
-              onVisibleChange?.(false);
-              return;
-            }
-            editor.view.dispatch(editor.state.tr.setMeta("editorBubbleMenu", "show"));
-          });
-          return;
-        }
-
-        setOpenPanel(null);
-        onForceHide?.();
-        onVisibleChange?.(false);
+        queueMicrotask(() => {
+          if (editor.isDestroyed) return;
+          const { from: nextFrom, to: nextTo } = editor.state.selection;
+          if (nextFrom === nextTo) {
+            setOpenPanel(null);
+            onForceHide?.();
+            onVisibleChange?.(false);
+            return;
+          }
+          editor.view.dispatch(editor.state.tr.setMeta("editorBubbleMenu", "show"));
+        });
       },
     }),
     [editor, enabled, onForceHide, onVisibleChange],
@@ -390,6 +389,42 @@ export function EditorBubbleMenu({
       data-preserve-editor-focus=""
       className="editor-bubble-menu flex items-start gap-2 overflow-visible"
     >
+      {selection.text && !openPanel ? (
+        <div className="w-48 shrink-0 rounded-2xl border border-gray-900 bg-gray-950 p-3 text-white shadow-[0_8px_30px_rgb(0,0,0,0.16)]">
+          <p className="flex items-center gap-1.5 text-[10px] font-medium tracking-wide text-white/60 uppercase">
+            <Sparkles className="size-3" strokeWidth={1.8} />
+            Sapiente
+          </p>
+          <p className="mt-1.5 text-sm leading-snug font-medium">Ideias afins para esta seleção</p>
+          <button
+            type="button"
+            onPointerDown={keepBubblePointer}
+            onMouseDown={keepBubblePointer}
+            onClick={() => onConsult(selection.text, selection.from, selection.to)}
+            className="mt-3 w-full rounded-full bg-white px-3 py-1.5 text-xs font-medium text-gray-950 hover:bg-white/90"
+          >
+            Pedir sugestões
+          </button>
+          {selection.vocabularyToken ? (
+            <button
+              type="button"
+              disabled={selection.inVocabulary}
+              onPointerDown={keepBubblePointer}
+              onMouseDown={keepBubblePointer}
+              onClick={() => {
+                if (!selection.vocabularyToken) return;
+                addSessionVocabularyWord(editor, selection.vocabularyToken);
+              }}
+              className="mt-1.5 w-full rounded-full px-3 py-1.5 text-xs text-white/80 hover:bg-white/10 disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
+            >
+              {selection.inVocabulary
+                ? "No vocabulário desta sessão"
+                : "Acrescentar ao vocabulário"}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {openPanel ? (
         <SidePanel
           title={
@@ -951,7 +986,7 @@ export function EditorBubbleMenu({
         <Tooltip>
           <TooltipTrigger
             delay={200}
-            aria-label={selection.text ? "Consultar palavra" : "Selecione um trecho para consultar"}
+            aria-label={selection.text ? "Ideias afins" : "Selecione um trecho para consultar"}
             aria-disabled={!selection.text}
             disabled={!selection.text}
             onPointerDown={keepBubblePointer}
@@ -961,11 +996,17 @@ export function EditorBubbleMenu({
               onConsult(selection.text, selection.from, selection.to);
             }}
             className={cn(
-              "flex size-9 items-center justify-center rounded-full bg-gray-50 text-gray-600 transition-colors hover:bg-gray-100",
+              selection.text
+                ? "flex size-9 items-center justify-center rounded-full bg-gray-950 text-white shadow-sm transition-colors hover:bg-gray-800"
+                : "flex size-9 items-center justify-center rounded-full bg-gray-50 text-gray-600 transition-colors",
               !selection.text && "cursor-not-allowed opacity-35 hover:bg-gray-50",
             )}
           >
-            <BookOpenText className="size-4" />
+            {selection.text ? (
+              <Sparkles className="size-4" strokeWidth={1.8} />
+            ) : (
+              <BookOpenText className="size-4" />
+            )}
           </TooltipTrigger>
           <TooltipContent
             side="left"
@@ -973,7 +1014,7 @@ export function EditorBubbleMenu({
             collisionAvoidance={bubbleTooltipCollision}
             className={bubbleTooltipClass}
           >
-            {selection.text ? "Consultar" : "Selecione um trecho"}
+            {selection.text ? "Ideias afins" : "Selecione um trecho"}
           </TooltipContent>
         </Tooltip>
         </div>

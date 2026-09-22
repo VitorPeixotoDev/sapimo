@@ -58,7 +58,7 @@ export function DashboardSidebar({
         authorLayout
           ? "h-full w-56 border-r sm:w-72"
           : "w-full md:h-full md:w-72 md:border-r",
-        section === "biblioteca" && "max-md:hidden",
+        (section === "biblioteca" || section === "originais") && "max-md:hidden",
       )}
     >
       <ProfileEditor user={user} preferences={preferences} />

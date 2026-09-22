@@ -9,6 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { AuthorGrid } from "@/components/dashboard/library-author-grid";
+import { MobileAreaMenu } from "@/components/dashboard/mobile-area-menu";
 import { ProfileEditor } from "@/components/dashboard/profile-editor";
 import { TastingFeed } from "@/components/dashboard/tasting-feed";
 import { TastingShelf } from "@/components/dashboard/tasting-shelf";
@@ -16,6 +17,7 @@ import type { AuthUser } from "@/lib/auth/types";
 import type { LibraryAuthor } from "@/lib/dashboard/library";
 import { uniqueSavedBooks } from "@/lib/library/books";
 import { normalizeSearch, searchCatalogAuthors } from "@/lib/onboarding/authors";
+import { prefersAuthorLayout } from "@/lib/dashboard/section";
 import type { LiteraryPreferences } from "@/lib/onboarding";
 import type { TastingListItem } from "@/lib/tasting/types";
 import { cn } from "@/lib/utils";
@@ -61,7 +63,15 @@ export function BibliotecaMobile({
 
   return (
     <div ref={rootRef} className="flex flex-col md:hidden">
-      <header className="sticky top-0 z-20 flex justify-end bg-white/45 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-lg">
+      <header
+        className={cn(
+          "sticky top-0 z-20 flex items-center bg-white/45 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-lg",
+          prefersAuthorLayout(preferences.primaryRole)
+            ? "justify-between pr-4 pl-2"
+            : "justify-end px-4",
+        )}
+      >
+        {prefersAuthorLayout(preferences.primaryRole) ? <MobileAreaMenu /> : null}
         <ProfileEditor
           user={user}
           preferences={preferences}

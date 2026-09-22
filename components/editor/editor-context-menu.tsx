@@ -4,10 +4,13 @@ import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { suggestWord } from "@/lib/spellcheck/spellcheck-client";
 import {
+  addSessionVocabularyWord,
+  hasSessionVocabularyWord,
   ignoreMisspelledWord,
   replaceWordRange,
   type SpellcheckStorage,
 } from "@/lib/spellcheck/spellcheck-extension";
+import { vocabularyToken } from "@/lib/spellcheck/session-vocabulary";
 import { wordAtPos } from "@/lib/spellcheck/words";
 import { withShortcut } from "@/lib/editor/mod-key";
 import { cn } from "@/lib/utils";
@@ -109,6 +112,10 @@ export function EditorContextMenu({
   if (!menu) return null;
 
   const empty = menu.from === menu.to;
+  const vocabularyWord = vocabularyToken(menu.text);
+  const inVocabulary = vocabularyWord
+    ? hasSessionVocabularyWord(editor, vocabularyWord)
+    : false;
 
   return (
     <div
@@ -121,6 +128,28 @@ export function EditorContextMenu({
       }}
       onPointerDown={(event) => event.stopPropagation()}
     >
+      <MenuItem
+        tone="accent"
+        disabled={!menu.text}
+        onClick={() => {
+          onConsult(menu.text, menu.from, menu.to);
+          setMenu(null);
+        }}
+      >
+        Ideias afins
+      </MenuItem>
+      {vocabularyWord ? (
+        <MenuItem
+          disabled={inVocabulary}
+          onClick={() => {
+            addSessionVocabularyWord(editor, vocabularyWord);
+            setMenu(null);
+          }}
+        >
+          {inVocabulary ? "No vocabulário desta sessão" : "Acrescentar ao vocabulário"}
+        </MenuItem>
+      ) : null}
+      <MenuDivider />
       {menu.misspelled && suggestions.length > 0 ? (
         <>
           {suggestions.map((suggestion) => (
@@ -221,7 +250,7 @@ export function EditorContextMenu({
           setMenu(null);
         }}
       >
-        Consultar
+        Consultar dicionário
       </MenuItem>
     </div>
   );
@@ -235,10 +264,12 @@ function MenuItem({
   children,
   onClick,
   disabled,
+  tone = "default",
 }: {
   children: React.ReactNode;
   onClick: () => void;
   disabled?: boolean;
+  tone?: "default" | "accent";
 }) {
   return (
     <button
@@ -247,7 +278,10 @@ function MenuItem({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "block w-full rounded-xl px-3 py-1.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50",
+        "block w-full rounded-xl px-3 py-1.5 text-left text-sm transition-colors",
+        tone === "accent"
+          ? "bg-gray-950 font-medium text-white hover:bg-gray-800"
+          : "text-gray-700 hover:bg-gray-50",
         disabled && "cursor-not-allowed opacity-40 hover:bg-transparent",
       )}
     >

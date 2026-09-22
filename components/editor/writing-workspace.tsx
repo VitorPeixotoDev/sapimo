@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { EditorContent, useEditor, useEditorState, type JSONContent } from "@tiptap/react";
+import { EditorContent, useEditor, useEditorState, type Editor, type JSONContent } from "@tiptap/react";
 import { useDebouncedCallback } from "use-debounce";
 import TextAlign from "@tiptap/extension-text-align";
 import { TextStyleKit } from "@tiptap/extension-text-style";
@@ -79,6 +79,7 @@ import { Annotation } from "@/lib/editor/annotation-extension";
 import { PinnedSelection } from "@/lib/editor/pinned-selection";
 import { BlockStyle, LetterSpacing } from "@/lib/editor/selection-formatting";
 import {
+  addSessionVocabularyWord,
   ignoreMisspelledWord,
   replaceWordRange,
   Spellcheck,
@@ -101,6 +102,13 @@ import {
 
 const CHAPTER_AUTOSAVE_MS = 1500;
 const EMPTY_ANNOTATIONS: AnnotationRecord[] = [];
+
+function passageAround(editor: Editor, from: number, to: number) {
+  const doc = editor.state.doc;
+  const start = Math.max(0, from - 180);
+  const end = Math.min(doc.content.size, to + 180);
+  return doc.textBetween(start, end, " ").replace(/\s+/g, " ").trim().slice(0, 480);
+}
 
 export function WritingWorkspace({ document }: { document: OwnedDocument }) {
   const docId = document.id;
@@ -127,6 +135,7 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
     word: string;
     from: number;
     to: number;
+    context: string;
   } | null>(null);
   const [sapienteOpen, setSapienteOpen] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("saved");
@@ -744,7 +753,9 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
           onForceHide={() => setForceBubble(false)}
           onVisibleChange={setBubbleVisible}
           onOpenStyle={() => setMode("settings")}
-          onConsult={(word, from, to) => setLexicon({ word, from, to })}
+          onConsult={(word, from, to) =>
+            setLexicon({ word, from, to, context: passageAround(editor, from, to) })
+          }
         />
       ) : null}
 
@@ -753,7 +764,9 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
         <EditorContextMenu
           editor={editor}
           enabled={writing}
-          onConsult={(word, from, to) => setLexicon({ word, from, to })}
+          onConsult={(word, from, to) =>
+            setLexicon({ word, from, to, context: passageAround(editor, from, to) })
+          }
           onAnnotate={() => {
             const { from, to } = editor.state.selection;
             if (from === to) return;
@@ -813,6 +826,7 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
 
       <LexiconDialog
         word={lexicon?.word ?? ""}
+        context={lexicon?.context ?? ""}
         open={lexicon !== null}
         onOpenChange={(open) => {
           if (!open) {
@@ -829,6 +843,10 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
           if (!editor) return;
           ignoreMisspelledWord(editor, word);
           setLexicon(null);
+        }}
+        onAddVocabulary={(word) => {
+          if (!editor) return;
+          addSessionVocabularyWord(editor, word);
         }}
       />
     </div>

@@ -54,6 +54,12 @@ export function isEditorChromeTarget(target: EventTarget | null) {
   return Boolean(element.closest(EDITOR_CHROME_SELECTOR));
 }
 
+export function withoutPinnedSelection<Tr extends { setMeta: (key: PluginKey, value: string) => Tr }>(
+  tr: Tr,
+) {
+  return tr.setMeta(pinnedSelectionKey, "clear");
+}
+
 function restorePin(view: EditorView, pin: PinnedSelectionState) {
   if (pin.from === pin.to) return;
   const next = clampPin(view.state.doc.content.size, pin);
@@ -149,21 +155,15 @@ export const PinnedSelection = Extension.create({
           },
           handleDOMEvents: {
             mousedown(view, event) {
+              if (event.button !== 0) return false;
+
               const pin = pinnedSelectionKey.getState(view.state);
               if (!pin || pin.from === pin.to) return false;
+              if (isEditorChromeTarget(event.target)) return false;
 
-              const coords = view.posAtCoords({
-                left: event.clientX,
-                top: event.clientY,
-              });
-              if (!coords) return false;
-
-              if (coords.pos >= pin.from && coords.pos <= pin.to) {
-                event.preventDefault();
-                restorePin(view, pin);
-                return true;
-              }
-
+              // A click in the manuscript places the caret. Keeping the pin
+              // here traps the selection: the cursor turns into an arrow and
+              // further clicks never enter the text.
               view.dispatch(view.state.tr.setMeta(pinnedSelectionKey, "clear"));
               return false;
             },
