@@ -1,17 +1,22 @@
 import { Decoration, Extension, type Editor } from "@tiptap/core";
-import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { loadIgnoredWords, saveIgnoredWords } from "@/lib/spellcheck/ignored-words";
+import {
+  loadSessionVocabulary,
+  saveSessionVocabulary,
+  vocabularyKey,
+  vocabularyToken,
+} from "@/lib/spellcheck/session-vocabulary";
 import { checkWords } from "@/lib/spellcheck/spellcheck-client";
 import {
   collectWordRanges,
   uniqueWords,
   wordAtCursor,
-  wordAtPos,
 } from "@/lib/spellcheck/words";
 
 export type SpellcheckStorage = {
   misspelled: Set<string>;
   ignored: Set<string>;
+  vocabulary: Set<string>;
   timer: ReturnType<typeof setTimeout> | null;
   generation: number;
 };
@@ -27,6 +32,7 @@ export const Spellcheck = Extension.create<Record<string, never>, SpellcheckStor
     return {
       misspelled: new Set(),
       ignored: new Set(),
+      vocabulary: new Set(),
       timer: null,
       generation: 0,
     };
@@ -34,6 +40,7 @@ export const Spellcheck = Extension.create<Record<string, never>, SpellcheckStor
 
   onCreate() {
     this.storage.ignored = loadIgnoredWords();
+    this.storage.vocabulary = loadSessionVocabulary();
     scheduleSpellcheck(this.editor);
   },
 
@@ -51,31 +58,6 @@ export const Spellcheck = Extension.create<Record<string, never>, SpellcheckStor
     }
   },
 
-  addProseMirrorPlugins() {
-    return [
-      new Plugin({
-        key: new PluginKey("spellcheckSelection"),
-        props: {
-          handleClick: (view, pos, event) => {
-            if (!(event.target instanceof Element) || !event.target.closest(".spell-error")) {
-              return false;
-            }
-
-            const range = wordAtPos(view.state, pos);
-            if (!range) return false;
-
-            view.dispatch(
-              view.state.tr.setSelection(
-                TextSelection.create(view.state.doc, range.from, range.to),
-              ),
-            );
-            return true;
-          },
-        },
-      }),
-    ];
-  },
-
   addDecorations() {
     return {
       update: "manual",
@@ -88,8 +70,9 @@ export const Spellcheck = Extension.create<Record<string, never>, SpellcheckStor
 
         return collectWordRanges(state.doc).flatMap((range) => {
           if (skipFrom === range.from && skipTo === range.to) return [];
-          if (!storage.misspelled.has(lower(range.word))) return [];
-          if (storage.ignored.has(lower(range.word))) return [];
+          const key = lower(range.word);
+          if (!storage.misspelled.has(key)) return [];
+          if (storage.ignored.has(key) || storage.vocabulary?.has(key)) return [];
 
           return [
             Decoration.Inline(range.from, range.to, {
@@ -101,6 +84,30 @@ export const Spellcheck = Extension.create<Record<string, never>, SpellcheckStor
     };
   },
 });
+
+export function hasSessionVocabularyWord(editor: Editor, word: string) {
+  if (!isEditorLive(editor)) return false;
+  const token = vocabularyToken(word);
+  if (!token) return false;
+  const storage = editor.storage.spellcheck as SpellcheckStorage | undefined;
+  return Boolean(storage?.vocabulary?.has(vocabularyKey(token)));
+}
+
+export function addSessionVocabularyWord(editor: Editor, word: string) {
+  if (!isEditorLive(editor)) return false;
+
+  const token = vocabularyToken(word);
+  const storage = editor.storage.spellcheck as SpellcheckStorage | undefined;
+  if (!token || !storage) return false;
+
+  const key = vocabularyKey(token);
+  storage.vocabulary ??= new Set();
+  storage.vocabulary.add(key);
+  storage.misspelled.delete(key);
+  saveSessionVocabulary(storage.vocabulary);
+  refreshSpellcheckDecorations(editor);
+  return true;
+}
 
 export function ignoreMisspelledWord(editor: Editor, word: string) {
   if (!isEditorLive(editor)) return;
@@ -160,9 +167,10 @@ async function runSpellcheck(editor: Editor, generation: number) {
   if (!storage) return;
 
   try {
-    const words = uniqueWords(collectWordRanges(editor.state.doc)).filter(
-      (word) => !storage.ignored.has(lower(word)),
-    );
+    const words = uniqueWords(collectWordRanges(editor.state.doc)).filter((word) => {
+      const key = lower(word);
+      return !storage.ignored.has(key) && !storage.vocabulary?.has(key);
+    });
     const misspelled = await checkWords(words);
     if (!isEditorLive(editor) || generation !== storage.generation) return;
 

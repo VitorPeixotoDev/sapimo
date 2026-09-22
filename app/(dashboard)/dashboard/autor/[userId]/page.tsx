@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { AuthorProfilePanel } from "@/components/dashboard/author-profile-panel";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { getPublicAuthor } from "@/lib/authors/dal";
+import { prefersAuthorLayout } from "@/lib/dashboard/section";
 import { requireDashboardViewer } from "@/lib/dashboard/viewer";
 import { getOwnedEditorPreferences } from "@/lib/documents/dal";
 import { EditorPreferencesSync } from "@/components/editor/editor-preferences-sync";
@@ -34,7 +35,10 @@ export default async function AuthorProfilePage({
     <>
       <EditorPreferencesSync value={editorPreferences} />
       <DashboardShell user={user} preferences={preferences} section="biblioteca">
-        <AuthorProfilePanel author={author} />
+        <AuthorProfilePanel
+          author={author}
+          showAreaMenu={prefersAuthorLayout(preferences.primaryRole)}
+        />
       </DashboardShell>
     </>
   );

@@ -23,6 +23,7 @@ import {
   upsertSapienteBriefing,
   type SapienteBriefingResult,
 } from "@/lib/sapiente/content";
+import { isLookupTerm, normalizeLemma } from "@/lib/lexicon/normalize";
 import { createGroqChatCompletion } from "@/src/lib/groq";
 
 const MAX_PROMPT_LENGTH = 12_000;
@@ -31,6 +32,14 @@ const SYSTEM_PROMPT = `Você é o ${SAPIENTE_LABEL} da plataforma Sapimo. Ofere�
 export type CreativeFeedbackResult =
   | { success: true; text: string }
   | { success: false; error: string };
+
+export type SapienteAffinitiesResult =
+  | { success: true; terms: string[] }
+  | { success: false; error: string };
+
+const MAX_AFFINITY_CONTEXT = 480;
+const MAX_AFFINITY_TERMS = 12;
+const MIN_AFFINITY_TERMS = 4;
 
 export type SapienteChapterBriefingResult =
   | { success: true }
@@ -116,6 +125,136 @@ function parseBriefingPayload(raw: string): SapienteBriefingResult | null {
     return { briefing, tone, rhythm, continuations };
   } catch {
     return null;
+  }
+}
+
+function parseAffinityTerms(raw: string, word: string) {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const source = fenced?.[1]?.trim() ?? trimmed;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(source);
+  } catch {
+    return null;
+  }
+
+  if (!parsed || typeof parsed !== "object" || !("terms" in parsed)) return null;
+  const terms = (parsed as { terms?: unknown }).terms;
+  if (!Array.isArray(terms)) return null;
+
+  const blocked = normalizeLemma(word);
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+
+  for (const item of terms) {
+    if (typeof item !== "string") continue;
+    const text = item.replace(/\s+/g, " ").trim();
+    if (text.length < 2 || text.length > 72 || !/[\p{L}]/u.test(text)) continue;
+
+    const key = normalizeLemma(text);
+    if (!key || key === blocked || seen.has(key)) continue;
+
+    seen.add(key);
+    cleaned.push(text);
+    if (cleaned.length >= MAX_AFFINITY_TERMS) break;
+  }
+
+  return cleaned.length >= MIN_AFFINITY_TERMS ? cleaned : null;
+}
+
+export async function suggestSapienteAffinities(input: {
+  word: string;
+  context?: string;
+}): Promise<SapienteAffinitiesResult> {
+  const session = await auth();
+  if (!session?.user?.id) {
+    throw new Error("Não autorizado.");
+  }
+
+  const word = input.word?.trim() ?? "";
+  if (!isLookupTerm(word)) {
+    return { success: false, error: "Selecione uma palavra válida." };
+  }
+
+  const context = (input.context ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_AFFINITY_CONTEXT);
+
+  try {
+    const prefs = await getLiteraryPreferences(session.user.id);
+    const preference = preferenceContext(prefs);
+    const userPrompt = [
+      `Palavra consultada: ${word}`,
+      context ? `Trecho: ${context}` : "Trecho: (não informado)",
+      "",
+      "Sugira termos e expressões de português do Brasil na vizinhança semântica dessa palavra, no sentido em que ela aparece no trecho.",
+      "Inclua ideias afins, não apenas sinónimos estritos: palavras, locuções curtas e variações de registo que possam substituir a palavra no trecho.",
+      "Não repita a palavra consultada nem explique as sugestões.",
+      "",
+      'Responda apenas um JSON válido: {"terms":["string"]}',
+      "terms deve ter entre 8 e 12 itens.",
+    ].join("\n");
+
+    const completion = await createGroqChatCompletion({
+      messages: [
+        {
+          role: "system",
+          content: [
+            `Você é o ${SAPIENTE_LABEL} da plataforma Sapimo.`,
+            "Ajuda o autor a encontrar a palavra ou a expressão mais justa.",
+            "Responda somente JSON.",
+            preference,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+        },
+        { role: "user", content: userPrompt },
+      ],
+      temperature: 0.7,
+      max_completion_tokens: 512,
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "sapiente_affinities",
+          strict: true,
+          schema: {
+            type: "object",
+            properties: {
+              terms: {
+                type: "array",
+                items: { type: "string" },
+              },
+            },
+            required: ["terms"],
+            additionalProperties: false,
+          },
+        },
+      },
+    });
+
+    const terms = parseAffinityTerms(
+      completion.choices[0]?.message?.content || "",
+      word,
+    );
+    if (!terms) {
+      return {
+        success: false,
+        error: "O Sapiente não devolveu sugestões utilizáveis.",
+      };
+    }
+
+    return { success: true, terms };
+  } catch (error) {
+    console.error("Erro no Sapiente:", error);
+    return {
+      success: false,
+      error: "O Sapiente não conseguiu sugerir agora.",
+    };
   }
 }
 

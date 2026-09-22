@@ -14,6 +14,7 @@ import {
   Waypoints,
   type LucideIcon,
 } from "lucide-react";
+import { useHandheldOperatingSystem } from "@/lib/device/handheld-os";
 import { PROJECT_TEMPLATES } from "@/lib/manuscript";
 import type { ManuscriptLayout } from "@/lib/manuscript";
 import { cn } from "@/lib/utils";
@@ -102,6 +103,7 @@ export function TemplatePickerDialog({
 }) {
   const titleId = useId();
   const pending = pendingId !== null;
+  const handheld = useHandheldOperatingSystem();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [step, setStep] = useState<PickerStep>("template");
 
@@ -168,6 +170,13 @@ export function TemplatePickerDialog({
         <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
           Originais
         </p>
+        {handheld ? (
+          <p className="mt-4 max-w-xl rounded-2xl border border-white/50 bg-white/60 px-4 py-3 text-sm leading-relaxed text-ink/70">
+            No celular e no tablet, a escrita abre num editor simples. A trama
+            e o escritório completo ficam no computador, mesmo com a tela
+            deitada.
+          </p>
+        ) : null}
 
         {step === "template" ? (
           <>
@@ -237,9 +246,13 @@ export function TemplatePickerDialog({
               Como você quer começar?
             </h2>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink/65 sm:text-base">
-              {selectedTemplate
-                ? `Você escolheu “${selectedTemplate.name}”. Escreva agora ou monte a trama antes.`
-                : "Escreva agora ou monte a trama antes."}
+              {handheld
+                ? selectedTemplate
+                  ? `Você escolheu “${selectedTemplate.name}”. A trama fica no computador — comece a escrever no editor simples.`
+                  : "A trama fica no computador. Comece a escrever no editor simples."
+                : selectedTemplate
+                  ? `Você escolheu “${selectedTemplate.name}”. Escreva agora ou monte a trama antes.`
+                  : "Escreva agora ou monte a trama antes."}
             </p>
 
             <div
@@ -253,6 +266,7 @@ export function TemplatePickerDialog({
                   pendingId === selectedId &&
                   pendingMode === option.id &&
                   option.id === "plot";
+                const plotLocked = handheld && option.id === "plot";
                 const Icon = option.icon;
 
                 return (
@@ -261,9 +275,10 @@ export function TemplatePickerDialog({
                     type="button"
                     role="radio"
                     aria-checked={creating}
-                    disabled={pending || !selectedId}
+                    aria-disabled={plotLocked || undefined}
+                    disabled={pending || !selectedId || plotLocked}
                     onClick={() => {
-                      if (!selectedId) return;
+                      if (!selectedId || plotLocked) return;
                       if (option.id === "write") {
                         setStep("layout");
                         return;
@@ -276,6 +291,7 @@ export function TemplatePickerDialog({
                         ? "border-ink/25 bg-white/80 ring-1 ring-ink/15"
                         : "border-white/50 bg-white/50 hover:bg-white/70",
                       pending && !creating && "opacity-50",
+                      plotLocked && "cursor-not-allowed opacity-60 hover:bg-white/50",
                     )}
                   >
                     <Icon
@@ -288,6 +304,12 @@ export function TemplatePickerDialog({
                     <span className="mt-2 flex-1 text-sm leading-relaxed text-ink/70">
                       {option.description}
                     </span>
+                    {plotLocked ? (
+                      <span className="mt-3 text-sm leading-relaxed text-ink/55">
+                        Desabilitado no celular e no tablet. Monte a trama no
+                        computador.
+                      </span>
+                    ) : null}
                     <span className="mt-5 flex items-center gap-2">
                       <span
                         className={cn(

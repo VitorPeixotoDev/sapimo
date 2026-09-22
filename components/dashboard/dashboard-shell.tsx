@@ -38,7 +38,7 @@ export function DashboardShell({
         <div
           className={cn(
             "flex min-w-0 flex-1 flex-col overflow-y-auto",
-            section === "biblioteca"
+            section === "biblioteca" || section === "originais"
               ? "p-0 md:p-8 max-md:scroll-pb-[calc(8.5rem+env(safe-area-inset-bottom))]"
               : "p-6 sm:p-8",
           )}

@@ -1,11 +1,18 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { MobileAreaMenu } from "@/components/dashboard/mobile-area-menu";
 import { TastingShelf } from "@/components/dashboard/tasting-shelf";
 import type { PublicAuthor } from "@/lib/authors/dal";
 import { BIBLIOTECA_HREF } from "@/lib/dashboard/section";
 import { GENRE_OPTIONS, ROLE_OPTIONS } from "@/lib/onboarding/options";
 
-export function AuthorProfilePanel({ author }: { author: PublicAuthor }) {
+export function AuthorProfilePanel({
+  author,
+  showAreaMenu = false,
+}: {
+  author: PublicAuthor;
+  showAreaMenu?: boolean;
+}) {
   const role = ROLE_OPTIONS.find((option) => option.value === author.primaryRole);
   const genres = author.favoriteGenres
     .map((value) => GENRE_OPTIONS.find((option) => option.value === value)?.label ?? value)
@@ -14,6 +21,11 @@ export function AuthorProfilePanel({ author }: { author: PublicAuthor }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {showAreaMenu ? (
+        <div className="sticky top-0 z-20 mb-4 flex items-center bg-white/45 py-3 pl-2 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-lg md:hidden">
+          <MobileAreaMenu />
+        </div>
+      ) : null}
       <Link
         href={BIBLIOTECA_HREF}
         className="mb-6 inline-flex w-fit items-center gap-2 rounded-2xl border border-white/50 bg-white/50 px-3 py-2 text-sm text-ink shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/80"

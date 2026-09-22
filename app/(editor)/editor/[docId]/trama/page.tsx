@@ -1,9 +1,13 @@
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { UserMenu } from "@/components/auth/user-menu";
 import { EditorPreferencesSync } from "@/components/editor/editor-preferences-sync";
+import { HandheldSurface } from "@/components/editor/editor-surface";
 import { PlotBoard } from "@/components/plot/plot-board";
+import { MobileTramaUnavailable } from "@/components/plot/mobile-trama-unavailable";
 import { resolveUserImage } from "@/lib/avatar/dal";
+import { isHandheldUserAgent } from "@/lib/device/handheld-ua";
 import {
   getOwnedDocument,
   getOwnedEditorPreferences,
@@ -33,6 +37,7 @@ export default async function TramaPage({
     notFound();
   }
 
+  const userAgent = (await headers()).get("user-agent") ?? "";
   const [image, editorPreferences] = await Promise.all([
     resolveUserImage(session.user.id, session.user.image),
     getOwnedEditorPreferences(),
@@ -41,16 +46,21 @@ export default async function TramaPage({
   return (
     <>
       <EditorPreferencesSync value={editorPreferences} />
-      <PlotBoard
-        documentId={document.id}
-        templateId={document.structure.templateId}
-        structure={document.structure}
-        plot={document.plot}
-        workspace={document.workspace}
-        hideSapienteIntro={editorPreferences.hideSapienteIntro}
-        title={document.title}
-        userMenu={<UserMenu user={{ ...session.user, image }} />}
-      />
+      <HandheldSurface
+        handheld={isHandheldUserAgent(userAgent)}
+        mobile={<MobileTramaUnavailable documentId={document.id} />}
+      >
+        <PlotBoard
+          documentId={document.id}
+          templateId={document.structure.templateId}
+          structure={document.structure}
+          plot={document.plot}
+          workspace={document.workspace}
+          hideSapienteIntro={editorPreferences.hideSapienteIntro}
+          title={document.title}
+          userMenu={<UserMenu user={{ ...session.user, image }} />}
+        />
+      </HandheldSurface>
     </>
   );
 }

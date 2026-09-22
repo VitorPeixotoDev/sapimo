@@ -1,13 +1,13 @@
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { UserMenu } from "@/components/auth/user-menu";
-import { EditorShell } from "@/components/editor/editor-shell";
+import { EditorSurface } from "@/components/editor/editor-surface";
 import { ManuscriptProvider } from "@/components/editor/manuscript-provider";
 import { WorkspaceProvider } from "@/components/editor/workspace-provider";
-import { WritingWorkspace } from "@/components/editor/writing-workspace";
 import { resolveUserImage } from "@/lib/avatar/dal";
+import { isHandheldUserAgent } from "@/lib/device/handheld-ua";
 import { getOwnedDocument, getOwnedEditorPreferences } from "@/lib/documents/dal";
-import { fromStoredManuscript } from "@/lib/manuscript";
 import { hasCompletedOnboarding } from "@/lib/onboarding";
 import { EditorPreferencesSync } from "@/components/editor/editor-preferences-sync";
 
@@ -30,6 +30,7 @@ export default async function EditorPage({
     notFound();
   }
 
+  const userAgent = (await headers()).get("user-agent") ?? "";
   const [image, editorPreferences] = await Promise.all([
     resolveUserImage(session.user.id, session.user.image),
     getOwnedEditorPreferences(),
@@ -39,15 +40,11 @@ export default async function EditorPage({
     <WorkspaceProvider>
       <ManuscriptProvider key={document.id} document={document}>
         <EditorPreferencesSync value={editorPreferences} />
-        <EditorShell
-          docId={document.id}
-          initialTitle={document.title}
-          initialContent={fromStoredManuscript(document.structure, document.chapters)}
-          initialWorkspace={document.workspace}
+        <EditorSurface
+          document={document}
+          handheld={isHandheldUserAgent(userAgent)}
           userMenu={<UserMenu user={{ ...session.user, image }} />}
-        >
-          <WritingWorkspace document={document} />
-        </EditorShell>
+        />
       </ManuscriptProvider>
     </WorkspaceProvider>
   );

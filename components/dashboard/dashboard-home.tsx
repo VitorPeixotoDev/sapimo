@@ -31,7 +31,12 @@ export function DashboardHome({
       section={section}
     >
       {section === "originais" ? (
-        <OriginaisPanel documents={documents} dailyWords={dailyWords} />
+        <OriginaisPanel
+          user={user}
+          preferences={preferences}
+          documents={documents}
+          dailyWords={dailyWords}
+        />
       ) : (
         <BibliotecaPanel
           user={user}

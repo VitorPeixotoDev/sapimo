@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { BookOpenText } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { BookOpenText, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,26 +12,51 @@ import {
 } from "@/components/ui/dialog";
 import { suggestWord } from "@/lib/spellcheck/spellcheck-client";
 import type { LexiconResponse } from "@/lib/lexicon/types";
+import { vocabularyToken, wordInSessionVocabulary } from "@/lib/spellcheck/session-vocabulary";
+import { suggestSapienteAffinities } from "@/src/actions/ai";
 
 type LexiconDialogProps = {
   word: string;
+  context?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onReplace: (next: string) => void;
   onIgnore: (word: string) => void;
+  onAddVocabulary: (word: string) => void;
 };
 
 export function LexiconDialog({
   word,
+  context = "",
   open,
   onOpenChange,
   onReplace,
   onIgnore,
+  onAddVocabulary,
 }: LexiconDialogProps) {
   const [lexicon, setLexicon] = useState<LexiconResponse | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [affinities, setAffinities] = useState<string[] | null>(null);
+  const [affinityLoading, setAffinityLoading] = useState(false);
+  const [affinityError, setAffinityError] = useState<string | null>(null);
+  const [affinityKey, setAffinityKey] = useState("");
+  const [vocabularySaved, setVocabularySaved] = useState(false);
+  const affinityWord = useRef(word);
+  const nextAffinityKey = open ? word : "";
+
+  if (affinityKey !== nextAffinityKey) {
+    setAffinityKey(nextAffinityKey);
+    setAffinities(null);
+    setAffinityError(null);
+    setAffinityLoading(false);
+    setVocabularySaved(false);
+  }
+
+  useEffect(() => {
+    affinityWord.current = open ? word : "";
+  }, [open, word]);
 
   useEffect(() => {
     if (!open || !word) return;
@@ -67,9 +92,87 @@ export function LexiconDialog({
     return () => controller.abort();
   }, [open, word]);
 
+  async function askAffinities() {
+    if (!word || affinityLoading) return;
+
+    const query = word;
+    setAffinityLoading(true);
+    setAffinityError(null);
+
+    try {
+      const result = await suggestSapienteAffinities({ word: query, context });
+      if (affinityWord.current !== query) return;
+      if (!result.success) {
+        setAffinityError(result.error);
+        return;
+      }
+      setAffinities(result.terms);
+    } catch {
+      if (affinityWord.current !== query) return;
+      setAffinityError("O Sapiente não conseguiu sugerir agora.");
+    } finally {
+      if (affinityWord.current === query) setAffinityLoading(false);
+    }
+  }
+
   const dalp = lexicon?.dalp;
   const wiktionary = lexicon?.wiktionary;
   const wordnet = lexicon?.wordnet;
+
+  const vocabularyWord = vocabularyToken(word);
+  const vocabularyReady =
+    vocabularySaved || (vocabularyWord ? wordInSessionVocabulary(vocabularyWord) : false);
+
+  const affinitySection = word ? (
+    <section className="space-y-3 rounded-2xl border border-gray-900 bg-gray-950 p-3 text-white">
+      <div className="flex items-start gap-2">
+        <Sparkles className="mt-0.5 size-4 shrink-0" strokeWidth={1.6} />
+        <div>
+          <h3 className="text-sm font-medium">Ideias afins</h3>
+          <p className="text-[11px] text-white/65">Sapiente, a partir desta palavra e do trecho.</p>
+        </div>
+      </div>
+      {affinities && affinities.length > 0 ? (
+        <ChipList values={affinities} onSelect={onReplace} tone="inverse" />
+      ) : (
+        <p className="text-sm text-white/75">
+          Termos e expressões próximas, para substituir a seleção.
+        </p>
+      )}
+      {affinityError ? <p className="text-sm text-rose-200">{affinityError}</p> : null}
+      {affinityLoading ? (
+        <p className="text-sm text-white/70">O Sapiente está a sugerir…</p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={affinityLoading || !word}
+          onClick={() => void askAffinities()}
+          className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-gray-950 hover:bg-white/90 disabled:opacity-50"
+        >
+          {affinities && affinities.length > 0 ? "Outras ideias" : "Pedir ideias afins"}
+        </button>
+        {vocabularyWord ? (
+          <button
+            type="button"
+            disabled={vocabularyReady}
+            onClick={() => {
+              onAddVocabulary(vocabularyWord);
+              setVocabularySaved(true);
+            }}
+            className="rounded-full border border-white/25 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10 disabled:opacity-60"
+          >
+            {vocabularyReady ? "No vocabulário desta sessão" : "Acrescentar ao vocabulário"}
+          </button>
+        ) : null}
+      </div>
+      {vocabularyWord ? (
+        <p className="text-[11px] leading-relaxed text-white/55">
+          O vocabulário vale nesta sessão. O corretor deixa de marcar a palavra.
+        </p>
+      ) : null}
+    </section>
+  ) : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -83,7 +186,8 @@ export function LexiconDialog({
             {word || "Consulta lexical"}
           </DialogTitle>
           <DialogDescription>
-            Hunspell PT-BR, Dicionário Aberto, OpenWordnet-PT e Wikcionário.
+            Hunspell PT-BR, Dicionário Aberto, OpenWordnet-PT, Wikcionário e
+            ideias afins do Sapiente.
           </DialogDescription>
         </DialogHeader>
 
@@ -93,8 +197,14 @@ export function LexiconDialog({
 
         {error ? <p className="text-destructive text-sm">{error}</p> : null}
 
+        {(loading || error) && affinitySection ? (
+          <div className="flex flex-col gap-5">{affinitySection}</div>
+        ) : null}
+
         {!loading && !error ? (
           <div className="flex flex-col gap-5">
+            {affinitySection}
+
             <Section title="Ortografia (Hunspell PT-BR)">
               {suggestions.length > 0 ? (
                 <ChipList values={suggestions} onSelect={onReplace} />
@@ -213,9 +323,11 @@ function Section({
 function ChipList({
   values,
   onSelect,
+  tone = "default",
 }: {
   values: string[];
   onSelect: (value: string) => void;
+  tone?: "default" | "inverse";
 }) {
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -224,7 +336,11 @@ function ChipList({
           key={value}
           type="button"
           onClick={() => onSelect(value)}
-          className="rounded-full border border-border bg-muted/60 px-2.5 py-1 text-xs hover:bg-muted"
+          className={
+            tone === "inverse"
+              ? "rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-xs text-white hover:bg-white/20"
+              : "rounded-full border border-border bg-muted/60 px-2.5 py-1 text-xs hover:bg-muted"
+          }
         >
           {value}
         </button>

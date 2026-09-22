@@ -97,6 +97,37 @@ export type HeatmapMonthLabel = {
   label: string;
 };
 
+export const WEEKDAY_SHORT = [
+  "Dom",
+  "Seg",
+  "Ter",
+  "Qua",
+  "Qui",
+  "Sex",
+  "Sáb",
+] as const;
+
+export function buildRecentDays(count = 7, now = new Date()): HeatmapDay[] {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayKey = localDateKey(today);
+  const days: HeatmapDay[] = [];
+
+  for (let offset = count - 1; offset >= 0; offset -= 1) {
+    const date = new Date(today);
+    date.setDate(today.getDate() - offset);
+    const key = localDateKey(date);
+    days.push({
+      key,
+      date,
+      weekday: date.getDay(),
+      inFuture: false,
+      isToday: key === todayKey,
+    });
+  }
+
+  return days;
+}
+
 export function buildHeatmap(now = new Date()) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const todayKey = localDateKey(today);
