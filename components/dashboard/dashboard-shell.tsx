@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import { DashboardSidebar } from "@/components/dashboard/dashboard-sidebar";
+import { MobileDashboardHeader } from "@/components/dashboard/mobile-dashboard-header";
 import { PaperScene } from "@/components/shell/paper-scene";
 import type { AuthUser } from "@/lib/auth/types";
+import { DASHBOARD_SCROLL } from "@/lib/navigation/place";
 import {
   prefersAuthorLayout,
-  type DashboardSection,
+  type DashboardChrome,
 } from "@/lib/dashboard/section";
 import type { LiteraryPreferences } from "@/lib/onboarding";
 import { cn } from "@/lib/utils";
@@ -17,10 +19,18 @@ export function DashboardShell({
 }: {
   user: AuthUser;
   preferences: LiteraryPreferences;
-  section: DashboardSection;
+  section: DashboardChrome;
   children: ReactNode;
 }) {
   const authorLayout = prefersAuthorLayout(preferences.primaryRole);
+  const hidesSidebarOnMobile =
+    section === "biblioteca" ||
+    section === "originais" ||
+    section === "clube" ||
+    section === "comunidade" ||
+    section === "clubes" ||
+    section === "comunidades";
+  const hasMobileTabBar = section === "biblioteca" || section === "originais";
 
   return (
     <PaperScene>
@@ -36,13 +46,19 @@ export function DashboardShell({
           section={section}
         />
         <div
+          data-dashboard-scroll={DASHBOARD_SCROLL}
           className={cn(
             "flex min-w-0 flex-1 flex-col overflow-y-auto",
-            section === "biblioteca" || section === "originais"
-              ? "p-0 md:p-8 max-md:scroll-pb-[calc(8.5rem+env(safe-area-inset-bottom))]"
+            hidesSidebarOnMobile
+              ? cn(
+                  "p-0 md:p-8",
+                  hasMobileTabBar &&
+                    "max-md:scroll-pb-[calc(8.5rem+env(safe-area-inset-bottom))]",
+                )
               : "p-6 sm:p-8",
           )}
         >
+          <MobileDashboardHeader user={user} preferences={preferences} />
           {children}
         </div>
       </div>

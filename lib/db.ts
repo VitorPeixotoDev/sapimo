@@ -9,6 +9,8 @@ import { updateEditorPreferences } from "@/src/actions/documents";
 
 export { EMPTY_DOCUMENT_CONTENT } from "@/lib/documents/types";
 export {
+  countCharacters,
+  countCharactersInString,
   countWords,
   extractCountableText,
   extractPlainText,

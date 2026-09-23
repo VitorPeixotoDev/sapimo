@@ -155,6 +155,19 @@
   font-size: inherit;
   line-height: inherit;
   color: inherit;
+  cursor: text;
+  -webkit-user-drag: none;
+}
+
+.tiptap * {
+  cursor: text !important;
+  -webkit-user-drag: none;
+}
+
+.tiptap img.ProseMirror-separator,
+.tiptap br.ProseMirror-trailingBreak {
+  pointer-events: none !important;
+  -webkit-user-drag: none;
 }
 
 .tiptap .editor-pinned-selection {
@@ -172,7 +185,7 @@
 }
 
 .tiptap mark.annotation-mark {
-  cursor: pointer;
+  cursor: pointer !important;
 }
 
 .tiptap mark.annotation-mark[data-has-note="true"] {
@@ -350,8 +363,47 @@
 }
 
 .word-page-break.is-last .word-page-gap,
-.word-page-break.is-last .word-page-header {
+.word-page-break.is-last .word-page-header,
+.word-page-breaker.is-last .word-page-gap,
+.word-page-breaker.is-last .word-page-header {
   display: none;
+}
+
+/* Spacers stay in the text only to hold the page geometry. The visible
+   header, footer and gap are painted outside the editable tree. */
+.tiptap .word-first-page-header,
+.tiptap .word-page-breaker,
+.tiptap .word-page-slot {
+  visibility: hidden;
+  pointer-events: none !important;
+}
+
+.word-page-frame {
+  position: relative;
+  cursor: text;
+}
+
+.word-page-overlay,
+.word-page-overlay * {
+  pointer-events: none !important;
+}
+
+.word-page-overlay {
+  position: absolute;
+  z-index: 2;
+  overflow: visible;
+  user-select: none;
+  color: inherit;
+  cursor: text;
+}
+
+.word-page-overlay-piece {
+  pointer-events: none !important;
+  visibility: visible !important;
+  float: none !important;
+  clear: none !important;
+  margin: 0 !important;
+  cursor: text;
 }
 
 .word-page-number {

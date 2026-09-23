@@ -154,18 +154,40 @@ export const PinnedSelection = Extension.create({
             ]);
           },
           handleDOMEvents: {
+            dragstart(_view, event) {
+              // Chrome turns the pointer into an arrow over a selection so the
+              // text can be dragged. That drag swallows the click.
+              event.preventDefault();
+              return true;
+            },
             mousedown(view, event) {
-              if (event.button !== 0) return false;
-
-              const pin = pinnedSelectionKey.getState(view.state);
-              if (!pin || pin.from === pin.to) return false;
+              if (event.button !== 0 || event.shiftKey) return false;
               if (isEditorChromeTarget(event.target)) return false;
 
-              // A click in the manuscript places the caret. Keeping the pin
-              // here traps the selection: the cursor turns into an arrow and
-              // further clicks never enter the text.
-              view.dispatch(view.state.tr.setMeta(pinnedSelectionKey, "clear"));
-              return false;
+              const { from, to } = view.state.selection;
+              if (from === to) return false;
+
+              const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
+              if (!coords || coords.pos < from || coords.pos > to) {
+                const pin = pinnedSelectionKey.getState(view.state);
+                if (pin && pin.from !== pin.to) {
+                  view.dispatch(view.state.tr.setMeta(pinnedSelectionKey, "clear"));
+                }
+                return false;
+              }
+
+              // A click on the selected words places the caret. Leaving the
+              // selection in place turns the pointer into an arrow and the
+              // browser treats the click as a drag.
+              event.preventDefault();
+              const $pos = view.state.doc.resolve(coords.pos);
+              view.dispatch(
+                withoutPinnedSelection(
+                  view.state.tr.setSelection(TextSelection.near($pos)),
+                ),
+              );
+              if (!view.hasFocus()) view.focus();
+              return true;
             },
           },
         },

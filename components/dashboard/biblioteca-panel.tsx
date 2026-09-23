@@ -4,19 +4,16 @@ import { AuthorGrid } from "@/components/dashboard/library-author-grid";
 import { SectionFrame } from "@/components/dashboard/section-frame";
 import { TastingFeed } from "@/components/dashboard/tasting-feed";
 import { TastingShelf } from "@/components/dashboard/tasting-shelf";
-import type { AuthUser } from "@/lib/auth/types";
 import { buildLibraryShelf } from "@/lib/dashboard/library";
 import { uniqueSavedBooks } from "@/lib/library/books";
 import type { LiteraryPreferences } from "@/lib/onboarding";
 import type { TastingListItem } from "@/lib/tasting/types";
 
 export function BibliotecaPanel({
-  user,
   preferences,
   tastings,
   savedTastings,
 }: {
-  user: AuthUser;
   preferences: LiteraryPreferences;
   tastings: TastingListItem[];
   savedTastings: TastingListItem[];
@@ -72,7 +69,6 @@ export function BibliotecaPanel({
         </SectionFrame>
       </div>
       <BibliotecaMobile
-        user={user}
         preferences={preferences}
         tastings={tastings}
         savedTastings={savedTastings}

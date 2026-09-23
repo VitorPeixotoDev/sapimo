@@ -17,7 +17,11 @@ export type WriterChrome = {
   pageCount: number;
   currentPage: number;
   selectionWords: number;
+  selectionCharacters: number;
+  selectionCharactersWithoutSpaces: number;
   chapterWords: number;
+  chapterCharacters: number;
+  chapterCharactersWithoutSpaces: number;
   zoom: ZoomValue;
   setZoom: (zoom: ZoomValue) => void;
   paged: boolean;
@@ -53,10 +57,12 @@ export function EditorStatusBar({ chrome }: { chrome: WriterChrome }) {
         <span className="px-2 py-1">Rascunho</span>
       )}
 
-      <span className="tabular-nums">
-        {formatWordCount(chrome.chapterWords)} palavras
+      <span className="tabular-nums whitespace-nowrap">
+        {formatWordCount(chrome.chapterWords)} palavras ·{" "}
+        {formatWordCount(chrome.chapterCharacters)} caracteres com espaços ·{" "}
+        {formatWordCount(chrome.chapterCharactersWithoutSpaces)} sem espaços
         {chrome.selectionWords > 0
-          ? ` · ${formatWordCount(chrome.selectionWords)} selecionadas`
+          ? ` · seleção: ${formatWordCount(chrome.selectionWords)} palavras · ${formatWordCount(chrome.selectionCharacters)} caracteres com espaços · ${formatWordCount(chrome.selectionCharactersWithoutSpaces)} sem espaços`
           : ""}
       </span>
 

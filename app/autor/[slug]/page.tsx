@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { AuthorSiteView } from "@/components/author-site/author-site-view";
 import { getPublishedAuthorSiteBySlug } from "@/lib/author-site/dal";
+import { authorProfileHref } from "@/lib/authors/paths";
 
 export const dynamic = "force-dynamic";
 
@@ -30,13 +31,23 @@ export async function generateMetadata({
 
 export default async function PublicAuthorSitePage({
   params,
+  searchParams,
 }: PageProps<"/autor/[slug]">) {
   const { slug } = await params;
+  const query = await searchParams;
   const site = await getPublishedAuthorSiteBySlug(slug);
 
   if (!site) {
     notFound();
   }
 
-  return <AuthorSiteView data={site.pageData} />;
+  const origem = Array.isArray(query.origem) ? query.origem[0] : query.origem;
+  const fromProfile = origem === "perfil";
+
+  return (
+    <AuthorSiteView
+      data={site.pageData}
+      returnToProfile={fromProfile ? authorProfileHref(site.userId) : null}
+    />
+  );
 }

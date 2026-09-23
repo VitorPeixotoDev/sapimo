@@ -106,6 +106,20 @@
       "when": 1789819450113,
       "tag": "0014_sleepy_jocasta",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1790198374644,
+      "tag": "0015_author_club",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1790199926932,
+      "tag": "0016_author_community",
+      "breakpoints": true
     }
   ]
 }

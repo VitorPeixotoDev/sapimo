@@ -4,8 +4,25 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Menu, PenLine, X, type LucideIcon } from "lucide-react";
-import { BIBLIOTECA_HREF, ORIGINAIS_HREF, SITE_HREF } from "@/lib/dashboard/section";
+import {
+  BookOpen,
+  Menu,
+  MessageCircle,
+  PenLine,
+  Users,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  BIBLIOTECA_HREF,
+  matchesDashboardPath,
+  ORIGINAIS_HREF,
+  PRESENCE_NAV,
+  READER_DIRECTORIES,
+  SITE_HREF,
+  type PresencePageId,
+  type ReaderDirectoryId,
+} from "@/lib/dashboard/section";
 import { cn } from "@/lib/utils";
 
 const AREAS = [
@@ -25,10 +42,30 @@ const AREAS = [
   },
 ] as const;
 
-export function MobileAreaMenu() {
+const PRESENCE_ICONS = {
+  clube: Users,
+  comunidade: MessageCircle,
+} as const;
+
+const DIRECTORY_ICONS = {
+  clubes: Users,
+  comunidades: MessageCircle,
+} as const;
+
+export function MobileAreaMenu({ authorLayout = true }: { authorLayout?: boolean }) {
   const pathname = usePathname();
+  const directoryId =
+    READER_DIRECTORIES.find((item) => matchesDashboardPath(pathname, item.href))?.id ??
+    null;
+  const presenceId =
+    PRESENCE_NAV.find((item) => matchesDashboardPath(pathname, item.href))?.id ?? null;
   const authorArea =
-    pathname.startsWith(ORIGINAIS_HREF) || pathname.startsWith(SITE_HREF);
+    directoryId === null &&
+    presenceId === null &&
+    (matchesDashboardPath(pathname, ORIGINAIS_HREF) ||
+      matchesDashboardPath(pathname, SITE_HREF));
+  const libraryActive =
+    pathname === BIBLIOTECA_HREF || pathname.startsWith("/dashboard/autor");
   const [open, setOpen] = useState(false);
   const [menuBox, setMenuBox] = useState<{ top: number; left: number } | null>(
     null,
@@ -79,7 +116,7 @@ export function MobileAreaMenu() {
       <button
         ref={buttonRef}
         type="button"
-        aria-label="Trocar entre autor e leitor"
+        aria-label="Abrir menu"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -98,7 +135,11 @@ export function MobileAreaMenu() {
               id={menuId}
               top={menuBox.top}
               left={menuBox.left}
+              authorLayout={authorLayout}
               authorArea={authorArea}
+              libraryActive={libraryActive}
+              presenceId={presenceId}
+              directoryId={directoryId}
               onClose={close}
             />,
             document.body,
@@ -112,13 +153,21 @@ function AreaMenu({
   id,
   top,
   left,
+  authorLayout,
   authorArea,
+  libraryActive,
+  presenceId,
+  directoryId,
   onClose,
 }: {
   id: string;
   top: number;
   left: number;
+  authorLayout: boolean;
   authorArea: boolean;
+  libraryActive: boolean;
+  presenceId: PresencePageId | null;
+  directoryId: ReaderDirectoryId | null;
   onClose: () => void;
 }) {
   return (
@@ -132,22 +181,78 @@ function AreaMenu({
       <div
         id={id}
         role="menu"
-        aria-label="Trocar de área"
+        aria-label="Menu"
         style={{ top, left }}
-        className="fixed z-50 w-60 rounded-3xl border border-white/60 bg-white/95 p-2 shadow-[0_12px_40px_rgba(35,36,33,0.12)] backdrop-blur-lg"
+        className="fixed z-50 w-64 rounded-3xl border border-white/60 bg-white/95 p-2 shadow-[0_12px_40px_rgba(35,36,33,0.12)] backdrop-blur-lg"
       >
+        {authorLayout ? (
+          <>
+            <p className="px-3 pt-2 pb-1 text-[11px] font-medium tracking-[0.2em] text-ink/45 uppercase">
+              Trocar de área
+            </p>
+            <ul>
+              {AREAS.map((area) => (
+                <li key={area.id}>
+                  <AreaLink
+                    href={area.href}
+                    label={area.label}
+                    hint={area.hint}
+                    icon={area.icon}
+                    active={
+                      area.id === "author"
+                        ? authorArea
+                        : directoryId === null && presenceId === null && !authorArea
+                    }
+                    onClose={onClose}
+                  />
+                </li>
+              ))}
+            </ul>
+            <div className="mx-2 my-1 h-px bg-ink/10" />
+            <p className="px-3 pt-2 pb-1 text-[11px] font-medium tracking-[0.2em] text-ink/45 uppercase">
+              Presença
+            </p>
+            <ul>
+              {PRESENCE_NAV.map((item) => (
+                <li key={item.id}>
+                  <AreaLink
+                    href={item.href}
+                    label={item.label}
+                    hint={item.hint}
+                    icon={PRESENCE_ICONS[item.id]}
+                    active={presenceId === item.id}
+                    onClose={onClose}
+                  />
+                </li>
+              ))}
+            </ul>
+            <div className="mx-2 my-1 h-px bg-ink/10" />
+          </>
+        ) : null}
         <p className="px-3 pt-2 pb-1 text-[11px] font-medium tracking-[0.2em] text-ink/45 uppercase">
-          Trocar de área
+          Ler
         </p>
         <ul>
-          {AREAS.map((area) => (
-            <li key={area.id}>
+          {authorLayout ? null : (
+            <li>
               <AreaLink
-                href={area.href}
-                label={area.label}
-                hint={area.hint}
-                icon={area.icon}
-                active={area.id === "author" ? authorArea : !authorArea}
+                href={BIBLIOTECA_HREF}
+                label="Biblioteca"
+                hint="A estante"
+                icon={BookOpen}
+                active={libraryActive}
+                onClose={onClose}
+              />
+            </li>
+          )}
+          {READER_DIRECTORIES.map((item) => (
+            <li key={item.id}>
+              <AreaLink
+                href={item.href}
+                label={item.label}
+                hint={item.hint}
+                icon={DIRECTORY_ICONS[item.id]}
+                active={directoryId === item.id}
                 onClose={onClose}
               />
             </li>
