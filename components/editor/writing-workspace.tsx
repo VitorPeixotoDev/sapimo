@@ -24,6 +24,8 @@ import { WorkspaceToolbar } from "@/components/editor/workspace-toolbar";
 import { WritingCanvas } from "@/components/editor/writing-canvas";
 import type { SaveState } from "@/components/editor/editor-status-bar";
 import {
+  countCharacters,
+  countCharactersInString,
   countWords,
   extractCountableText,
   extractPlainText,
@@ -280,12 +282,21 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
           canUndo: false,
           canRedo: false,
           selectionWords: 0,
+          selectionCharacters: 0,
+          selectionCharactersWithoutSpaces: 0,
+          chapterCharacters: 0,
+          chapterCharactersWithoutSpaces: 0,
           pageCount: 1,
         };
       }
       const json = instance.getJSON();
+      const characters = countCharacters(json);
       const { from, to } = instance.state.selection;
       const selected = from === to ? "" : instance.state.doc.textBetween(from, to, " ");
+      const selectedCharacters =
+        from === to
+          ? { withSpaces: 0, withoutSpaces: 0 }
+          : countCharactersInString(instance.state.doc.textBetween(from, to, ""));
       return {
         text: instance.getText({ blockSeparator: "\n\n" }),
         html: instance.getHTML(),
@@ -295,6 +306,10 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
         canUndo: instance.can().undo(),
         canRedo: instance.can().redo(),
         selectionWords: countWords(selected),
+        selectionCharacters: selectedCharacters.withSpaces,
+        selectionCharactersWithoutSpaces: selectedCharacters.withoutSpaces,
+        chapterCharacters: characters.withSpaces,
+        chapterCharactersWithoutSpaces: characters.withoutSpaces,
         pageCount: instance.storage.wordPagination?.pageCount ?? 1,
       };
     },
@@ -311,6 +326,12 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
   const canUndo = snapshot?.canUndo ?? false;
   const canRedo = snapshot?.canRedo ?? false;
   const selectionWords = snapshot?.selectionWords ?? 0;
+  const selectionCharacters = snapshot?.selectionCharacters ?? 0;
+  const selectionCharactersWithoutSpaces = snapshot?.selectionCharactersWithoutSpaces ?? 0;
+  const chapterCharacters = snapshot?.chapterCharacters ?? countCharacters(activeContent).withSpaces;
+  const chapterCharactersWithoutSpaces =
+    snapshot?.chapterCharactersWithoutSpaces ??
+    countCharacters(activeContent).withoutSpaces;
   const pageCount = snapshot?.pageCount ?? 1;
   const findOptions = { caseSensitive: findMatchCase, wholeWord: findWholeWord };
   const findMatches = useMemo(() => {
@@ -618,7 +639,11 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
       pageCount,
       currentPage,
       selectionWords,
+      selectionCharacters,
+      selectionCharactersWithoutSpaces,
       chapterWords: countWords(countableText),
+      chapterCharacters,
+      chapterCharactersWithoutSpaces,
       zoom,
       setZoom,
       paged: mode === "write" || mode === "publisher",
@@ -636,6 +661,10 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
     pageCount,
     currentPage,
     selectionWords,
+    selectionCharacters,
+    selectionCharactersWithoutSpaces,
+    chapterCharacters,
+    chapterCharactersWithoutSpaces,
     countableText,
     zoom,
     mode,

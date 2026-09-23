@@ -16,6 +16,24 @@ export function countWords(content: DocumentContent | string | undefined) {
   return countWordTokens(extractCountableText(content));
 }
 
+export type CharacterCount = {
+  withSpaces: number;
+  withoutSpaces: number;
+};
+
+export function countCharactersInString(text: string): CharacterCount {
+  return {
+    withSpaces: text.length,
+    withoutSpaces: text.replace(/\s/gu, "").length,
+  };
+}
+
+export function countCharacters(
+  content: DocumentContent | string | undefined,
+): CharacterCount {
+  return countCharactersInString(extractText(content, { countable: true, separator: "" }));
+}
+
 export function extractCountableText(
   content: DocumentContent | string | undefined,
 ): string {
@@ -30,8 +48,9 @@ export function extractPlainText(
 
 function extractText(
   content: DocumentContent | string | undefined,
-  options: { countable: boolean },
+  options: { countable: boolean; separator?: string },
 ): string {
+  const separator = options.separator ?? " ";
   if (!content) return "";
 
   if (isManuscriptContent(content)) {
@@ -42,7 +61,7 @@ function extractText(
     try {
       return extractText(JSON.parse(content) as JSONContent, options);
     } catch {
-      return content.replace(/<[^>]+>/g, " ");
+      return content.replace(/<[^>]+>/g, separator);
     }
   }
 
@@ -54,9 +73,9 @@ function extractText(
   if (content.text) pieces.push(content.text);
   if (Array.isArray(content.content)) {
     pieces.push(
-      content.content.map((node) => extractText(node, options)).join(" "),
+      content.content.map((node) => extractText(node, options)).join(separator),
     );
   }
 
-  return pieces.join(" ");
+  return pieces.join(separator);
 }

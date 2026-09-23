@@ -2,6 +2,7 @@ import type { AdapterAccountType } from "next-auth/adapters";
 import type { JSONContent } from "@tiptap/react";
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   customType,
   date,
@@ -322,6 +323,141 @@ export const dailyWords = pgTable(
     words: integer("words").notNull().default(0),
   },
   (table) => [primaryKey({ columns: [table.userId, table.date] })],
+);
+
+export const authorCommunities = pgTable("authorCommunities", {
+  userId: text("userId")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 80 }).notNull(),
+  createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const authorClubs = pgTable("authorClubs", {
+  userId: text("userId")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 80 }).notNull(),
+  createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const clubPosts = pgTable(
+  "clubPosts",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    authorId: text("authorId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    hasCover: boolean("hasCover").notNull().default(false),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("clubPosts_authorId_createdAt_idx").on(table.authorId, table.createdAt),
+  ],
+);
+
+export const clubPostCovers = pgTable("clubPostCovers", {
+  postId: text("postId")
+    .primaryKey()
+    .references(() => clubPosts.id, { onDelete: "cascade" }),
+  bytes: bytea("bytes").notNull(),
+  mime: varchar("mime", { length: 16 }).notNull(),
+  updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const clubFollows = pgTable(
+  "clubFollows",
+  {
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    authorId: text("authorId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.authorId] }),
+    index("clubFollows_authorId_idx").on(table.authorId),
+  ],
+);
+
+export const clubComments = pgTable(
+  "clubComments",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    postId: text("postId")
+      .notNull()
+      .references(() => clubPosts.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    parentId: text("parentId").references((): AnyPgColumn => clubComments.id, {
+      onDelete: "cascade",
+    }),
+    body: text("body").notNull(),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("clubComments_postId_createdAt_idx").on(table.postId, table.createdAt),
+    index("clubComments_parentId_idx").on(table.parentId),
+  ],
+);
+
+export const clubCommentLikes = pgTable("clubCommentLikes", {
+  commentId: text("commentId")
+    .primaryKey()
+    .references(() => clubComments.id, { onDelete: "cascade" }),
+  authorId: text("authorId")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const clubPostLikes = pgTable(
+  "clubPostLikes",
+  {
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    postId: text("postId")
+      .notNull()
+      .references(() => clubPosts.id, { onDelete: "cascade" }),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.postId] }),
+    index("clubPostLikes_postId_idx").on(table.postId),
+  ],
+);
+
+export const clubPostShares = pgTable(
+  "clubPostShares",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    postId: text("postId")
+      .notNull()
+      .references(() => clubPosts.id, { onDelete: "cascade" }),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("clubPostShares_postId_idx").on(table.postId),
+    index("clubPostShares_userId_idx").on(table.userId),
+  ],
 );
 
 export const authorSites = pgTable(

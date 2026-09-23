@@ -16,6 +16,17 @@ export async function optimizeAuthorPageImages(data: AuthorPageData) {
   return mapAuthorPageImages(data, optimizeSiteImageUrl);
 }
 
+export async function optimizeRasterImageDataUrl(
+  url: string,
+  preset: SiteImagePreset,
+) {
+  return optimizeSiteImageUrl(url, preset);
+}
+
+export function rasterDataUrlBytes(url: string) {
+  return parseDataUrlBuffer(url);
+}
+
 async function optimizeSiteImageUrl(url: string, preset: SiteImagePreset) {
   if (!isRasterDataImageUrl(url)) return url;
 

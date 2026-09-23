@@ -5,22 +5,27 @@ export const WORD_PAGE_GAP = "20px";
 
 export const WORD_PAGE_CLASS = "word-with-pages";
 
+function markLayoutOnly(node: HTMLElement) {
+  node.contentEditable = "false";
+  node.draggable = false;
+  node.setAttribute("aria-hidden", "true");
+}
+
 export function createWordPageBreak(
   pageNumber = 1,
   options?: { pageCount?: number; header?: string; footerLabel?: string },
 ): HTMLElement {
   const page = document.createElement("div");
   page.className = "word-page-break";
-  page.contentEditable = "false";
-  page.setAttribute("aria-hidden", "true");
+  markLayoutOnly(page);
 
   const slot = document.createElement("div");
   slot.className = "word-page-slot";
-  slot.contentEditable = "false";
+  markLayoutOnly(slot);
 
   const breaker = document.createElement("div");
   breaker.className = "word-page-breaker";
-  breaker.contentEditable = "false";
+  markLayoutOnly(breaker);
 
   const footer = document.createElement("div");
   footer.className = "word-page-footer";
@@ -44,8 +49,7 @@ export function createWordPageBreak(
 export function createWordPaginationRoot(): HTMLElement {
   const root = document.createElement("div");
   root.dataset.wordPagination = "true";
-  root.setAttribute("aria-hidden", "true");
-  root.contentEditable = "false";
+  markLayoutOnly(root);
   return root;
 }
 
@@ -62,8 +66,7 @@ function ensureContentProbe(root: HTMLElement) {
 export function createWordFirstPageHeader(text = ""): HTMLElement {
   const header = document.createElement("div");
   header.className = "word-first-page-header";
-  header.setAttribute("aria-hidden", "true");
-  header.contentEditable = "false";
+  markLayoutOnly(header);
   if (text) header.textContent = text;
   return header;
 }
@@ -126,6 +129,102 @@ function formatFooter(
   if (mode === "none") return "";
   if (mode === "ofTotal") return `${pageNumber} / ${pageCount}`;
   return String(pageNumber);
+}
+
+const OVERLAY_VARS = [
+  "--word-page-width",
+  "--word-page-height",
+  "--word-page-margin",
+  "--word-page-gap",
+  "--word-content-height",
+] as const;
+
+type OverlayBox = { left: number; top: number; width: number; height: number };
+
+function copyPageVars(from: HTMLElement, to: HTMLElement) {
+  const style = getComputedStyle(from);
+  for (const name of OVERLAY_VARS) {
+    const value = style.getPropertyValue(name).trim();
+    if (value) to.style.setProperty(name, value);
+  }
+}
+
+function placeOverlayPiece(node: HTMLElement, box: OverlayBox) {
+  node.classList.add("word-page-overlay-piece");
+  node.style.position = "absolute";
+  node.style.left = `${box.left}px`;
+  node.style.top = `${box.top}px`;
+  node.style.width = `${box.width}px`;
+  node.style.height = `${box.height}px`;
+  node.style.margin = "0";
+  node.style.right = "auto";
+  node.style.float = "none";
+  node.style.clear = "none";
+}
+
+function overlayBreaker(pageNumber: number, pageCount: number, chrome: WordPageChrome) {
+  const page = createWordPageBreak(pageNumber, {
+    pageCount,
+    header: chrome.header,
+    footerLabel: formatFooter(pageNumber, pageCount, chrome.footerMode),
+  });
+  const breaker = page.querySelector(".word-page-breaker");
+  if (!(breaker instanceof HTMLElement)) return null;
+  breaker.classList.toggle("is-last", pageNumber === pageCount);
+  breaker.classList.toggle("is-first", pageNumber === 1);
+  return breaker;
+}
+
+function localBox(node: HTMLElement, origin: DOMRect, scale: number): OverlayBox {
+  const rect = node.getBoundingClientRect();
+  return {
+    left: (rect.left - origin.left) / scale,
+    top: (rect.top - origin.top) / scale,
+    width: rect.width / scale,
+    height: rect.height / scale,
+  };
+}
+
+export function syncWordPageOverlay(
+  overlay: HTMLElement,
+  editor: HTMLElement,
+  chrome: WordPageChrome,
+) {
+  if (editor.offsetWidth <= 0) return;
+
+  const scale = editor.getBoundingClientRect().width / editor.offsetWidth || 1;
+  const origin = editor.getBoundingClientRect();
+  const header = editor.querySelector(".word-first-page-header");
+  const breakers = [...editor.querySelectorAll(".word-page-breaker")].filter(
+    (node): node is HTMLElement => node instanceof HTMLElement,
+  );
+  if (!(header instanceof HTMLElement) || breakers.length === 0) return;
+
+  const boxes = [header, ...breakers].map((node) => localBox(node, origin, scale));
+  if (boxes.some((box) => box.width < 1 || box.height < 1)) return;
+
+  const key = `${chrome.header}\n${chrome.footerMode}\n${boxes
+    .map((box) =>
+      [box.left, box.top, box.width, box.height].map((value) => String(Math.round(value))).join(","),
+    )
+    .join(";")}`;
+  if (overlay.dataset.layout === key) return;
+
+  copyPageVars(editor, overlay);
+  const pieces: HTMLElement[] = [];
+  const headerPiece = createWordFirstPageHeader(chrome.header);
+  placeOverlayPiece(headerPiece, boxes[0]);
+  pieces.push(headerPiece);
+
+  breakers.forEach((_, index) => {
+    const piece = overlayBreaker(index + 1, breakers.length, chrome);
+    if (!piece) return;
+    placeOverlayPiece(piece, boxes[index + 1]);
+    pieces.push(piece);
+  });
+
+  overlay.replaceChildren(...pieces);
+  overlay.dataset.layout = key;
 }
 
 function layoutScale(root: HTMLElement) {
@@ -197,6 +296,8 @@ function contentAreaPx(root: HTMLElement) {
   return 0;
 }
 
+const PAGE_EDGE_SLOP = 4;
+
 export function existingWordPageCount(root: HTMLElement) {
   return root.querySelectorAll("[data-word-pagination] > .word-page-break").length;
 }
@@ -204,6 +305,25 @@ export function existingWordPageCount(root: HTMLElement) {
 function lastWordPageBreaker(root: HTMLElement) {
   return root.querySelector(
     "[data-word-pagination] > .word-page-break.is-last .word-page-breaker",
+  );
+}
+
+function pageStridePx(root: HTMLElement, area: number) {
+  const full = root.querySelector(
+    "[data-word-pagination] > .word-page-break:not(.is-last) .word-page-breaker",
+  );
+  if (full instanceof HTMLElement && full.offsetHeight > 1) {
+    return area + full.offsetHeight;
+  }
+
+  const footer = root.querySelector(".word-page-footer");
+  const header = root.querySelector(".word-first-page-header");
+  const gap = Number.parseFloat(getComputedStyle(root).getPropertyValue("--word-page-gap"));
+  return (
+    area +
+    (footer instanceof HTMLElement ? footer.offsetHeight : 0) +
+    (header instanceof HTMLElement ? header.offsetHeight : 0) +
+    (Number.isFinite(gap) ? gap : 0)
   );
 }
 
@@ -227,24 +347,23 @@ export function measureWordPageCount(root: HTMLElement) {
   if (!(lastBreak instanceof HTMLElement)) return Math.max(1, current);
 
   const scale = layoutScale(root);
-  const overflow =
-    (contentBottom(root) - lastBreak.getBoundingClientRect().bottom) / scale;
+  const contentEnd = contentBottom(root);
+  const footerBox = lastBreak.getBoundingClientRect();
+  // The writable area ends at the top of the last footer. Waiting until the
+  // line passed the footer bottom left it in the gap, and the new page was
+  // removed on the next frame, so the footer flickered.
+  const pastContent = (contentEnd - footerBox.top) / scale;
 
-  if (overflow > 8) {
-    return Math.min(200, current + Math.ceil(overflow / area));
+  if (pastContent > PAGE_EDGE_SLOP) {
+    return Math.min(200, current + Math.max(1, Math.ceil(pastContent / area)));
   }
 
-  const header = root.querySelector(".word-first-page-header");
-  const footer = root.querySelector(".word-page-footer");
-  const gap = root.querySelector(".word-page-gap");
-  const stride =
-    area +
-    (header instanceof HTMLElement ? header.offsetHeight : 0) +
-    (footer instanceof HTMLElement ? footer.offsetHeight : 0) +
-    (gap instanceof HTMLElement ? gap.offsetHeight : 0);
-
-  if (overflow < -(area - 10) && stride > 1) {
-    return Math.max(1, current + Math.floor(overflow / stride));
+  const shortfall = (footerBox.top - area * scale - contentEnd) / scale;
+  if (shortfall > PAGE_EDGE_SLOP) {
+    const stride = pageStridePx(root, area);
+    if (stride > 1) {
+      return Math.max(1, current - Math.max(1, Math.ceil(shortfall / stride)));
+    }
   }
 
   return current;
@@ -261,5 +380,6 @@ export function refreshWordPageMinHeight(root: HTMLElement) {
   const bottom =
     (lastBreak.getBoundingClientRect().bottom - root.getBoundingClientRect().top) /
     scale;
-  root.style.minHeight = `${Math.max(bottom, 1)}px`;
+  const next = `${Math.max(Math.ceil(bottom), 1)}px`;
+  if (root.style.minHeight !== next) root.style.minHeight = next;
 }

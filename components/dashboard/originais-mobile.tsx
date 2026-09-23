@@ -2,18 +2,14 @@
 
 import Link from "next/link";
 import { BookOpen, FileText, Globe, Loader2, PenLine, Plus, type LucideIcon } from "lucide-react";
-import { MobileAreaMenu } from "@/components/dashboard/mobile-area-menu";
 import { OriginalCard } from "@/components/dashboard/original-card";
-import { ProfileEditor } from "@/components/dashboard/profile-editor";
 import { WritingActivityMobile } from "@/components/dashboard/writing-activity-mobile";
-import type { AuthUser } from "@/lib/auth/types";
 import {
   BIBLIOTECA_HREF,
   ORIGINAIS_HREF,
   SITE_HREF,
 } from "@/lib/dashboard/section";
 import type { DocumentListItem } from "@/lib/documents/types";
-import type { LiteraryPreferences } from "@/lib/onboarding";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -23,8 +19,6 @@ const TABS = [
 ] as const;
 
 export function OriginaisMobile({
-  user,
-  preferences,
   documents,
   dailyWords,
   isCreating,
@@ -33,8 +27,6 @@ export function OriginaisMobile({
   onOpenPicker,
   onDelete,
 }: {
-  user: AuthUser;
-  preferences: LiteraryPreferences;
   documents: DocumentListItem[];
   dailyWords: { date: string; words: number }[];
   isCreating: boolean;
@@ -45,16 +37,6 @@ export function OriginaisMobile({
 }) {
   return (
     <div className="flex flex-col md:hidden">
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 bg-white/45 py-3 pr-4 pl-2 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-lg">
-        <div className="flex min-w-0 items-center gap-1">
-          <MobileAreaMenu />
-          <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
-            Originais
-          </p>
-        </div>
-        <ProfileEditor user={user} preferences={preferences} variant="avatar" />
-      </header>
-
       <div className="flex flex-col gap-8 px-4 pt-2">
         <WritingActivityMobile records={dailyWords} />
 

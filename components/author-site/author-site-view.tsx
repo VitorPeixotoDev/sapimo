@@ -1,5 +1,6 @@
 "use client";
 
+import { BackToProfileButton } from "@/components/navigation/return-place";
 import { TemplateAuraRomantica } from "@/components/author-site/template-aura-romantica";
 import { TemplateEditorialClassico } from "@/components/author-site/template-editorial-classico";
 import { TemplateProfissionalModerno } from "@/components/author-site/template-profissional-moderno";
@@ -13,13 +14,16 @@ export function AuthorSiteView({
   data,
   isEditing = false,
   onChange = ignoreChange,
+  returnToProfile = null,
 }: {
   data: AuthorPageData;
   isEditing?: boolean;
   onChange?: (patch: (current: AuthorPageData) => AuthorPageData) => void;
+  returnToProfile?: string | null;
 }) {
   return (
     <AuthorSiteInkScope data={data}>
+      {returnToProfile ? <BackToProfileButton fallbackHref={returnToProfile} /> : null}
       {data.templateId === "vanguarda" ? (
         <TemplateVanguarda
           data={data}

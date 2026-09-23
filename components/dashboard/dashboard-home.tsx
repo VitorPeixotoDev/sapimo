@@ -32,14 +32,11 @@ export function DashboardHome({
     >
       {section === "originais" ? (
         <OriginaisPanel
-          user={user}
-          preferences={preferences}
           documents={documents}
           dailyWords={dailyWords}
         />
       ) : (
         <BibliotecaPanel
-          user={user}
           preferences={preferences}
           tastings={tastings}
           savedTastings={savedTastings}

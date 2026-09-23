@@ -7,6 +7,50 @@ export type DashboardSection = (typeof DASHBOARD_SECTIONS)[number];
 export const BIBLIOTECA_HREF = "/dashboard";
 export const ORIGINAIS_HREF = "/dashboard/originais";
 export const SITE_HREF = "/dashboard/site";
+export const CLUBE_HREF = "/dashboard/clube";
+export const COMUNIDADE_HREF = "/dashboard/comunidade";
+export const CLUBES_HREF = "/dashboard/clubes";
+export const COMUNIDADES_HREF = "/dashboard/comunidades";
+
+export const PRESENCE_NAV = [
+  {
+    id: "clube",
+    href: CLUBE_HREF,
+    label: "Clube do Autor",
+    hint: "O seu clube",
+  },
+  {
+    id: "comunidade",
+    href: COMUNIDADE_HREF,
+    label: "Comunidade",
+    hint: "Entre autores",
+  },
+] as const;
+
+export type PresencePageId = (typeof PRESENCE_NAV)[number]["id"];
+
+export const READER_DIRECTORIES = [
+  {
+    id: "clubes",
+    href: CLUBES_HREF,
+    label: "Clubes de autores",
+    hint: "Os clubes",
+  },
+  {
+    id: "comunidades",
+    href: COMUNIDADES_HREF,
+    label: "Comunidades",
+    hint: "As comunidades",
+  },
+] as const;
+
+export type ReaderDirectoryId = (typeof READER_DIRECTORIES)[number]["id"];
+
+export type DashboardChrome = DashboardSection | PresencePageId | ReaderDirectoryId;
+
+export function matchesDashboardPath(pathname: string, href: string) {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 export function defaultDashboardSection(role: PrimaryRole): DashboardSection {
   return prefersAuthorLayout(role) ? "originais" : "biblioteca";

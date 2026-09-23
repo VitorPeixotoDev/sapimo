@@ -1,40 +1,47 @@
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import { MobileAreaMenu } from "@/components/dashboard/mobile-area-menu";
+import { Suspense } from "react";
+import { AuthorReaderPresence } from "@/components/dashboard/author-reader-presence";
 import { TastingShelf } from "@/components/dashboard/tasting-shelf";
+import {
+  BackToFeedButton,
+  RestoreProfileScroll,
+} from "@/components/navigation/return-place";
 import type { PublicAuthor } from "@/lib/authors/dal";
-import { BIBLIOTECA_HREF } from "@/lib/dashboard/section";
+import type { AuthorReaderPresence as AuthorReaderPresenceData } from "@/lib/authors/presence";
+import { cn } from "@/lib/utils";
 import { GENRE_OPTIONS, ROLE_OPTIONS } from "@/lib/onboarding/options";
 
 export function AuthorProfilePanel({
   author,
-  showAreaMenu = false,
+  presence,
 }: {
   author: PublicAuthor;
-  showAreaMenu?: boolean;
+  presence: AuthorReaderPresenceData;
 }) {
   const role = ROLE_OPTIONS.find((option) => option.value === author.primaryRole);
   const genres = author.favoriteGenres
     .map((value) => GENRE_OPTIONS.find((option) => option.value === value)?.label ?? value)
     .filter(Boolean);
   const initial = author.name.slice(0, 1).toUpperCase() || "A";
+  const hasPresence = Boolean(
+    presence.site || presence.club || presence.community,
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {showAreaMenu ? (
-        <div className="sticky top-0 z-20 mb-4 flex items-center bg-white/45 py-3 pl-2 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-lg md:hidden">
-          <MobileAreaMenu />
-        </div>
-      ) : null}
-      <Link
-        href={BIBLIOTECA_HREF}
-        className="mb-6 inline-flex w-fit items-center gap-2 rounded-2xl border border-white/50 bg-white/50 px-3 py-2 text-sm text-ink shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/80"
-      >
-        <ArrowLeft className="size-4" strokeWidth={1.6} />
-        Voltar à biblioteca
-      </Link>
+      <div className="px-4 md:px-0">
+      <RestoreProfileScroll />
+      <Suspense fallback={null}>
+        <BackToFeedButton />
+      </Suspense>
 
-      <header className="flex items-start gap-4 rounded-3xl border border-ink/25 bg-white/80 p-5 shadow-sm shadow-black/5 ring-1 ring-ink/15 backdrop-blur-md sm:p-6">
+      <AuthorReaderPresence presence={presence} />
+
+      <header
+        className={cn(
+          "flex items-start gap-4 rounded-3xl border border-ink/25 bg-white/80 p-5 shadow-sm shadow-black/5 ring-1 ring-ink/15 backdrop-blur-md sm:p-6",
+          hasPresence && "mt-6",
+        )}
+      >
         {author.image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -84,6 +91,7 @@ export function AuthorProfilePanel({
           emptyTitle="Nenhuma degustação neste perfil"
           emptyBody="Quando o autor disponibilizar um capítulo, o trecho aparece aqui."
         />
+      </div>
       </div>
     </div>
   );

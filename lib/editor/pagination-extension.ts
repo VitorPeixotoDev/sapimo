@@ -14,6 +14,7 @@ import {
   firstWritableElement,
   measureWordPageCount,
   refreshWordPageMinHeight,
+  syncWordPageOverlay,
   syncWordPagination,
   type WordPageChrome,
 } from "@/lib/editor/word-page";
@@ -320,11 +321,41 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
         },
         view: (view) => {
           applyEnabled(view, extension.storage.enabled);
+          const overlay = document.createElement("div");
+          overlay.className = "word-page-overlay";
+          overlay.setAttribute("aria-hidden", "true");
+
+          const syncOverlay = () => {
+            const parent = view.dom.parentElement;
+            if (!parent || parent === view.dom) return;
+            if (view.dom.contains(overlay)) overlay.remove();
+            parent.classList.add("word-page-frame");
+            if (overlay.parentElement !== parent) parent.append(overlay);
+            overlay.style.top = `${view.dom.offsetTop}px`;
+            overlay.style.left = `${view.dom.offsetLeft}px`;
+            overlay.style.width = "0";
+            overlay.style.height = "0";
+
+            if (!extension.storage.enabled) {
+              overlay.replaceChildren();
+              delete overlay.dataset.layout;
+              return;
+            }
+
+            syncWordPageOverlay(overlay, view.dom, extension.storage.chrome);
+          };
+
           let frame = 0;
+          let overlayFrame = 0;
+          const paintOverlay = () => {
+            cancelAnimationFrame(overlayFrame);
+            overlayFrame = requestAnimationFrame(syncOverlay);
+          };
           const queue = () => {
             cancelAnimationFrame(frame);
             frame = requestAnimationFrame(() => {
               recount(view, extension.storage.enabled, extension.storage);
+              syncOverlay();
             });
           };
 
@@ -335,7 +366,10 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
           return {
             update(current, prevState) {
               applyEnabled(current, extension.storage.enabled);
-              if (!extension.storage.enabled) return;
+              if (!extension.storage.enabled) {
+                queue();
+                return;
+              }
               const prev = paginationKey.getState(prevState);
               const next = paginationKey.getState(current.state);
               if (
@@ -343,11 +377,17 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
                 prev?.pageCount !== next?.pageCount
               ) {
                 queue();
+                return;
               }
+              paintOverlay();
             },
             destroy() {
               cancelAnimationFrame(frame);
+              cancelAnimationFrame(overlayFrame);
               observer.disconnect();
+              const parent = overlay.parentElement;
+              overlay.remove();
+              parent?.classList.remove("word-page-frame");
             },
           };
         },

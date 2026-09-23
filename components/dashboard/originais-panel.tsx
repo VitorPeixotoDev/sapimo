@@ -12,10 +12,8 @@ import {
   type OriginalWriteLayout,
 } from "@/components/dashboard/template-picker-dialog";
 import { WritingHeatmap } from "@/components/dashboard/writing-heatmap";
-import type { AuthUser } from "@/lib/auth/types";
 import { clearLocalDocuments, listLocalDocuments } from "@/lib/db";
 import type { DocumentListItem } from "@/lib/documents/types";
-import type { LiteraryPreferences } from "@/lib/onboarding";
 import { localDateKey, listDailyWords } from "@/lib/writing-activity";
 import {
   createOwnedDocument,
@@ -25,13 +23,9 @@ import {
 import { importOwnedDailyWords } from "@/src/actions/writing";
 
 export function OriginaisPanel({
-  user,
-  preferences,
   documents,
   dailyWords,
 }: {
-  user: AuthUser;
-  preferences: LiteraryPreferences;
   documents: DocumentListItem[];
   dailyWords: { date: string; words: number }[];
 }) {
@@ -190,8 +184,6 @@ export function OriginaisPanel({
       </div>
     </div>
       <OriginaisMobile
-        user={user}
-        preferences={preferences}
         documents={documents}
         dailyWords={dailyWords}
         isCreating={isCreating}
