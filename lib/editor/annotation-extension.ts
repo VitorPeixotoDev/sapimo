@@ -28,6 +28,8 @@ declare module "@tiptap/core" {
   }
 }
 
+let annotationGesture: { x: number; y: number; moved: boolean } | null = null;
+
 function tooltipFor(note: string) {
   const trimmed = note.trim();
   if (!trimmed) return {};
@@ -229,7 +231,29 @@ export const Annotation = Mark.create({
       new Plugin({
         key: new PluginKey("annotationSelection"),
         props: {
+          handleDOMEvents: {
+            mousedown(_view, event) {
+              annotationGesture = {
+                x: event.clientX,
+                y: event.clientY,
+                moved: false,
+              };
+              return false;
+            },
+            mousemove(_view, event) {
+              if (!annotationGesture || annotationGesture.moved) return false;
+              if (
+                Math.abs(event.clientX - annotationGesture.x) > 4 ||
+                Math.abs(event.clientY - annotationGesture.y) > 4
+              ) {
+                annotationGesture.moved = true;
+              }
+              return false;
+            },
+          },
           handleClick: (view, pos, event) => {
+            if (annotationGesture?.moved) return false;
+
             const target = event.target;
             if (!(target instanceof Element) || !target.closest("mark.annotation-mark")) {
               return false;

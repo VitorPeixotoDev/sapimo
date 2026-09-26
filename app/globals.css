@@ -175,6 +175,10 @@
   border-radius: 2px;
 }
 
+.tiptap.ProseMirror-focused .editor-pinned-selection {
+  background-color: transparent;
+}
+
 .tiptap mark.annotation-mark,
 .book-spread mark.annotation-mark {
   color: inherit;
@@ -263,6 +267,7 @@
 [data-word-pagination],
 .word-page-break {
   display: contents;
+  user-select: none;
 }
 
 .word-content-probe {

@@ -6,7 +6,9 @@ export const WORD_PAGE_GAP = "20px";
 export const WORD_PAGE_CLASS = "word-with-pages";
 
 function markLayoutOnly(node: HTMLElement) {
-  node.contentEditable = "false";
+  // These nodes only hold the page geometry. Leaving them editable to the
+  // browser (user-select and pointer-events are off in CSS) lets a drag
+  // cross the gap. contenteditable=false turns each float into a wall.
   node.draggable = false;
   node.setAttribute("aria-hidden", "true");
 }
