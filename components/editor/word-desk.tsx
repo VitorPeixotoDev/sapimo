@@ -121,7 +121,14 @@ export function WordDesk({
       const width = inner.offsetWidth;
       const scale =
         zoom === "fit" ? (width > 0 ? Math.min(1, available / width) : 1) : zoom;
-      setFit({ scale, height: inner.offsetHeight * scale });
+      const zoomed = Math.abs(scale - 1) > 0.001;
+      inner.style.zoom = zoomed ? String(scale) : "";
+      const height = inner.getBoundingClientRect().height;
+      setFit((current) =>
+        Math.abs(current.scale - scale) < 0.001 && Math.abs(current.height - height) < 1
+          ? current
+          : { scale, height },
+      );
     }
 
     fitToWidth();
@@ -148,8 +155,9 @@ export function WordDesk({
           className="mx-auto"
           style={{
             width: pageWidth,
-            transform: fit.scale < 0.999 || fit.scale > 1.001 ? `scale(${fit.scale})` : undefined,
-            transformOrigin: "top center",
+            // zoom keeps hit testing on the glyphs. transform: scale() shifts
+            // the caret the browser reports during a drag.
+            zoom: Math.abs(fit.scale - 1) > 0.001 ? fit.scale : undefined,
           }}
         >
           {children}

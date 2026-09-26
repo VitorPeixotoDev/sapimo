@@ -7,6 +7,7 @@ const pinnedSelectionKey = new PluginKey<PinnedSelectionState>("pinnedSelection"
 type PinnedSelectionState = {
   from: number;
   to: number;
+  retain: boolean;
 };
 
 const EDITOR_CHROME_SELECTOR = [
@@ -26,13 +27,13 @@ declare module "@tiptap/core" {
 }
 
 function emptyPin(): PinnedSelectionState {
-  return { from: 0, to: 0 };
+  return { from: 0, to: 0, retain: false };
 }
 
 function clampPin(docSize: number, pin: PinnedSelectionState): PinnedSelectionState {
   const from = Math.max(1, Math.min(pin.from, docSize));
   const to = Math.max(from, Math.min(pin.to, docSize));
-  return { from, to };
+  return { from, to, retain: pin.retain };
 }
 
 function eventElement(target: EventTarget | null): Element | null {
@@ -45,6 +46,12 @@ function isFocusableTarget(target: EventTarget | null) {
   const element = eventElement(target);
   if (!element) return false;
   return Boolean(element.closest("input, textarea, select, [data-allow-editor-blur]"));
+}
+
+function isChromeField(target: EventTarget | null) {
+  const element = eventElement(target);
+  if (!element?.closest("input, textarea, select")) return false;
+  return Boolean(element.closest(EDITOR_CHROME_SELECTOR));
 }
 
 export function isEditorChromeTarget(target: EventTarget | null) {
@@ -91,53 +98,56 @@ export const PinnedSelection = Extension.create({
     };
   },
 
-  onFocus() {
-    const pin = pinnedSelectionKey.getState(this.editor.state);
-    if (!pin || pin.from === pin.to) return;
-
-    const { from, to } = this.editor.state.selection;
-    if (from !== to) return;
-
-    restorePin(this.editor.view, pin);
-  },
-
   addProseMirrorPlugins() {
+    let editorFocused = false;
+    let dropOnNextCollapse = false;
+
     return [
       new Plugin<PinnedSelectionState>({
         key: pinnedSelectionKey,
         state: {
           init: () => emptyPin(),
           apply(tr, value) {
-            if (tr.getMeta(pinnedSelectionKey) === "clear") return emptyPin();
+            const meta = tr.getMeta(pinnedSelectionKey) as string | undefined;
+            if (meta === "clear") {
+              dropOnNextCollapse = false;
+              return emptyPin();
+            }
 
             const { from, to } = tr.selection;
-            if (from !== to) return { from, to };
 
-            // Delete/type-over collapse the selection on purpose. Keep the
-            // pin only when chrome stole focus without changing the document.
-            if (tr.docChanged) return emptyPin();
+            if (meta === "retain") {
+              dropOnNextCollapse = false;
+              return {
+                from: from !== to ? from : value.from,
+                to: from !== to ? to : value.to,
+                retain: true,
+              };
+            }
 
-            return value;
+            if (from !== to) {
+              dropOnNextCollapse = false;
+              return { from, to, retain: false };
+            }
+
+            if (tr.docChanged) {
+              dropOnNextCollapse = false;
+              return emptyPin();
+            }
+
+            // The note field borrows the range. A caret caused by that focus
+            // change must keep it. A click back in the text drops it.
+            if (value.retain && !dropOnNextCollapse) {
+              return { from: value.from, to: value.to, retain: true };
+            }
+
+            if (dropOnNextCollapse || editorFocused) {
+              dropOnNextCollapse = false;
+              return emptyPin();
+            }
+
+            return { from: value.from, to: value.to, retain: false };
           },
-        },
-        appendTransaction(transactions, _oldState, newState) {
-          if (transactions.some((tr) => tr.getMeta(pinnedSelectionKey) === "clear")) {
-            return null;
-          }
-          if (transactions.some((tr) => tr.docChanged)) return null;
-
-          const pin = pinnedSelectionKey.getState(newState);
-          if (!pin || pin.from === pin.to) return null;
-
-          const { from, to } = newState.selection;
-          if (from !== to) return null;
-
-          const next = clampPin(newState.doc.content.size, pin);
-          if (next.from === next.to) return null;
-
-          return newState.tr.setSelection(
-            TextSelection.create(newState.doc, next.from, next.to),
-          );
         },
         props: {
           decorations(state) {
@@ -155,44 +165,52 @@ export const PinnedSelection = Extension.create({
           },
           handleDOMEvents: {
             dragstart(_view, event) {
-              // Chrome turns the pointer into an arrow over a selection so the
-              // text can be dragged. That drag swallows the click.
+              // A drag of the already selected words would move them instead
+              // of starting a new selection.
               event.preventDefault();
               return true;
             },
             mousedown(view, event) {
-              if (event.button !== 0 || event.shiftKey) return false;
-              if (isEditorChromeTarget(event.target)) return false;
+              if (event.button !== 0 || event.shiftKey || event.detail > 1) return false;
 
+              dropOnNextCollapse = true;
               const { from, to } = view.state.selection;
               if (from === to) return false;
 
               const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
-              if (!coords || coords.pos < from || coords.pos > to) {
-                const pin = pinnedSelectionKey.getState(view.state);
-                if (pin && pin.from !== pin.to) {
-                  view.dispatch(view.state.tr.setMeta(pinnedSelectionKey, "clear"));
-                }
-                return false;
-              }
+              if (!coords || coords.pos < from || coords.pos > to) return false;
 
-              // A click on the selected words places the caret. Leaving the
-              // selection in place turns the pointer into an arrow and the
-              // browser treats the click as a drag.
-              event.preventDefault();
+              // Leave the event alone so the browser can drag a new range
+              // from this caret. Cancelling mousedown is what froze the gesture.
               const $pos = view.state.doc.resolve(coords.pos);
               view.dispatch(
-                withoutPinnedSelection(
-                  view.state.tr.setSelection(TextSelection.near($pos)),
-                ),
+                view.state.tr
+                  .setSelection(TextSelection.near($pos))
+                  .setMeta(pinnedSelectionKey, "clear"),
               );
-              if (!view.hasFocus()) view.focus();
-              return true;
+              return false;
             },
           },
         },
         view(view) {
-          const onPointerDown = (event: PointerEvent | MouseEvent) => {
+          const onFocus = () => {
+            editorFocused = true;
+          };
+          const onBlur = () => {
+            editorFocused = false;
+          };
+
+          const onPointerDown = (event: PointerEvent) => {
+            if (isChromeField(event.target)) {
+              dropOnNextCollapse = false;
+              const pin = pinnedSelectionKey.getState(view.state);
+              const { from, to } = view.state.selection;
+              if ((pin && pin.from !== pin.to) || from !== to) {
+                view.dispatch(view.state.tr.setMeta(pinnedSelectionKey, "retain"));
+              }
+              return;
+            }
+
             if (isFocusableTarget(event.target)) return;
 
             if (isEditorChromeTarget(event.target)) {
@@ -203,28 +221,30 @@ export const PinnedSelection = Extension.create({
               return;
             }
 
-            if (eventElement(event.target)?.closest(".tiptap, .ProseMirror")) {
-              return;
-            }
+            if (eventElement(event.target)?.closest(".tiptap, .ProseMirror")) return;
 
+            const { from, to } = view.state.selection;
             const pin = pinnedSelectionKey.getState(view.state);
-            if (!pin || pin.from === pin.to) return;
+            if (from === to && (!pin || pin.from === pin.to)) return;
 
+            const caret = from === to ? from : to;
             view.dispatch(
               view.state.tr
-                .setSelection(TextSelection.create(view.state.doc, pin.to))
+                .setSelection(TextSelection.create(view.state.doc, caret))
                 .setMeta(pinnedSelectionKey, "clear"),
             );
           };
 
+          view.dom.addEventListener("focus", onFocus);
+          view.dom.addEventListener("blur", onBlur);
           const root = view.dom.ownerDocument;
           root.addEventListener("pointerdown", onPointerDown, true);
-          root.addEventListener("mousedown", onPointerDown, true);
 
           return {
             destroy() {
+              view.dom.removeEventListener("focus", onFocus);
+              view.dom.removeEventListener("blur", onBlur);
               root.removeEventListener("pointerdown", onPointerDown, true);
-              root.removeEventListener("mousedown", onPointerDown, true);
             },
           };
         },

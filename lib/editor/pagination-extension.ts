@@ -74,6 +74,8 @@ function createDecorations(
   const header = Decoration.widget(0, () => createWordFirstPageHeader(chrome.header), {
     side: -2,
     ignoreSelection: true,
+    relaxedSide: true,
+    raw: true,
     key: `word-first-header-${chrome.header}`,
   });
 
@@ -88,6 +90,8 @@ function createDecorations(
     {
       side: -1,
       ignoreSelection: true,
+      relaxedSide: true,
+      raw: true,
       key: `word-pages-${pageCount}-${chrome.footerMode}-${chrome.header}`,
     },
   );
@@ -261,24 +265,6 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
         props: {
           decorations(state) {
             return paginationKey.getState(state)?.decorations ?? DecorationSet.empty;
-          },
-          handleDOMEvents: {
-            mousedown(view, event) {
-              if (event.button !== 0 || !extension.storage.enabled) return false;
-              const onChrome = isPageChromeTarget(event.target);
-              const above = clickIsAboveWritableContent(view, event);
-              if (!onChrome && !above) return false;
-
-              event.preventDefault();
-              const coords = posBehindChrome(view, event.clientX, event.clientY);
-              if (!coords) {
-                placeWritingCaret(view);
-                return true;
-              }
-
-              placeWritingCaret(view, TextSelection.near(view.state.doc.resolve(coords.pos)));
-              return true;
-            },
           },
           handleClick(view, pos, event) {
             if (!extension.storage.enabled || event.button !== 0) return false;
