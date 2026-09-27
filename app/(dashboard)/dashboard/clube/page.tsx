@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { ClubScreen } from "@/components/club/club-screen";
+import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { getClubPage } from "@/lib/club/dal";
 import { defaultClubName } from "@/lib/club/text";
 import { requireAuthorWorkspace } from "@/lib/dashboard/viewer";
@@ -15,12 +16,12 @@ export default async function ClubeDoAutorPage() {
   if (!data) notFound();
 
   return (
-    <ClubScreen
-      user={viewer.user}
-      preferences={viewer.preferences}
-      viewerId={viewer.userId}
-      defaultName={defaultClubName(viewer.user.name)}
-      data={data}
-    />
+    <DashboardShell user={viewer.user} preferences={viewer.preferences} section="clube">
+      <ClubScreen
+        viewerId={viewer.userId}
+        defaultName={defaultClubName(viewer.user.name)}
+        data={data}
+      />
+    </DashboardShell>
   );
 }

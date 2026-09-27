@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { ClubScreen } from "@/components/club/club-screen";
+import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { getClubPage, getClubTitle } from "@/lib/club/dal";
 import { isUserId } from "@/lib/club/limits";
 import { defaultClubName } from "@/lib/club/text";
@@ -31,12 +32,12 @@ export default async function AuthorClubPage({
   if (!data.club && data.canPublish) redirect(CLUBE_HREF);
 
   return (
-    <ClubScreen
-      user={viewer.user}
-      preferences={viewer.preferences}
-      viewerId={viewer.userId}
-      defaultName={defaultClubName(data.authorName)}
-      data={data}
-    />
+    <DashboardShell user={viewer.user} preferences={viewer.preferences} section="clube">
+      <ClubScreen
+        viewerId={viewer.userId}
+        defaultName={defaultClubName(data.authorName)}
+        data={data}
+      />
+    </DashboardShell>
   );
 }

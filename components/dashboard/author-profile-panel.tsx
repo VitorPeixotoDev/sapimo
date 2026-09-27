@@ -8,6 +8,7 @@ import {
 import type { PublicAuthor } from "@/lib/authors/dal";
 import type { AuthorReaderPresence as AuthorReaderPresenceData } from "@/lib/authors/presence";
 import { cn } from "@/lib/utils";
+import { AuthorMark } from "@/components/dashboard/profile-link";
 import { GENRE_OPTIONS, ROLE_OPTIONS } from "@/lib/onboarding/options";
 
 export function AuthorProfilePanel({
@@ -59,8 +60,9 @@ export function AuthorProfilePanel({
           <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
             Perfil
           </p>
-          <h1 className="mt-1 text-2xl font-medium tracking-tight text-ink sm:text-[1.7rem]">
-            {author.name}
+          <h1 className="mt-1 flex items-center gap-2 text-2xl font-medium tracking-tight text-ink sm:text-[1.7rem]">
+            <span className="min-w-0 truncate">{author.name}</span>
+            {author.primaryRole === "author" ? <AuthorMark className="text-ink/70" /> : null}
           </h1>
           {role ? (
             <p className="mt-2 inline-flex rounded-full border border-white/50 bg-white/50 px-2.5 py-1 text-[10px] font-medium tracking-[0.16em] text-ink/70 uppercase shadow-sm shadow-black/5 backdrop-blur-md">

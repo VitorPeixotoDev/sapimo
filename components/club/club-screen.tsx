@@ -4,12 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { compressSiteImage } from "@/lib/author-site/compress-site-image";
-import { ClubPost } from "@/components/club/club-post";
-import { DashboardShell } from "@/components/dashboard/dashboard-shell";
-import type { AuthUser } from "@/lib/auth/types";
+import { ClubPost, PostCharacterCount } from "@/components/club/club-post";
+import { authorProfileHref } from "@/lib/authors/paths";
+import { CLUB_POST_MAX } from "@/lib/club/limits";
 import type { ClubPageData, ClubPostView } from "@/lib/club/types";
 import { followersLabel } from "@/lib/club/text";
-import type { LiteraryPreferences } from "@/lib/onboarding";
 import {
   createAuthorClub,
   followAuthorClub,
@@ -20,14 +19,10 @@ import {
 import { cn } from "@/lib/utils";
 
 export function ClubScreen({
-  user,
-  preferences,
   viewerId,
   defaultName,
   data,
 }: {
-  user: AuthUser;
-  preferences: LiteraryPreferences;
   viewerId: string;
   defaultName: string;
   data: ClubPageData;
@@ -124,11 +119,9 @@ export function ClubScreen({
   );
 
   return (
-    <DashboardShell user={user} preferences={preferences} section="clube">
-      <div className={cn("mx-auto w-full max-w-2xl", !data.club && "px-4 py-6 md:px-0 md:py-0")}>
-        {data.club ? feed : <CreateClub defaultName={defaultName} />}
-      </div>
-    </DashboardShell>
+    <div className={cn("mx-auto w-full max-w-2xl", !data.club && "px-4 py-6 md:px-0 md:py-0")}>
+      {data.club ? feed : <CreateClub defaultName={defaultName} />}
+    </div>
   );
 }
 
@@ -247,6 +240,7 @@ function ClubFeed({
               authorId={data.authorId}
               authorName={data.authorName}
               authorImage={data.authorImage}
+              profileBackHref={authorProfileHref(data.authorId)}
               viewerId={viewerId}
               isOwner={data.isOwner}
               following={following}
@@ -467,14 +461,16 @@ function BlogComposer({
         value={body}
         onChange={(event) => onBody(event.target.value)}
         rows={6}
+        maxLength={CLUB_POST_MAX}
         placeholder="Escreva para o clube"
         className="mt-4 w-full resize-y bg-transparent text-[17px] leading-8 text-ink outline-none placeholder:text-ink/35"
       />
       <CoverPicker cover={cover} onCover={onCover} onError={onError} />
-      <div className="mt-4 flex justify-end">
+      <div className="mt-4 flex items-center justify-end gap-3">
+        <PostCharacterCount value={body} />
         <button
           type="submit"
-          disabled={pending || body.trim().length < 1}
+          disabled={pending || body.trim().length < 1 || body.length > CLUB_POST_MAX}
           className="inline-flex h-11 items-center rounded-2xl bg-ink px-5 text-sm font-medium text-paper disabled:opacity-40"
         >
           {pending ? <Loader2 className="size-4 animate-spin" /> : "Publicar"}
@@ -538,19 +534,21 @@ function FeedComposer({
           value={body}
           onChange={(event) => onBody(event.target.value)}
           rows={4}
+          maxLength={CLUB_POST_MAX}
           autoFocus
           placeholder="O que você quer publicar?"
           className="min-w-0 flex-1 resize-y bg-transparent text-[15px] leading-6 text-ink outline-none placeholder:text-ink/35"
         />
       </div>
       <CoverPicker cover={cover} onCover={onCover} onError={onError} />
-      <div className="mt-3 flex justify-end gap-2">
+      <div className="mt-3 flex items-center justify-end gap-3">
+        <PostCharacterCount value={body} />
         <button type="button" onClick={onClose} className="px-3 text-sm text-ink/55">
           Cancelar
         </button>
         <button
           type="submit"
-          disabled={pending || body.trim().length < 1}
+          disabled={pending || body.trim().length < 1 || body.length > CLUB_POST_MAX}
           className="inline-flex h-9 items-center rounded-full bg-ink px-4 text-sm font-medium text-paper disabled:opacity-40"
         >
           {pending ? <Loader2 className="size-4 animate-spin" /> : "Publicar"}

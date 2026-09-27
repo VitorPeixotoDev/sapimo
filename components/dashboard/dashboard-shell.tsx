@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
+import { auth } from "@/auth";
 import { DashboardSidebar } from "@/components/dashboard/dashboard-sidebar";
 import { MobileDashboardHeader } from "@/components/dashboard/mobile-dashboard-header";
 import { PaperScene } from "@/components/shell/paper-scene";
 import type { AuthUser } from "@/lib/auth/types";
+import { countUnseenAuthorComments } from "@/lib/dashboard/author-panel";
 import { DASHBOARD_SCROLL } from "@/lib/navigation/place";
 import {
   prefersAuthorLayout,
@@ -11,22 +13,28 @@ import {
 import type { LiteraryPreferences } from "@/lib/onboarding";
 import { cn } from "@/lib/utils";
 
-export function DashboardShell({
+export async function DashboardShell({
   user,
   preferences,
   section,
+  panelNotices: panelNoticesOverride,
   children,
 }: {
   user: AuthUser;
   preferences: LiteraryPreferences;
   section: DashboardChrome;
+  panelNotices?: number;
   children: ReactNode;
 }) {
   const authorLayout = prefersAuthorLayout(preferences.primaryRole);
+  const panelNotices =
+    panelNoticesOverride ??
+    (authorLayout ? await loadPanelNotices() : 0);
   const hidesSidebarOnMobile =
     section === "biblioteca" ||
     section === "originais" ||
     section === "clube" ||
+    section === "painel" ||
     section === "comunidade" ||
     section === "clubes" ||
     section === "comunidades";
@@ -44,6 +52,7 @@ export function DashboardShell({
           user={user}
           preferences={preferences}
           section={section}
+          panelNotices={panelNotices}
         />
         <div
           data-dashboard-scroll={DASHBOARD_SCROLL}
@@ -58,10 +67,21 @@ export function DashboardShell({
               : "p-6 sm:p-8",
           )}
         >
-          <MobileDashboardHeader user={user} preferences={preferences} />
+          <MobileDashboardHeader
+            user={user}
+            preferences={preferences}
+            panelNotices={panelNotices}
+          />
           {children}
         </div>
       </div>
     </PaperScene>
   );
+}
+
+async function loadPanelNotices() {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) return 0;
+  return countUnseenAuthorComments(userId);
 }

@@ -49,7 +49,9 @@ export const getPublicAuthor = cache(
 
     return {
       id: row.id,
-      name: row.name?.trim() || "Autor",
+      name:
+        row.name?.trim() ||
+        (row.completed && row.primaryRole === "author" ? "Autor" : "Leitor"),
       image,
       primaryRole: row.completed ? row.primaryRole : null,
       favoriteGenres: row.completed ? (row.favoriteGenres ?? []) : [],

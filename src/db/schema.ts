@@ -110,6 +110,7 @@ export const userPreferences = pgTable("userPreferences", {
     .default(sql`'{}'`),
   onboardingCompleted: boolean("onboardingCompleted").notNull().default(true),
   editor: jsonb("editor").$type<EditorPreferences>(),
+  authorPanelSeenAt: timestamp("authorPanelSeenAt", { mode: "date" }),
   createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
 });
 

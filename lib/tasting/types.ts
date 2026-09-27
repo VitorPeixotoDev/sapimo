@@ -33,8 +33,10 @@ export type TastingComment = {
   startOffset: number | null;
   endOffset: number | null;
   createdAt: string;
+  userId: string;
   authorName: string;
   authorImage: string | null;
+  isAuthor: boolean;
   own: boolean;
 };
 

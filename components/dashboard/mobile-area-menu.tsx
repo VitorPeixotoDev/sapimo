@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BookOpen,
+  LayoutDashboard,
   Menu,
   MessageCircle,
   PenLine,
@@ -23,6 +24,7 @@ import {
   type PresencePageId,
   type ReaderDirectoryId,
 } from "@/lib/dashboard/section";
+import { NoticeBadge } from "@/components/dashboard/notice-badge";
 import { cn } from "@/lib/utils";
 
 const AREAS = [
@@ -44,6 +46,7 @@ const AREAS = [
 
 const PRESENCE_ICONS = {
   clube: Users,
+  painel: LayoutDashboard,
   comunidade: MessageCircle,
 } as const;
 
@@ -52,7 +55,13 @@ const DIRECTORY_ICONS = {
   comunidades: MessageCircle,
 } as const;
 
-export function MobileAreaMenu({ authorLayout = true }: { authorLayout?: boolean }) {
+export function MobileAreaMenu({
+  authorLayout = true,
+  panelNotices = 0,
+}: {
+  authorLayout?: boolean;
+  panelNotices?: number;
+}) {
   const pathname = usePathname();
   const directoryId =
     READER_DIRECTORIES.find((item) => matchesDashboardPath(pathname, item.href))?.id ??
@@ -140,6 +149,7 @@ export function MobileAreaMenu({ authorLayout = true }: { authorLayout?: boolean
               libraryActive={libraryActive}
               presenceId={presenceId}
               directoryId={directoryId}
+              panelNotices={panelNotices}
               onClose={close}
             />,
             document.body,
@@ -158,6 +168,7 @@ function AreaMenu({
   libraryActive,
   presenceId,
   directoryId,
+  panelNotices,
   onClose,
 }: {
   id: string;
@@ -168,6 +179,7 @@ function AreaMenu({
   libraryActive: boolean;
   presenceId: PresencePageId | null;
   directoryId: ReaderDirectoryId | null;
+  panelNotices: number;
   onClose: () => void;
 }) {
   return (
@@ -221,6 +233,7 @@ function AreaMenu({
                     hint={item.hint}
                     icon={PRESENCE_ICONS[item.id]}
                     active={presenceId === item.id}
+                    notices={item.id === "painel" ? panelNotices : 0}
                     onClose={onClose}
                   />
                 </li>
@@ -269,6 +282,7 @@ function AreaLink({
   hint,
   icon: Icon,
   active,
+  notices = 0,
   onClose,
 }: {
   href: string;
@@ -276,6 +290,7 @@ function AreaLink({
   hint: string;
   icon: LucideIcon;
   active: boolean;
+  notices?: number;
   onClose: () => void;
 }) {
   return (
@@ -294,12 +309,16 @@ function AreaLink({
         <span className="block text-sm font-medium text-ink">{label}</span>
         <span className="block text-[11px] text-ink/50">{hint}</span>
       </span>
-      <span
-        className={cn(
-          "ml-auto h-1 w-6 rounded-full",
-          active ? "bg-ink" : "bg-ink/15",
-        )}
-      />
+      {notices > 0 ? (
+        <NoticeBadge count={notices} />
+      ) : (
+        <span
+          className={cn(
+            "ml-auto h-1 w-6 rounded-full",
+            active ? "bg-ink" : "bg-ink/15",
+          )}
+        />
+      )}
     </Link>
   );
 }

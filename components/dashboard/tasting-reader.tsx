@@ -28,6 +28,7 @@ import {
 } from "@/components/dashboard/reading-note";
 import { TastingRating } from "@/components/dashboard/tasting-rating";
 import { AuthorLink } from "@/components/dashboard/author-link";
+import { AuthorMark } from "@/components/dashboard/profile-link";
 import { LibrarySaveButton } from "@/components/dashboard/library-save-button";
 import { authorProfileHref } from "@/lib/authors/paths";
 import { MAX_TASTING_WORDS } from "@/lib/tasting/constants";
@@ -409,10 +410,12 @@ function MobileTastingReader({
               <Link
                 href={authorProfileHref(authorId)}
                 onClick={(event) => event.stopPropagation()}
-                className="mt-3 block text-center text-[13px] tracking-wide underline-offset-4 hover:underline"
+                aria-label={`Perfil de ${authorName}, autor`}
+                className="mx-auto mt-3 flex w-fit items-center gap-1.5 text-[13px] tracking-wide underline-offset-4 hover:underline"
                 style={{ color: theme.muted }}
               >
                 {authorName}
+                <AuthorMark />
               </Link>
             ) : null}
             <BookFlourish color={theme.muted} />

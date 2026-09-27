@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Sem conexão · SAPIMO</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: ui-sans-serif, system-ui, sans-serif;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #ffffff;
+        color: #171717;
+      }
+      main {
+        width: min(24rem, calc(100% - 3rem));
+        text-align: center;
+      }
+      img {
+        width: 4.5rem;
+        height: 4.5rem;
+      }
+      h1 {
+        margin: 1.25rem 0 0.5rem;
+        font-size: 1.25rem;
+        font-weight: 500;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0;
+        color: #525252;
+        font-size: 0.95rem;
+        line-height: 1.5;
+      }
+      button {
+        margin-top: 1.5rem;
+        border: 1px solid #e5e5e5;
+        background: #ffffff;
+        color: inherit;
+        border-radius: 0.625rem;
+        padding: 0.55rem 0.9rem;
+        font: inherit;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" width="192" height="192" alt="" />
+      <h1>Sem conexão</h1>
+      <p>
+        O SAPIMO precisa da rede para abrir esta página. Quando a conexão
+        voltar, tente de novo.
+      </p>
+      <button type="button" onclick="location.reload()">Tentar de novo</button>
+    </main>
+  </body>
+</html>

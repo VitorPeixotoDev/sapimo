@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { ClubDiscoveryFeed } from "@/components/club/club-discovery-feed";
+import { AuthorMark } from "@/components/dashboard/profile-link";
 import { authorProfileFromFeedHref } from "@/lib/authors/paths";
 import type { DiscoveryClubPost, ProfileSearchHit } from "@/lib/club/types";
 import {
+  dashboardScroller,
   rememberClubesPlace,
   trackClubesPlace,
   type ClubesFeedId,
@@ -19,6 +21,8 @@ const FEEDS = [
   { id: "following", label: "Seguindo" },
   { id: "discovery", label: "Descoberta" },
 ] as const;
+
+const SEARCH_COMPACT_AFTER = 48;
 
 type FeedId = ClubesFeedId;
 
@@ -42,15 +46,66 @@ export function ClubesScreen({
   const [searching, setSearching] = useState(false);
   const requestId = useRef(0);
   const searchId = useId();
+  const mobileSearchRef = useRef<HTMLInputElement>(null);
+  const revealScroll = useRef<number | null>(null);
+  const pendingSearchFocus = useRef(false);
+  const [searchCompact, setSearchCompact] = useState(false);
   const searchingProfiles = query.trim().length >= 2;
+  const showMobileSearch = !searchCompact || query.trim().length > 0;
+
+  useLayoutEffect(() => {
+    if (!window.matchMedia("(max-width: 767px)").matches) return;
+    if (document.activeElement === mobileSearchRef.current) return;
+    const top = dashboardScroller()?.scrollTop ?? 0;
+    if (top <= 8) {
+      setSearchCompact(false);
+      revealScroll.current = null;
+      return;
+    }
+    if (revealScroll.current === null && query.trim().length === 0) {
+      setSearchCompact(true);
+    }
+  }, [feed, query]);
 
   useEffect(() => {
-    const node = document.querySelector("[data-dashboard-scroll]");
-    if (!(node instanceof HTMLElement)) return;
-    const onScroll = () => trackClubesPlace(feed);
+    const node = dashboardScroller();
+    if (!node) return;
+    const onScroll = () => {
+      trackClubesPlace(feed);
+      if (!window.matchMedia("(max-width: 767px)").matches) return;
+      const top = node.scrollTop;
+      const typing =
+        query.trim().length > 0 || document.activeElement === mobileSearchRef.current;
+      if (top <= 8) {
+        revealScroll.current = null;
+        setSearchCompact(false);
+        return;
+      }
+      if (typing) return;
+      if (revealScroll.current !== null) {
+        if (top > revealScroll.current + 24) {
+          revealScroll.current = null;
+          setSearchCompact(true);
+        }
+        return;
+      }
+      if (top > SEARCH_COMPACT_AFTER) setSearchCompact(true);
+    };
     node.addEventListener("scroll", onScroll, { passive: true });
     return () => node.removeEventListener("scroll", onScroll);
-  }, [feed]);
+  }, [feed, query]);
+
+  useEffect(() => {
+    if (!showMobileSearch || !pendingSearchFocus.current) return;
+    pendingSearchFocus.current = false;
+    mobileSearchRef.current?.focus();
+  }, [showMobileSearch]);
+
+  function revealSearch() {
+    pendingSearchFocus.current = true;
+    revealScroll.current = dashboardScroller()?.scrollTop ?? 0;
+    setSearchCompact(false);
+  }
 
   function openProfile() {
     rememberClubesPlace(feed);
@@ -90,24 +145,45 @@ export function ClubesScreen({
       </header>
 
       <div className="sticky top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] z-20 mt-4 bg-white/90 backdrop-blur-lg md:static md:mt-0 md:bg-transparent md:backdrop-blur-none">
-        <div className="px-4 py-3 md:px-0 md:py-0">
-          <label htmlFor={searchId} className="sr-only">
-            Buscar perfis
-          </label>
-          <div className="relative max-w-xl">
-            <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink/55" />
-            <input
-              id={searchId}
-              type="search"
+        <div className="md:hidden">
+          {showMobileSearch ? (
+            <div className="px-4 py-3">
+              <ProfileSearchField
+                id={searchId}
+                value={query}
+                inputRef={mobileSearchRef}
+                onChange={setQuery}
+              />
+            </div>
+          ) : null}
+          <FeedSwitch
+            variant="mobile"
+            value={feed}
+            onChange={setFeed}
+            trailing={
+              showMobileSearch ? null : (
+                <button
+                  type="button"
+                  aria-label="Buscar perfis"
+                  onClick={revealSearch}
+                  className="mr-1 inline-flex size-11 shrink-0 items-center justify-center text-ink/70"
+                >
+                  <Search className="size-5" />
+                </button>
+              )
+            }
+          />
+        </div>
+        <div className="hidden md:block">
+          <div className="md:px-0 md:py-0">
+            <ProfileSearchField
+              id={`${searchId}-desktop`}
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar perfis"
-              autoComplete="off"
-              className="w-full rounded-2xl border border-white/50 bg-white/70 py-3 pr-4 pl-11 text-sm text-ink shadow-sm shadow-black/5 outline-none backdrop-blur-md placeholder:text-ink/40 focus:border-ink/25 focus:ring-1 focus:ring-ink/15"
+              onChange={setQuery}
             />
           </div>
+          <FeedSwitch variant="desktop" value={feed} onChange={setFeed} />
         </div>
-        <FeedSwitch value={feed} onChange={setFeed} />
       </div>
 
       {searchingProfiles ? (
@@ -145,40 +221,53 @@ export function ClubesScreen({
   );
 }
 
-function FeedSwitch({
+function ProfileSearchField({
+  id,
   value,
   onChange,
+  inputRef,
 }: {
-  value: FeedId;
-  onChange: (value: FeedId) => void;
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  inputRef?: Ref<HTMLInputElement>;
 }) {
   return (
     <>
-      <div
-        role="tablist"
-        aria-label="Feeds"
-        className="flex border-b border-ink/10 md:hidden"
-      >
-        {FEEDS.map((item) => {
-          const active = value === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => onChange(item.id)}
-              className="relative flex-1 py-3 text-sm font-medium"
-            >
-              <span className={active ? "text-ink" : "text-ink/45"}>{item.label}</span>
-              {active ? (
-                <span className="absolute bottom-0 left-1/2 h-1 w-12 -translate-x-1/2 rounded-full bg-ink" />
-              ) : null}
-            </button>
-          );
-        })}
+      <label htmlFor={id} className="sr-only">
+        Buscar perfis
+      </label>
+      <div className="relative max-w-xl">
+        <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink/55" />
+        <input
+          ref={inputRef}
+          id={id}
+          type="search"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder="Buscar perfis"
+          autoComplete="off"
+          className="w-full rounded-2xl border border-white/50 bg-white/70 py-3 pr-4 pl-11 text-sm text-ink shadow-sm shadow-black/5 outline-none backdrop-blur-md placeholder:text-ink/40 focus:border-ink/25 focus:ring-1 focus:ring-ink/15"
+        />
       </div>
-      <div role="tablist" aria-label="Feeds" className="mt-5 hidden gap-2 md:flex">
+    </>
+  );
+}
+
+function FeedSwitch({
+  variant,
+  value,
+  onChange,
+  trailing,
+}: {
+  variant: "mobile" | "desktop";
+  value: FeedId;
+  onChange: (value: FeedId) => void;
+  trailing?: ReactNode;
+}) {
+  if (variant === "desktop") {
+    return (
+      <div role="tablist" aria-label="Feeds" className="mt-5 flex gap-2">
         {FEEDS.map((item) => {
           const active = value === item.id;
           return (
@@ -200,7 +289,33 @@ function FeedSwitch({
           );
         })}
       </div>
-    </>
+    );
+  }
+
+  return (
+    <div className="flex items-center border-b border-ink/10">
+      <div role="tablist" aria-label="Feeds" className="flex min-w-0 flex-1">
+        {FEEDS.map((item) => {
+          const active = value === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onChange(item.id)}
+              className="relative flex-1 py-3 text-sm font-medium"
+            >
+              <span className={active ? "text-ink" : "text-ink/45"}>{item.label}</span>
+              {active ? (
+                <span className="absolute bottom-0 left-1/2 h-1 w-12 -translate-x-1/2 rounded-full bg-ink" />
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+      {trailing}
+    </div>
   );
 }
 
@@ -252,8 +367,9 @@ function ProfileResults({
                 </span>
               )}
               <span className="min-w-0">
-                <span className="block truncate text-sm font-medium text-ink">
-                  {profile.authorName}
+                <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-ink">
+                  <span className="truncate">{profile.authorName}</span>
+                  {profile.isAuthor ? <AuthorMark className="text-ink/70" /> : null}
                 </span>
                 <span className="mt-0.5 block truncate text-xs text-ink/50">
                   {profile.clubName ?? "Perfil"}
