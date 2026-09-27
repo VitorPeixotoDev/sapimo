@@ -1,5 +1,5 @@
 export const CLUB_NAME_MAX = 80;
-export const CLUB_POST_MAX = 8_000;
+export const CLUB_POST_MAX = 280;
 export const CLUB_COMMENT_MAX = 1_000;
 export const CLUB_PAGE_SIZE = 20;
 export const CLUB_COVER_DATA_URL_MAX = 400_000;

@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   BookOpen,
   Globe,
+  LayoutDashboard,
   MessageCircle,
   PenLine,
   Users,
@@ -11,6 +12,7 @@ import {
   BibliotecaSectionNav,
   type BibliotecaAnchor,
 } from "@/components/dashboard/biblioteca-section-nav";
+import { NoticeBadge } from "@/components/dashboard/notice-badge";
 import { ProfileEditor } from "@/components/dashboard/profile-editor";
 import type { AuthUser } from "@/lib/auth/types";
 import { buildLibraryShelf } from "@/lib/dashboard/library";
@@ -27,6 +29,7 @@ import { cn } from "@/lib/utils";
 
 const PRESENCE_ICONS = {
   clube: Users,
+  painel: LayoutDashboard,
   comunidade: MessageCircle,
 } as const;
 
@@ -51,10 +54,12 @@ export function DashboardSidebar({
   user,
   preferences,
   section,
+  panelNotices = 0,
 }: {
   user: AuthUser;
   preferences: LiteraryPreferences;
   section: DashboardChrome;
+  panelNotices?: number;
 }) {
   const authorLayout = prefersAuthorLayout(preferences.primaryRole);
   const items = authorLayout
@@ -75,6 +80,7 @@ export function DashboardSidebar({
         (section === "biblioteca" ||
           section === "originais" ||
           section === "clube" ||
+          section === "painel" ||
           section === "comunidade" ||
           section === "clubes" ||
           section === "comunidades") &&
@@ -112,6 +118,7 @@ export function DashboardSidebar({
                   hint={item.hint}
                   icon={PRESENCE_ICONS[item.id]}
                   active={section === item.id}
+                  notices={item.id === "painel" ? panelNotices : 0}
                 />
               ))}
             </div>
@@ -272,12 +279,14 @@ function PresenceLink({
   hint,
   icon: Icon,
   active = false,
+  notices = 0,
 }: {
   href: string;
   label: string;
   hint: string;
   icon: LucideIcon;
   active?: boolean;
+  notices?: number;
 }) {
   return (
     <Link
@@ -297,12 +306,16 @@ function PresenceLink({
           {hint}
         </span>
       </span>
-      <span
-        className={cn(
-          "ml-auto hidden h-1 w-6 rounded-full md:block",
-          active ? "bg-ink" : "bg-ink/25",
-        )}
-      />
+      {notices > 0 ? (
+        <NoticeBadge count={notices} />
+      ) : (
+        <span
+          className={cn(
+            "ml-auto hidden h-1 w-6 rounded-full md:block",
+            active ? "bg-ink" : "bg-ink/25",
+          )}
+        />
+      )}
     </Link>
   );
 }

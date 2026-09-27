@@ -4,6 +4,7 @@ export type ClubCommentView = {
   userId: string;
   authorName: string;
   authorImage: string | null;
+  isAuthor: boolean;
   body: string;
   createdAt: string;
   updatedAt: string;
@@ -48,6 +49,7 @@ export type ProfileSearchHit = {
   authorImage: string | null;
   clubName: string | null;
   following: boolean;
+  isAuthor: boolean;
   href: string;
 };
 

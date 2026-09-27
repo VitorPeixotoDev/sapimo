@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowLeft,
   Heart,
   ImagePlus,
   Loader2,
@@ -13,6 +14,8 @@ import {
   X,
 } from "lucide-react";
 import { compressSiteImage } from "@/lib/author-site/compress-site-image";
+import { CLUB_POST_MAX } from "@/lib/club/limits";
+import { AuthorMark, ProfileLink } from "@/components/dashboard/profile-link";
 import { clubAuthorHref, clubCoverSrc } from "@/lib/club/paths";
 import { formatClubTime } from "@/lib/club/text";
 import type { ClubCommentView, ClubPostView, ClubReplyView } from "@/lib/club/types";
@@ -20,6 +23,7 @@ import {
   commentOnClubPost,
   editClubComment,
   editClubPost,
+  followAuthorClub,
   likeClubComment,
   likeClubPost,
   removeClubComment,
@@ -35,7 +39,9 @@ export function ClubPost({
   authorImage,
   authorHint,
   profileHref,
+  profileBackHref,
   onProfileNavigate,
+  onFollowingChange,
   viewerId,
   isOwner,
   following,
@@ -48,7 +54,9 @@ export function ClubPost({
   authorImage: string | null;
   authorHint?: string;
   profileHref?: string;
+  profileBackHref?: string;
   onProfileNavigate?: () => void;
+  onFollowingChange?: (authorId: string, following: boolean) => void;
   viewerId: string;
   isOwner: boolean;
   following: boolean;
@@ -62,7 +70,9 @@ export function ClubPost({
     authorImage,
     authorHint,
     profileHref,
+    profileBackHref,
     onProfileNavigate,
+    onFollowingChange,
     viewerId,
     isOwner,
     following,
@@ -120,7 +130,7 @@ function FeedPost(props: Omit<PostProps, "layout">) {
       {profileHref ? (
         <Link
           href={profileHref}
-          aria-label={`Perfil de ${authorName}`}
+          aria-label={`Perfil de ${authorName}, autor`}
           onClick={props.onProfileNavigate}
           className="shrink-0"
         >
@@ -143,7 +153,9 @@ type PostProps = {
   authorImage: string | null;
   authorHint?: string;
   profileHref?: string;
+  profileBackHref?: string;
   onProfileNavigate?: () => void;
+  onFollowingChange?: (authorId: string, following: boolean) => void;
   viewerId: string;
   isOwner: boolean;
   following: boolean;
@@ -159,7 +171,9 @@ function PostBody({
   authorImage,
   authorHint,
   profileHref,
+  profileBackHref,
   onProfileNavigate,
+  onFollowingChange,
   viewerId,
   isOwner,
   following,
@@ -280,6 +294,7 @@ function PostBody({
       setError={setError}
       onChange={onChange}
       layout={layout}
+      profileBackHref={profileBackHref}
     />
   );
 
@@ -289,7 +304,10 @@ function PostBody({
         <div className="flex items-start gap-2">
           {profileHref ? (
             <Link href={profileHref} onClick={onProfileNavigate} className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium text-ink">{authorName}</span>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate text-sm font-medium text-ink">{authorName}</span>
+                <AuthorMark className="text-ink/70" />
+              </span>
               {authorHint ? (
                 <span className="mt-0.5 block truncate text-[11px] text-ink/45">{authorHint}</span>
               ) : null}
@@ -297,6 +315,15 @@ function PostBody({
           ) : (
             <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{authorName}</span>
           )}
+          {profileHref && authorId !== viewerId ? (
+            <FollowPostButton
+              authorId={authorId}
+              authorName={authorName}
+              following={following}
+              onChange={(next) => onFollowingChange?.(authorId, next)}
+              onError={setError}
+            />
+          ) : null}
           <ClubTime iso={post.createdAt} />
         </div>
       ) : profileHref ? null : (
@@ -309,8 +336,12 @@ function PostBody({
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             rows={feed ? 4 : 6}
+            maxLength={CLUB_POST_MAX}
             className="w-full resize-y rounded-2xl border border-ink/15 bg-white/80 px-3 py-3 text-sm leading-relaxed text-ink outline-none"
           />
+          <div className="mt-2 flex justify-end">
+            <PostCharacterCount value={draft} />
+          </div>
           <CoverField
             preview={coverUrl}
             existing={post.hasCover && !removeCover && !coverUrl ? clubCoverSrc(post.id, post.updatedAt) : null}
@@ -324,7 +355,7 @@ function PostBody({
             <button
               type="button"
               onClick={() => void saveEdit()}
-              disabled={pending !== null}
+              disabled={pending !== null || draft.trim().length < 1 || draft.length > CLUB_POST_MAX}
               className="inline-flex h-10 items-center rounded-2xl bg-ink px-4 text-sm font-medium text-paper disabled:opacity-50"
             >
               {pending === "edit" ? <Loader2 className="size-4 animate-spin" /> : "Salvar"}
@@ -435,6 +466,7 @@ function CommentList({
   setError,
   onChange,
   layout,
+  profileBackHref,
 }: {
   post: ClubPostView;
   viewerId: string;
@@ -445,6 +477,7 @@ function CommentList({
   setError: (value: string | null) => void;
   onChange: (post: ClubPostView) => void;
   layout: "blog" | "feed";
+  profileBackHref?: string;
 }) {
   const [draft, setDraft] = useState("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
@@ -486,7 +519,19 @@ function CommentList({
   }
 
   return (
-    <div id={`comentarios-${layout}-${post.id}`} className={cn(feed ? "mt-3" : "mt-6")}>
+    <div
+      id={`comentarios-${layout}-${post.id}`}
+      className={cn(feed ? "mt-3 scroll-mt-28" : "mt-6")}
+    >
+      {feed && profileBackHref ? (
+        <Link
+          href={profileBackHref}
+          className="mb-3 inline-flex w-fit items-center gap-1.5 text-xs text-ink/40 transition hover:text-ink/70"
+        >
+          <ArrowLeft className="size-3.5" strokeWidth={1.5} />
+          Voltar ao perfil
+        </Link>
+      ) : null}
       {post.comments.length > 0 ? (
         <ul className={cn("flex flex-col", feed ? "gap-3" : "gap-4")}>
           {post.comments.map((comment) => (
@@ -749,11 +794,14 @@ function CommentCard({
   }
 
   return (
-    <div className="flex gap-2">
-      <Avatar name={item.authorName} image={item.authorImage} size="sm" />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-sm font-medium text-ink">{item.authorName}</span>
+    <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <ProfileLink
+          userId={item.userId}
+          name={item.authorName}
+          image={item.authorImage}
+          author={item.isAuthor}
+        />
           <ClubTime iso={item.createdAt} />
           {edited ? <span className="text-[11px] text-ink/40">editado</span> : null}
           {item.likedByAuthor ? <AuthorLikeBadge /> : null}
@@ -801,7 +849,6 @@ function CommentCard({
             ) : null}
           </div>
         ) : null}
-      </div>
     </div>
   );
 }
@@ -973,13 +1020,16 @@ function AuthorIdentity({
   return (
     <Link
       href={href}
-      aria-label={`Perfil de ${name}`}
+      aria-label={`Perfil de ${name}, autor`}
       onClick={onNavigate}
       className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-1 pr-2 transition hover:bg-white/70"
     >
       <Avatar name={name} image={image} />
       <span className="min-w-0">
-        <span className="block truncate text-sm font-medium text-ink">{name}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-sm font-medium text-ink">{name}</span>
+          <AuthorMark className="text-ink/70" />
+        </span>
         {hint ? (
           <span className="mt-0.5 block truncate text-[11px] text-ink/45">{hint}</span>
         ) : null}
@@ -1026,6 +1076,67 @@ function ClubTime({ iso }: { iso: string }) {
     <time dateTime={iso} suppressHydrationWarning className="shrink-0 text-[11px] text-ink/40">
       {formatClubTime(iso)}
     </time>
+  );
+}
+
+function FollowPostButton({
+  authorId,
+  authorName,
+  following,
+  onChange,
+  onError,
+}: {
+  authorId: string;
+  authorName: string;
+  following: boolean;
+  onChange: (following: boolean) => void;
+  onError: (message: string) => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const [current, setCurrent] = useState(following);
+
+  useEffect(() => {
+    setCurrent(following);
+  }, [following]);
+
+  async function toggle() {
+    if (pending) return;
+    const next = !current;
+    setCurrent(next);
+    onChange(next);
+    setPending(true);
+    const result = await followAuthorClub(authorId, next);
+    setPending(false);
+    if (!result.ok) {
+      setCurrent(!next);
+      onChange(!next);
+      onError(result.error);
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void toggle()}
+      disabled={pending}
+      aria-pressed={current}
+      aria-label={current ? `Deixar de seguir ${authorName}` : `Seguir ${authorName}`}
+      className={cn(
+        "shrink-0 rounded-full px-3 py-1 text-xs font-semibold disabled:opacity-50",
+        current ? "border border-ink/15 text-ink/60" : "bg-ink text-paper",
+      )}
+    >
+      {current ? "Seguindo" : "Seguir"}
+    </button>
+  );
+}
+
+export function PostCharacterCount({ value }: { value: string }) {
+  const over = value.length > CLUB_POST_MAX;
+  return (
+    <span className={cn("text-xs tabular-nums", over ? "text-red-700" : "text-ink/40")}>
+      {value.length}/{CLUB_POST_MAX}
+    </span>
   );
 }
 

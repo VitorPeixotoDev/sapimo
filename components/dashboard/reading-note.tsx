@@ -1,6 +1,7 @@
 "use client";
 
 import { Loader2, NotebookPen } from "lucide-react";
+import { ProfileLink } from "@/components/dashboard/profile-link";
 import {
   highlightsForParagraph,
   splitHighlightedText,
@@ -195,9 +196,13 @@ export function ReadingNoteCard({
           {comment.quote}
         </blockquote>
       ) : null}
-      <p className={cn("text-sm font-medium", comment.quote && "mt-2")}>
-        {comment.authorName}
-      </p>
+      <ProfileLink
+        userId={comment.userId}
+        name={comment.authorName}
+        image={comment.authorImage}
+        author={comment.isAuthor}
+        className={comment.quote ? "mt-2" : undefined}
+      />
       <p className="mt-1 text-sm leading-relaxed opacity-80">{comment.body}</p>
     </li>
   );

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AuthorMark } from "@/components/dashboard/profile-link";
 import { authorProfileHref } from "@/lib/authors/paths";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +23,7 @@ export function AuthorLink({
   return (
     <Link
       href={authorProfileHref(authorId)}
-      aria-label={`Perfil de ${name}`}
+      aria-label={`Perfil de ${name}, autor`}
       className={cn(
         "group/author flex min-w-0 items-center gap-1.5 rounded-full transition",
         onCover
@@ -67,6 +68,7 @@ export function AuthorLink({
       >
         {name}
       </span>
+      <AuthorMark className={onCover ? "text-paper" : "text-ink/70"} />
     </Link>
   );
 }

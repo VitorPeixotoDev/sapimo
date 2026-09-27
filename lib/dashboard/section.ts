@@ -8,6 +8,7 @@ export const BIBLIOTECA_HREF = "/dashboard";
 export const ORIGINAIS_HREF = "/dashboard/originais";
 export const SITE_HREF = "/dashboard/site";
 export const CLUBE_HREF = "/dashboard/clube";
+export const PAINEL_HREF = "/dashboard/painel";
 export const COMUNIDADE_HREF = "/dashboard/comunidade";
 export const CLUBES_HREF = "/dashboard/clubes";
 export const COMUNIDADES_HREF = "/dashboard/comunidades";
@@ -18,6 +19,12 @@ export const PRESENCE_NAV = [
     href: CLUBE_HREF,
     label: "Clube do Autor",
     hint: "O seu clube",
+  },
+  {
+    id: "painel",
+    href: PAINEL_HREF,
+    label: "Painel do Autor",
+    hint: "O seu espaço",
   },
   {
     id: "comunidade",

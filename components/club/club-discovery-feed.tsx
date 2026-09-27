@@ -68,6 +68,13 @@ export function ClubDiscoveryFeed({
             authorHint={item.clubName}
             profileHref={authorProfileFromFeedHref(item.authorId)}
             onProfileNavigate={onOpenProfile}
+            onFollowingChange={(authorId, following) =>
+              setItems((current) =>
+                current.map((entry) =>
+                  entry.authorId === authorId ? { ...entry, following } : entry,
+                ),
+              )
+            }
             viewerId={viewerId}
             isOwner={false}
             following={item.following}

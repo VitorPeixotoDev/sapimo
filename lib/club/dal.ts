@@ -9,6 +9,7 @@ import {
 import {
   normalizeClubComment,
   normalizeClubName,
+  clubPostLengthError,
   normalizeClubPost,
 } from "@/lib/club/text";
 import { authorProfileHref } from "@/lib/authors/paths";
@@ -127,6 +128,7 @@ export async function searchAuthorProfiles(query: string): Promise<ProfileSearch
       authorName: users.name,
       image: users.image,
       avatarUpdatedAt: userAvatars.updatedAt,
+      primaryRole: userPreferences.primaryRole,
       clubName: authorClubs.name,
       followUserId: clubFollows.userId,
     })
@@ -149,12 +151,14 @@ export async function searchAuthorProfiles(query: string): Promise<ProfileSearch
 
   return rows.map((row) => ({
     authorId: row.authorId,
-    authorName: row.authorName?.trim() || "Autor",
+    authorName:
+      row.authorName?.trim() || (row.primaryRole === "author" ? "Autor" : "Leitor"),
     authorImage: row.avatarUpdatedAt
       ? avatarSrc(row.authorId, row.avatarUpdatedAt)
       : row.image,
     clubName: row.clubName,
     following: row.followUserId !== null,
+    isAuthor: row.primaryRole === "author",
     href: authorProfileHref(row.authorId),
   }));
 }
@@ -300,8 +304,9 @@ export async function renameOwnedClub(name: string) {
 export async function createOwnedClubPost(body: string, coverDataUrl: string | null) {
   const viewer = await requireAuthorWorkspace();
   const text = normalizeClubPost(body);
-  if (!text) {
-    return { ok: false as const, error: "Escreva o texto da postagem." };
+  const lengthError = clubPostLengthError(text);
+  if (lengthError) {
+    return { ok: false as const, error: lengthError };
   }
   const club = await loadClub(viewer.userId);
   if (!club) {
@@ -348,8 +353,9 @@ export async function updateOwnedClubPost(
 ) {
   const viewer = await requireAuthorWorkspace();
   const text = normalizeClubPost(body);
-  if (!text) {
-    return { ok: false as const, error: "Escreva o texto da postagem." };
+  const lengthError = clubPostLengthError(text);
+  if (lengthError) {
+    return { ok: false as const, error: lengthError };
   }
   const post = await loadOwnedPost(postId, viewer.userId);
   if (!post) {
@@ -476,6 +482,7 @@ export async function addClubComment(postId: string, body: string, parentId: str
       userId: viewer.userId,
       authorName: person?.name ?? "Leitor",
       authorImage: person?.image ?? null,
+      isAuthor: viewer.preferences.primaryRole === "author",
       body: text,
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
@@ -722,10 +729,12 @@ async function hydratePosts(
         name: users.name,
         image: users.image,
         avatarUpdatedAt: userAvatars.updatedAt,
+        primaryRole: userPreferences.primaryRole,
       })
       .from(clubComments)
       .innerJoin(users, eq(users.id, clubComments.userId))
       .leftJoin(userAvatars, eq(userAvatars.userId, clubComments.userId))
+      .leftJoin(userPreferences, eq(userPreferences.userId, clubComments.userId))
       .where(inArray(clubComments.postId, postIds))
       .orderBy(asc(clubComments.createdAt)),
     db
@@ -755,10 +764,11 @@ async function hydratePosts(
       id: row.id,
       postId: row.postId,
       userId: row.userId,
-      authorName: row.name?.trim() || "Leitor",
+      authorName: row.name?.trim() || (row.primaryRole === "author" ? "Autor" : "Leitor"),
       authorImage: row.avatarUpdatedAt
         ? avatarSrc(row.userId, row.avatarUpdatedAt)
         : row.image,
+      isAuthor: row.primaryRole === "author",
       body: row.body,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -776,10 +786,11 @@ async function hydratePosts(
       id: row.id,
       postId: row.postId,
       userId: row.userId,
-      authorName: row.name?.trim() || "Autor",
+      authorName: row.name?.trim() || (row.primaryRole === "author" ? "Autor" : "Leitor"),
       authorImage: row.avatarUpdatedAt
         ? avatarSrc(row.userId, row.avatarUpdatedAt)
         : row.image,
+      isAuthor: row.primaryRole === "author",
       body: row.body,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),

@@ -483,10 +483,12 @@ async function listTastingComments(chapterId: string, userId: string) {
         "avatarUpdatedAt",
       ),
       authorId: tastingComments.userId,
+      primaryRole: userPreferences.primaryRole,
     })
     .from(tastingComments)
     .innerJoin(users, eq(users.id, tastingComments.userId))
     .leftJoin(userAvatars, eq(userAvatars.userId, tastingComments.userId))
+    .leftJoin(userPreferences, eq(userPreferences.userId, tastingComments.userId))
     .where(eq(tastingComments.chapterId, chapterId))
     .orderBy(desc(tastingComments.createdAt))
     .limit(20);
@@ -499,12 +501,14 @@ async function listTastingComments(chapterId: string, userId: string) {
     startOffset: row.startOffset,
     endOffset: row.endOffset,
     createdAt: toIso(row.createdAt),
+    userId: row.authorId,
     authorName: displayAuthorName(row.authorName),
     authorImage: resolveAuthorImage(
       row.authorId,
       row.avatarUpdatedAt,
       row.oauthImage,
     ),
+    isAuthor: row.primaryRole === "author",
     own: row.authorId === userId,
   }));
 }

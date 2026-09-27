@@ -10,7 +10,15 @@ export function normalizeClubName(value: string) {
 }
 
 export function normalizeClubPost(value: string) {
-  return value.replace(/\r\n/g, "\n").trim().slice(0, CLUB_POST_MAX);
+  return value.replace(/\r\n/g, "\n").trim();
+}
+
+export function clubPostLengthError(value: string) {
+  if (value.length < 1) return "Escreva o texto da postagem.";
+  if (value.length > CLUB_POST_MAX) {
+    return `A postagem pode ter no máximo ${CLUB_POST_MAX} caracteres.`;
+  }
+  return null;
 }
 
 export function normalizeClubComment(value: string) {
