@@ -16,6 +16,7 @@ import {
 import {
   MAX_TASTING_WORDS,
   TASTING_EXCERPT_WORDS,
+  tastingBundleChapterId,
 } from "@/lib/tasting/constants";
 import {
   contentToParagraphs,
@@ -24,6 +25,11 @@ import {
   truncateJsonContent,
 } from "@/lib/tasting/content";
 import { isTastingRatingScore } from "@/lib/tasting/rating";
+import {
+  isCreationDefaultBookTitle,
+  isUntitledChapterTitle,
+  tastingTitleIssue,
+} from "@/lib/tasting/titles";
 import type { TastingChapter, TastingListItem } from "@/lib/tasting/types";
 import { db } from "@/src/db";
 import {
@@ -662,6 +668,193 @@ export async function setOwnedSectionTasting(
   return { ok: true, tasting: true, truncated: written.truncated };
 }
 
+export async function publishOwnedTastingSelection(
+  manuscriptId: string,
+  requestedIds: string[],
+): Promise<{
+  ok: boolean;
+  publishedId?: string;
+  removedIds: string[];
+  truncated?: boolean;
+  error?: string;
+}> {
+  const userId = await requireUserId();
+  const wanted = new Set(requestedIds.filter(Boolean));
+  if (!manuscriptId || wanted.size === 0) {
+    return { ok: false, removedIds: [], error: "Marque ao menos um capítulo." };
+  }
+
+  const [owned] = await db
+    .select({
+      id: documents.id,
+      title: documents.title,
+      structure: documents.structure,
+    })
+    .from(documents)
+    .where(and(eq(documents.id, manuscriptId), eq(documents.userId, userId)))
+    .limit(1);
+
+  if (!owned) {
+    return { ok: false, removedIds: [], error: "Original não encontrado." };
+  }
+
+  if (isCreationDefaultBookTitle(owned.title)) {
+    return {
+      ok: false,
+      removedIds: [],
+      error:
+        "Troque o título da obra antes de disponibilizar. O nome da estrutura não pode ir para a capa.",
+    };
+  }
+
+  const structure = sanitizeStructure(owned.structure);
+  if (!structure) {
+    return { ok: false, removedIds: [], error: "Estrutura inválida." };
+  }
+
+  const ordered = collectDocumentIds(structure.nodes).filter((id) => wanted.has(id));
+  if (ordered.length === 0) {
+    return { ok: false, removedIds: [], error: "Marque ao menos um capítulo." };
+  }
+
+  const titles = collectNodeTitles(structure.nodes);
+  for (const id of ordered) {
+    const issue = tastingTitleIssue(titles.get(id) ?? "");
+    if (issue) return { ok: false, removedIds: [], error: issue };
+  }
+
+  const bundleId = tastingBundleChapterId(manuscriptId);
+
+  if (ordered.length === 1) {
+    const written = await setOwnedChapterTasting(ordered[0], true);
+    if (!written.ok) {
+      return {
+        ok: false,
+        removedIds: [],
+        error: written.error ?? "Não foi possível disponibilizar o capítulo.",
+      };
+    }
+    await db.delete(chapters).where(eq(chapters.id, bundleId));
+    return {
+      ok: true,
+      publishedId: ordered[0],
+      removedIds: [bundleId],
+      truncated: written.truncated,
+    };
+  }
+
+  const rows = await db
+    .select({
+      id: chapters.id,
+      content: chapters.content,
+    })
+    .from(chapters)
+    .where(
+      and(eq(chapters.manuscriptId, manuscriptId), inArray(chapters.id, ordered)),
+    );
+
+  const byId = new Map(
+    rows.map((row) => [row.id, asJSONContent(row.content) ?? EMPTY_DOCUMENT_CONTENT]),
+  );
+  const parts = ordered.map((id) => {
+    const raw = titles.get(id) ?? "";
+    return {
+      title: isUntitledChapterTitle(raw) ? "" : raw,
+      content: byId.get(id) ?? EMPTY_DOCUMENT_CONTENT,
+    };
+  });
+  const concatenated = concatJsonContents(parts);
+  const now = new Date();
+
+  await db
+    .insert(chapters)
+    .values({
+      id: bundleId,
+      manuscriptId,
+      content: concatenated,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: chapters.id,
+      set: {
+        content: concatenated,
+        updatedAt: now,
+      },
+    });
+
+  const written = await writeTastingSnapshot(bundleId, concatenated, "");
+  if (!written.ok) {
+    await db.delete(chapters).where(eq(chapters.id, bundleId));
+    return {
+      ok: false,
+      removedIds: [],
+      error: written.error ?? "Não foi possível disponibilizar a seleção.",
+    };
+  }
+
+  await db
+    .delete(tastingChapters)
+    .where(inArray(tastingChapters.chapterId, ordered));
+
+  return {
+    ok: true,
+    publishedId: bundleId,
+    removedIds: ordered,
+    truncated: written.truncated,
+  };
+}
+
+export async function withdrawOwnedManuscriptTasting(
+  manuscriptId: string,
+  scope: "all" | "bundle" = "all",
+): Promise<{ ok: boolean; removedIds: string[]; error?: string }> {
+  const userId = await requireUserId();
+  if (!manuscriptId) {
+    return { ok: false, removedIds: [], error: "Original inválido." };
+  }
+
+  const [owned] = await db
+    .select({
+      id: documents.id,
+      structure: documents.structure,
+    })
+    .from(documents)
+    .where(and(eq(documents.id, manuscriptId), eq(documents.userId, userId)))
+    .limit(1);
+
+  if (!owned) {
+    return { ok: false, removedIds: [], error: "Original não encontrado." };
+  }
+
+  const structure = sanitizeStructure(owned.structure);
+  const realIds = new Set(collectDocumentIds(structure?.nodes ?? []));
+  const bundleId = tastingBundleChapterId(manuscriptId);
+  const rows = await db
+    .select({ chapterId: tastingChapters.chapterId })
+    .from(tastingChapters)
+    .where(eq(tastingChapters.manuscriptId, manuscriptId));
+
+  const targets =
+    scope === "bundle"
+      ? rows.filter((row) => row.chapterId === bundleId)
+      : rows;
+
+  if (targets.length === 0) return { ok: true, removedIds: [] };
+
+  const removedIds = targets.map((row) => row.chapterId);
+  const syntheticIds = removedIds.filter((id) => !realIds.has(id));
+
+  await db
+    .delete(tastingChapters)
+    .where(inArray(tastingChapters.chapterId, removedIds));
+
+  if (syntheticIds.length > 0) {
+    await db.delete(chapters).where(inArray(chapters.id, syntheticIds));
+  }
+
+  return { ok: true, removedIds };
+}
+
 export async function refreshPublishedTasting(
   chapterId: string,
   content: JSONContent,
@@ -701,14 +894,21 @@ export async function syncTastingMetadata(
   const now = new Date();
 
   for (const row of rows) {
-    const chapterTitle = titles?.get(row.chapterId);
-    if (patch.bookTitle === undefined && !chapterTitle) continue;
+    const rawTitle = titles?.get(row.chapterId);
+    const chapterTitle =
+      rawTitle === undefined
+        ? undefined
+        : isUntitledChapterTitle(rawTitle)
+          ? ""
+          : rawTitle;
+    const hasChapterTitle = chapterTitle !== undefined;
+    if (patch.bookTitle === undefined && !hasChapterTitle) continue;
 
     await db
       .update(tastingChapters)
       .set({
         ...(patch.bookTitle !== undefined ? { bookTitle: patch.bookTitle } : {}),
-        ...(chapterTitle ? { chapterTitle } : {}),
+        ...(hasChapterTitle ? { chapterTitle } : {}),
         updatedAt: now,
       })
       .where(eq(tastingChapters.chapterId, row.chapterId));
@@ -737,6 +937,14 @@ async function writeTastingSnapshot(
 
   if (!row) return { ok: false, error: "Capítulo não encontrado." };
 
+  if (isCreationDefaultBookTitle(row.bookTitle)) {
+    return {
+      ok: false,
+      error:
+        "Troque o título da obra antes de disponibilizar. O nome da estrutura não pode ir para a capa.",
+    };
+  }
+
   const { content: capped, wordCount, truncated } = truncateJsonContent(
     content,
     MAX_TASTING_WORDS,
@@ -751,7 +959,9 @@ async function writeTastingSnapshot(
 
   const structure = sanitizeStructure(row.structure);
   const titles = collectNodeTitles(structure?.nodes ?? []);
-  const chapterTitle = titleOverride ?? titles.get(chapterId) ?? "Sem título";
+  const storedTitle = titles.get(chapterId) ?? "";
+  const chapterTitle =
+    titleOverride ?? (isUntitledChapterTitle(storedTitle) ? "" : storedTitle);
   const authorName = displayAuthorName(row.authorName);
   const excerpt = tastingExcerptFromContent(capped, TASTING_EXCERPT_WORDS);
   const now = new Date();
@@ -856,7 +1066,10 @@ async function writeSectionTastingSnapshot(
   );
   const titles = collectNodeTitles(folder.children);
   const parts = documentIds.map((id) => ({
-    title: titles.get(id) ?? "Sem título",
+    title: (() => {
+      const raw = titles.get(id) ?? "";
+      return isUntitledChapterTitle(raw) ? "" : raw;
+    })(),
     content: byId.get(id) ?? EMPTY_DOCUMENT_CONTENT,
   }));
 

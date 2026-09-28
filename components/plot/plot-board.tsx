@@ -782,7 +782,7 @@ export function PlotBoard({
                     {selectedChapter.hint ? (
                       <PlotChapterHintButton
                         hint={selectedChapter.hint}
-                        label={selectedChapter.title}
+                        label={selectedChapter.title.trim() || "capítulo sem nome"}
                         className="size-7 text-ink/45 hover:text-[#c4843c]"
                       />
                     ) : null}

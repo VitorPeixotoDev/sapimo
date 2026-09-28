@@ -43,7 +43,6 @@ export function EditorSurface({
   return (
       <EditorShell
         docId={document.id}
-        initialTitle={document.title}
         initialStatus={document.status}
         initialContent={fromStoredManuscript(document.structure, document.chapters)}
       initialWorkspace={document.workspace}

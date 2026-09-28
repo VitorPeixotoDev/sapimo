@@ -126,7 +126,11 @@ export function PlotActSidebar({
                           type="button"
                           aria-expanded={chapterOpen}
                           aria-controls={optionsId}
-                          aria-label={`Abrir ${chapter.title}`}
+                          aria-label={
+                            chapter.title.trim()
+                              ? `Abrir ${chapter.title}`
+                              : "Abrir capítulo sem nome"
+                          }
                           onClick={() => onSelectChapter(act.id, chapter.id)}
                           className="flex size-6 shrink-0 items-center justify-center"
                         >
@@ -137,7 +141,11 @@ export function PlotActSidebar({
                         </button>
                         <PlotEditableTitle
                           value={chapter.title}
-                          ariaLabel={`Título de ${chapter.title}`}
+                          ariaLabel={
+                            chapter.title.trim()
+                              ? `Título de ${chapter.title}`
+                              : "Título do capítulo"
+                          }
                           onActivate={() =>
                             onSelectChapter(act.id, chapter.id)
                           }
@@ -149,7 +157,7 @@ export function PlotActSidebar({
                         {chapter.hint ? (
                           <PlotChapterHintButton
                             hint={chapter.hint}
-                            label={chapter.title}
+                            label={chapter.title.trim() || "capítulo sem nome"}
                           />
                         ) : null}
                         <button

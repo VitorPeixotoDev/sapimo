@@ -15,6 +15,7 @@ import {
   collectDocumentIds,
   collectFolderIds,
   getProjectTemplate,
+  getTemplateStyle,
   instantiateFreeManuscript,
   instantiateTemplate,
   isTemplateId,
@@ -34,6 +35,7 @@ import {
 } from "@/lib/editor-preferences";
 import { getDefaultPlotSnapshot, sanitizePlotSnapshot } from "@/lib/plot/parse";
 import { countWords } from "@/lib/editor/text";
+import { measureTastingChapter } from "@/lib/tasting/measure";
 import { addOwnedDailyWords, parseDateKey } from "@/lib/writing/dal";
 import {
   listTastingChapterIds,
@@ -252,6 +254,32 @@ export async function getOwnedChapterContent(chapterId: string) {
   return asJSONContent(row.content) ?? EMPTY_DOCUMENT_CONTENT;
 }
 
+export async function listOwnedChapterMeasures(manuscriptId: string) {
+  const userId = await requireUserId();
+  if (!manuscriptId) return [];
+
+  const [owned] = await db
+    .select({ id: documents.id })
+    .from(documents)
+    .where(and(eq(documents.id, manuscriptId), eq(documents.userId, userId)))
+    .limit(1);
+
+  if (!owned) return [];
+
+  const rows = await db
+    .select({
+      id: chapters.id,
+      content: chapters.content,
+    })
+    .from(chapters)
+    .where(eq(chapters.manuscriptId, manuscriptId));
+
+  return rows.map((row) => ({
+    id: row.id,
+    ...measureTastingChapter(asJSONContent(row.content) ?? EMPTY_DOCUMENT_CONTENT),
+  }));
+}
+
 export async function createOwnedDocument(
   templateId: string,
   layout: ManuscriptLayout = "prestructured",
@@ -276,7 +304,10 @@ export async function createOwnedDocument(
   await db.insert(documents).values({
     id,
     userId,
-    title: template.name,
+    title:
+      layout === "free"
+        ? (getTemplateStyle(template.template_id)?.name ?? template.name)
+        : template.name,
     structure,
     plot: getDefaultPlotSnapshot(template.template_id, structure),
     workspace: DEFAULT_DOCUMENT_WORKSPACE,

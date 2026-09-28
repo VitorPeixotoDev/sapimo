@@ -16,8 +16,11 @@ import type {
 
 export {
   getProjectTemplate,
+  getStyleTemplates,
+  getTemplateStyle,
   isTemplateId,
   PROJECT_TEMPLATES,
+  TEMPLATE_STYLES,
 } from "@/lib/manuscript/templates";
 
 export type {
@@ -99,6 +102,12 @@ export function findFirstDocument(
 }
 
 const MAX_CHAPTER_TITLE = 180;
+
+function normalizeNodeTitle(title: string, type: "document" | "folder") {
+  const trimmed = title.trim().replace(/\s+/g, " ").slice(0, MAX_CHAPTER_TITLE);
+  if (trimmed) return trimmed;
+  return type === "document" ? "" : "Sem título";
+}
 const MAX_ACT_LABEL = 40;
 const MAX_STRUCTURE_NODES = 500;
 
@@ -294,10 +303,10 @@ function stripNodeContent(
   nodes: Array<ManuscriptNode | ManuscriptStructureNode>,
 ): ManuscriptStructureNode[] {
   return nodes.map((node) => {
-    const title =
-      typeof node.title === "string" && node.title.trim()
-        ? node.title.trim().slice(0, MAX_CHAPTER_TITLE)
-        : "Sem título";
+    const title = normalizeNodeTitle(
+      typeof node.title === "string" ? node.title : "",
+      node.type === "folder" ? "folder" : "document",
+    );
 
     if (node.type === "folder") {
       const actLabel = asActLabel(
@@ -366,12 +375,14 @@ export function renameNode(
   nodeId: string,
   title: string,
 ): ManuscriptContent {
-  const normalized = title.trim().slice(0, MAX_CHAPTER_TITLE) || "Sem título";
   return {
     ...manuscript,
     nodes: mapNodes(manuscript.nodes, (node) => {
-      if (node.id === nodeId) return { ...node, title: normalized };
-      return node;
+      if (node.id !== nodeId) return node;
+      return {
+        ...node,
+        title: normalizeNodeTitle(title, node.type),
+      };
     }),
   };
 }
@@ -381,11 +392,12 @@ export function renameStructureNode(
   nodeId: string,
   title: string,
 ): ManuscriptStructure {
-  const normalized = title.trim().slice(0, MAX_CHAPTER_TITLE) || "Sem título";
   return {
     ...structure,
     nodes: mapStructureNodes(structure.nodes, (node) =>
-      node.id === nodeId ? { ...node, title: normalized } : node,
+      node.id === nodeId
+        ? { ...node, title: normalizeNodeTitle(title, node.type) }
+        : node,
     ),
   };
 }

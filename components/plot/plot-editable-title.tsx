@@ -199,7 +199,7 @@ export function PlotEditableTitle({
   onActivate,
   ariaLabel,
   className,
-  placeholder = "Sem título",
+  placeholder = "Sem nome",
 }: {
   value: string;
   onCommit: (title: string) => void;
@@ -223,7 +223,7 @@ export function PlotEditableTitle({
         aria-label={ariaLabel}
         value={value}
         onValueChange={(next) => {
-          const normalized = normalizeNFC(next.trim() || placeholder);
+          const normalized = normalizeNFC(next.trim());
           if (normalized !== value) onCommit(normalized);
         }}
         onFocus={(event) => event.currentTarget.select()}

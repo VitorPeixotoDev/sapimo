@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { BookOpen, Edit3, FileText, Flame, Menu, Settings, X } from "lucide-react";
+import { Edit3, FileText, Flame, Library, Menu, Settings, X } from "lucide-react";
+import { useManuscript } from "@/components/editor/manuscript-provider";
 import {
   useWorkspace,
   type WorkspaceMode,
@@ -16,9 +17,40 @@ const CHIPS: {
   { id: "write", label: "Escrever", icon: Edit3 },
   { id: "offensive", label: "Ofensiva", icon: Flame },
   { id: "publisher", label: "Padrão Editora", icon: FileText },
-  { id: "book", label: "Modo Livro", icon: BookOpen },
   { id: "settings", label: "Estilo", icon: Settings },
 ];
+
+function StyleModeButton({
+  active,
+  icon: Icon,
+  label,
+  stretch,
+  onClick,
+}: {
+  active: boolean;
+  icon: typeof Edit3;
+  label: string;
+  stretch: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-sm font-medium transition",
+        stretch && "w-full justify-start",
+        active
+          ? "bg-ink text-paper shadow-lg shadow-black/10"
+          : "text-ink/70 hover:bg-white/70",
+      )}
+    >
+      <Icon className="size-4" strokeWidth={1.6} />
+      {label}
+    </button>
+  );
+}
 
 function ModeButtons({
   orientation,
@@ -28,6 +60,9 @@ function ModeButtons({
   onSelect?: () => void;
 }) {
   const { mode, setMode } = useWorkspace();
+  const { tastingPick, toggleTastingPick } = useManuscript();
+  const writingModes = CHIPS.filter((chip) => chip.id !== "settings");
+  const styleMode = CHIPS.find((chip) => chip.id === "settings");
 
   return (
     <div
@@ -38,7 +73,7 @@ function ModeButtons({
         orientation === "row" ? "flex-wrap justify-center" : "flex-col",
       )}
     >
-      {CHIPS.map(({ id, label, icon: Icon }) => {
+      {writingModes.map(({ id, label, icon: Icon }) => {
         const active = mode === id;
         return (
           <button
@@ -62,6 +97,36 @@ function ModeButtons({
           </button>
         );
       })}
+      <button
+        type="button"
+        aria-pressed={tastingPick}
+        onClick={() => {
+          toggleTastingPick();
+          onSelect?.();
+        }}
+        className={cn(
+          "inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-sm font-medium ring-1 ring-ink/15 transition",
+          orientation === "col" && "w-full justify-start",
+          tastingPick
+            ? "bg-ink text-paper shadow-lg shadow-black/10 ring-ink"
+            : "bg-white/80 text-ink hover:bg-white",
+        )}
+      >
+        <Library className="size-4" strokeWidth={1.6} />
+        Por em degustação
+      </button>
+      {styleMode ? (
+        <StyleModeButton
+          active={mode === styleMode.id}
+          icon={styleMode.icon}
+          label={styleMode.label}
+          stretch={orientation === "col"}
+          onClick={() => {
+            setMode(styleMode.id);
+            onSelect?.();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
