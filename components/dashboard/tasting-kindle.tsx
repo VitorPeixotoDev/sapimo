@@ -35,6 +35,10 @@ export type KindleProgress = {
   ratio: number;
 };
 
+const HOLD_TO_SELECT_MS = 480;
+const HOLD_JITTER_PX = 16;
+const PAGE_SWIPE_PX = 8;
+
 type Gesture = {
   x: number;
   y: number;
@@ -45,6 +49,7 @@ type Gesture = {
   pointerType: string;
   selecting: boolean;
   moved: boolean;
+  paged: boolean;
   anchorStart: number;
   anchorEnd: number;
   paragraphIndex: number;
@@ -430,49 +435,51 @@ export function TastingKindleStage({
       pointerType: event.pointerType,
       selecting: false,
       moved: false,
+      paged: false,
       anchorStart: 0,
       anchorEnd: 0,
       paragraphIndex: -1,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
-    if (!onEnding) {
+    if (!onEnding && event.pointerType !== "mouse") {
       longPressTimer.current = window.setTimeout(() => {
         const active = gesture.current;
-        if (!active || active.selecting) return;
+        if (!active || active.selecting || active.paged) return;
         beginSelection(active.lastX, active.lastY);
-      }, 380);
+      }, HOLD_TO_SELECT_MS);
     }
   }
 
   function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     const current = gesture.current;
-    if (!current || current.pointerId !== event.pointerId || onEnding) return;
+    if (!current || current.pointerId !== event.pointerId || current.paged) return;
     current.lastX = event.clientX;
     current.lastY = event.clientY;
     const dx = event.clientX - current.x;
     const dy = event.clientY - current.y;
     const distance = Math.hypot(dx, dy);
-    const elapsed = Date.now() - current.t;
-    if (distance > 4) current.moved = true;
+    const touch = current.pointerType !== "mouse";
+    if (touch ? distance > HOLD_JITTER_PX : distance > 4) current.moved = true;
 
-    const touchFlick =
-      current.pointerType !== "mouse" &&
-      !current.selecting &&
-      Math.abs(dx) > 36 &&
-      Math.abs(dx) > Math.abs(dy) * 1.4 &&
-      elapsed < 260;
-    if (touchFlick) {
-      clearTimer();
+    if (current.selecting) {
+      extendSelection(event.clientX, event.clientY);
       return;
     }
 
-    const verticalDrag = Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx);
-    const shouldSelect =
-      !current.selecting &&
-      (current.pointerType === "mouse"
-        ? distance > 5
-        : verticalDrag || distance > 22);
-    if (shouldSelect) {
+    if (touch) {
+      if (Math.abs(dx) >= PAGE_SWIPE_PX && Math.abs(dx) > Math.abs(dy)) {
+        clearTimer();
+        current.paged = true;
+        suppressClick.current = true;
+        turn(dx < 0 ? 1 : -1);
+        return;
+      }
+      if (distance > HOLD_JITTER_PX) clearTimer();
+      return;
+    }
+
+    if (onEnding) return;
+    if (distance > 5) {
       clearTimer();
       beginSelection(current.x, current.y);
     }
@@ -510,16 +517,15 @@ export function TastingKindleStage({
       return;
     }
 
+    if (current.paged) return;
+
     const dx = event.clientX - current.x;
     const dy = event.clientY - current.y;
-    const elapsed = Date.now() - current.t;
-    const flick =
+    if (
       current.pointerType !== "mouse" &&
-      !current.selecting &&
-      Math.abs(dx) > 32 &&
-      Math.abs(dx) > Math.abs(dy) * 1.15 &&
-      elapsed < 700;
-    if (flick) {
+      Math.abs(dx) >= PAGE_SWIPE_PX &&
+      Math.abs(dx) > Math.abs(dy)
+    ) {
       suppressClick.current = true;
       turn(dx < 0 ? 1 : -1);
       return;
@@ -536,13 +542,8 @@ export function TastingKindleStage({
     const bounds = contentRef.current?.getBoundingClientRect();
     if (!bounds) return;
     const x = event.clientX - bounds.left;
-    if (onEnding) {
-      if (x < 28) turn(-1);
-      else if (x > bounds.width - 28) turn(1);
-      return;
-    }
-    if (x < bounds.width * 0.3) turn(-1);
-    else if (x > bounds.width * 0.7) turn(1);
+    if (x < bounds.width * 0.46) turn(-1);
+    else if (x > bounds.width * 0.54) turn(1);
     else onToggleChrome?.();
   }
 
