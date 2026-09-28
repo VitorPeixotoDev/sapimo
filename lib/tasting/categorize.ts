@@ -4,6 +4,7 @@ import {
 } from "@/lib/onboarding/authors";
 import { GENRE_OPTIONS } from "@/lib/onboarding/options";
 import type { LiteraryPreferences } from "@/lib/onboarding";
+import { getTemplateStyle } from "@/lib/manuscript/templates";
 import type { TastingListItem } from "@/lib/tasting/types";
 
 export type TastingShelfGroup = {
@@ -14,13 +15,11 @@ export type TastingShelfGroup = {
   items: TastingListItem[];
 };
 
-const ROMANCE_TEMPLATE = "romance_3_acts";
-const STORY_TEMPLATE = "short_story";
+const ROMANCE_STYLE = "romance";
+const STORY_STYLE = "short_story";
 
 export function tastingFormLabel(templateId: string) {
-  if (templateId === ROMANCE_TEMPLATE) return "Romance";
-  if (templateId === STORY_TEMPLATE) return "Conto";
-  return "Degustação";
+  return getTemplateStyle(templateId)?.name ?? "Degustação";
 }
 
 export function buildTastingGroups(
@@ -31,8 +30,12 @@ export function buildTastingGroups(
   const readerGenres = new Set(reader.favoriteGenres.map(normalizeSearch));
   const readerCategories = categoriesOf(readerAuthors);
 
-  const romance = items.filter((item) => item.templateId === ROMANCE_TEMPLATE);
-  const stories = items.filter((item) => item.templateId === STORY_TEMPLATE);
+  const romance = items.filter(
+    (item) => getTemplateStyle(item.templateId)?.id === ROMANCE_STYLE,
+  );
+  const stories = items.filter(
+    (item) => getTemplateStyle(item.templateId)?.id === STORY_STYLE,
+  );
 
   const referenced = items
     .map((item) => ({

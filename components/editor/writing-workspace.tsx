@@ -6,7 +6,6 @@ import TextAlign from "@tiptap/extension-text-align";
 import { TextStyleKit } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
 import { useLiveQuery } from "dexie-react-hooks";
-import { BookPreview } from "@/components/editor/book-preview";
 import { BubbleOpener, FLOATING_RAIL_INSET } from "@/components/editor/bubble-opener";
 import { EditorContextMenu } from "@/components/editor/editor-context-menu";
 import { useEditorChrome } from "@/components/editor/editor-shell";
@@ -27,7 +26,6 @@ import {
   countCharactersInString,
   countWords,
   extractCountableText,
-  extractPlainText,
   saveUserPreferences,
   USER_PREFERENCES_ID,
   db,
@@ -120,6 +118,8 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
     saveActiveContent,
     registerContentSource,
     registerCancelSave,
+    tastingPick,
+    reportChapterMeasure,
   } = useManuscript();
   const { mode, setMode } = useWorkspace();
   const writing = isWritingMode(mode);
@@ -298,9 +298,13 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
   });
 
   const activeContent = activeDocument?.content ?? EMPTY_DOCUMENT_CONTENT;
-  const plainText = snapshot?.text ?? extractPlainText(activeContent);
   const countableText =
     snapshot?.countable ?? extractCountableText(activeContent);
+
+  useEffect(() => {
+    if (!tastingPick || !editor || editor.isDestroyed) return;
+    reportChapterMeasure(activeNodeId, editor.getJSON());
+  }, [activeNodeId, countableText, editor, reportChapterMeasure, tastingPick]);
   const html = snapshot?.html ?? "";
   const annotations = snapshot?.annotations ?? EMPTY_ANNOTATIONS;
   const sapiente = snapshot?.sapiente ?? findSapienteBriefing(activeContent);
@@ -655,7 +659,7 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
         mode === "offensive" && getWritingTheme(preferences.theme).className,
       )}
     >
-      {mode !== "book" ? <WorkspaceToolbar /> : null}
+      <WorkspaceToolbar />
 
       {writing && editor ? (
         <FindReplaceBar
@@ -772,12 +776,6 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
             pageSetup={pageSetup}
             zoom={zoom}
           />
-        </div>
-      ) : null}
-
-      {mode === "book" ? (
-        <div data-preserve-editor-focus>
-          <BookPreview html={html} text={plainText} />
         </div>
       ) : null}
 

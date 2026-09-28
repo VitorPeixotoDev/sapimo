@@ -7,6 +7,7 @@ import {
   createOwnedDocument as createOwnedDocumentRecord,
   deleteOwnedDocument as deleteOwnedDocumentRecord,
   getOwnedChapterContent,
+  listOwnedChapterMeasures,
   getOwnedEditorPreferences as getOwnedEditorPreferencesRecord,
   importOwnedDocuments as importOwnedDocumentRecords,
   updateChapterContent as updateChapterContentRecord,
@@ -120,6 +121,11 @@ export async function updateDocumentStatus(
 export async function getChapterContent(chapterId: string) {
   const content = await getOwnedChapterContent(chapterId);
   return { content };
+}
+
+export async function listChapterMeasures(manuscriptId: string) {
+  const measures = await listOwnedChapterMeasures(manuscriptId);
+  return { measures };
 }
 
 export async function deleteOwnedDocument(docId: string) {

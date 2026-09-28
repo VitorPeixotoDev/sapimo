@@ -6,7 +6,6 @@ export const WORKSPACE_MODES = [
   "write",
   "offensive",
   "publisher",
-  "book",
   "settings",
 ] as const;
 

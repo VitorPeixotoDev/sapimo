@@ -7,13 +7,37 @@ import {
   getPublicTastingChapter,
   recordTastingShare,
   recordTastingView,
+  publishOwnedTastingSelection,
   setOwnedChapterTasting,
   setOwnedSectionTasting,
   upsertTastingRating,
+  withdrawOwnedManuscriptTasting,
 } from "@/lib/tasting/dal";
 
 export async function setChapterTasting(chapterId: string, available: boolean) {
   const result = await setOwnedChapterTasting(chapterId, available);
+  if (result.ok) {
+    revalidatePath("/dashboard");
+  }
+  return result;
+}
+
+export async function publishTastingSelection(
+  manuscriptId: string,
+  chapterIds: string[],
+) {
+  const result = await publishOwnedTastingSelection(manuscriptId, chapterIds);
+  if (result.ok) {
+    revalidatePath("/dashboard");
+  }
+  return result;
+}
+
+export async function withdrawTasting(
+  manuscriptId: string,
+  scope: "all" | "bundle" = "all",
+) {
+  const result = await withdrawOwnedManuscriptTasting(manuscriptId, scope);
   if (result.ok) {
     revalidatePath("/dashboard");
   }

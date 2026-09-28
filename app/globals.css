@@ -179,8 +179,7 @@
   background-color: transparent;
 }
 
-.tiptap mark.annotation-mark,
-.book-spread mark.annotation-mark {
+.tiptap mark.annotation-mark {
   color: inherit;
   border-radius: 2px;
   padding: 0.05em 0.08em;
@@ -528,19 +527,8 @@
   text-indent: 2em;
 }
 
-.book-spread {
-  column-count: 2;
-  column-gap: 4rem;
-}
-
-.book-spread p {
-  margin: 0 0 0.85em;
-  text-indent: 1.5em;
-}
-
 .tiptap h1,
-.publisher-preview h1,
-.book-spread h1 {
+.publisher-preview h1 {
   text-align: center;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -548,8 +536,7 @@
 }
 
 .tiptap h2,
-.publisher-preview h2,
-.book-spread h2 {
+.publisher-preview h2 {
   text-align: center;
   font-size: 1em;
   font-weight: 500;
@@ -574,20 +561,17 @@
   font-style: italic;
 }
 
-.publisher-preview blockquote,
-.book-spread blockquote {
+.publisher-preview blockquote {
   margin: 1.5em 2em;
   font-style: italic;
 }
 
-.publisher-preview blockquote p,
-.book-spread blockquote p {
+.publisher-preview blockquote p {
   text-indent: 0;
 }
 
 .tiptap .scene-break,
-.publisher-preview .scene-break,
-.book-spread .scene-break {
+.publisher-preview .scene-break {
   text-align: center;
   letter-spacing: 0.45em;
   margin: 1.75em 0;
@@ -775,13 +759,7 @@
 .publisher-preview h2[style*="text-align: center"],
 .publisher-preview p[style*="text-align: right"],
 .publisher-preview h1[style*="text-align: right"],
-.publisher-preview h2[style*="text-align: right"],
-.book-spread p[style*="text-align: center"],
-.book-spread h1[style*="text-align: center"],
-.book-spread h2[style*="text-align: center"],
-.book-spread p[style*="text-align: right"],
-.book-spread h1[style*="text-align: right"],
-.book-spread h2[style*="text-align: right"] {
+.publisher-preview h2[style*="text-align: right"] {
   text-indent: 0;
 }
 

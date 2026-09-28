@@ -8,29 +8,28 @@ import {
   Feather,
   FolderPlus,
   GraduationCap,
-  ListTree,
   Loader2,
+  Newspaper,
   PenLine,
+  Quote,
   Waypoints,
   type LucideIcon,
 } from "lucide-react";
 import { useHandheldOperatingSystem } from "@/lib/device/handheld-os";
-import { PROJECT_TEMPLATES } from "@/lib/manuscript";
-import type { ManuscriptLayout } from "@/lib/manuscript";
+import {
+  getStyleTemplates,
+  TEMPLATE_STYLES,
+  type ManuscriptLayout,
+} from "@/lib/manuscript";
 import { cn } from "@/lib/utils";
 
-const TEMPLATE_ICONS: Record<string, LucideIcon> = {
-  romance_3_acts: BookOpen,
+const STYLE_ICONS: Record<string, LucideIcon> = {
+  romance: BookOpen,
   short_story: Feather,
-  beat_sheet: Clapperboard,
-  academic_imrad: GraduationCap,
-};
-
-const TEMPLATE_KICKERS: Record<string, string> = {
-  romance_3_acts: "Romance",
-  short_story: "Conto",
-  beat_sheet: "Roteiro",
-  academic_imrad: "Acadêmico",
+  screenplay: Clapperboard,
+  academic: GraduationCap,
+  chronicle: Newspaper,
+  poetry: Quote,
 };
 
 export type OriginalStartMode = "write" | "plot";
@@ -46,7 +45,7 @@ const START_OPTIONS: {
     id: "write",
     title: "Começar a escrever",
     description:
-      "Abra o editor agora. Em seguida você escolhe se quer a estrutura do modelo ou seções livres.",
+      "Abra o editor agora. Em seguida você escreve livremente ou parte de uma estrutura pronta.",
     icon: PenLine,
   },
   {
@@ -58,29 +57,7 @@ const START_OPTIONS: {
   },
 ];
 
-const WRITE_LAYOUT_OPTIONS: {
-  id: OriginalWriteLayout;
-  title: string;
-  description: string;
-  icon: LucideIcon;
-}[] = [
-  {
-    id: "prestructured",
-    title: "Pré-estruturado",
-    description:
-      "O índice já chega montado com atos e capítulos do modelo escolhido.",
-    icon: ListTree,
-  },
-  {
-    id: "free",
-    title: "Livre",
-    description:
-      "Você cria seções, pode rotular um ato e nomeia cada arquivo como um capítulo.",
-    icon: FolderPlus,
-  },
-];
-
-type PickerStep = "template" | "start" | "layout";
+type PickerStep = "style" | "start" | "structure";
 
 export function TemplatePickerDialog({
   pendingId,
@@ -104,12 +81,17 @@ export function TemplatePickerDialog({
   const titleId = useId();
   const pending = pendingId !== null;
   const handheld = useHandheldOperatingSystem();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [step, setStep] = useState<PickerStep>("template");
+  const [selectedStyleId, setSelectedStyleId] = useState<string | null>(null);
+  const [startMode, setStartMode] = useState<OriginalStartMode>("write");
+  const [step, setStep] = useState<PickerStep>("style");
 
-  const selectedTemplate = PROJECT_TEMPLATES.find(
-    (template) => template.template_id === selectedId,
+  const selectedStyle = TEMPLATE_STYLES.find(
+    (style) => style.id === selectedStyleId,
   );
+  const styleTemplates = selectedStyleId
+    ? getStyleTemplates(selectedStyleId)
+    : [];
+  const freeTemplateId = styleTemplates[0]?.template_id ?? null;
 
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -122,12 +104,12 @@ export function TemplatePickerDialog({
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape" || pending) return;
-      if (step === "layout") {
+      if (step === "structure") {
         setStep("start");
         return;
       }
       if (step === "start") {
-        setStep("template");
+        setStep("style");
         return;
       }
       onCancel();
@@ -139,12 +121,12 @@ export function TemplatePickerDialog({
 
   function goBack() {
     if (pending) return;
-    if (step === "layout") {
+    if (step === "structure") {
       setStep("start");
       return;
     }
     if (step === "start") {
-      setStep("template");
+      setStep("style");
       return;
     }
     onCancel();
@@ -178,7 +160,7 @@ export function TemplatePickerDialog({
           </p>
         ) : null}
 
-        {step === "template" ? (
+        {step === "style" ? (
           <>
             <h2
               id={titleId}
@@ -196,19 +178,19 @@ export function TemplatePickerDialog({
               aria-label="Tipo de texto"
               className="mt-10 grid flex-1 gap-4 sm:grid-cols-2"
             >
-              {PROJECT_TEMPLATES.map((template) => {
-                const selected = selectedId === template.template_id;
-                const Icon = TEMPLATE_ICONS[template.template_id] ?? BookOpen;
+              {TEMPLATE_STYLES.map((style) => {
+                const selected = selectedStyleId === style.id;
+                const Icon = STYLE_ICONS[style.id] ?? BookOpen;
 
                 return (
                   <button
-                    key={template.template_id}
+                    key={style.id}
                     type="button"
                     role="radio"
                     aria-checked={selected}
                     disabled={pending}
                     onClick={() => {
-                      setSelectedId(template.template_id);
+                      setSelectedStyleId(style.id);
                       setStep("start");
                     }}
                     className={cn(
@@ -222,14 +204,11 @@ export function TemplatePickerDialog({
                       className="pointer-events-none size-6 text-ink/70"
                       strokeWidth={1.4}
                     />
-                    <span className="mt-4 text-[11px] font-medium tracking-[0.2em] text-ink/50 uppercase">
-                      {TEMPLATE_KICKERS[template.template_id] ?? "Texto"}
-                    </span>
-                    <span className="mt-1.5 text-xl font-medium tracking-tight text-ink">
-                      {template.name}
+                    <span className="mt-4 text-xl font-medium tracking-tight text-ink">
+                      {style.name}
                     </span>
                     <span className="mt-2 flex-1 text-sm leading-relaxed text-ink/70">
-                      {template.description}
+                      {style.description}
                     </span>
                     <span className="mt-5 block h-1 w-10 rounded-full bg-ink/20" />
                   </button>
@@ -247,11 +226,11 @@ export function TemplatePickerDialog({
             </h2>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink/65 sm:text-base">
               {handheld
-                ? selectedTemplate
-                  ? `Você escolheu “${selectedTemplate.name}”. A trama fica no computador — comece a escrever no editor simples.`
+                ? selectedStyle
+                  ? `Você escolheu “${selectedStyle.name}”. A trama fica no computador — comece a escrever no editor simples.`
                   : "A trama fica no computador. Comece a escrever no editor simples."
-                : selectedTemplate
-                  ? `Você escolheu “${selectedTemplate.name}”. Escreva agora ou monte a trama antes.`
+                : selectedStyle
+                  ? `Você escolheu “${selectedStyle.name}”. Escreva agora ou monte a trama antes.`
                   : "Escreva agora ou monte a trama antes."}
             </p>
 
@@ -261,11 +240,6 @@ export function TemplatePickerDialog({
               className="mt-10 grid flex-1 gap-4 sm:grid-cols-2"
             >
               {START_OPTIONS.map((option) => {
-                const creating =
-                  pending &&
-                  pendingId === selectedId &&
-                  pendingMode === option.id &&
-                  option.id === "plot";
                 const plotLocked = handheld && option.id === "plot";
                 const Icon = option.icon;
 
@@ -274,23 +248,17 @@ export function TemplatePickerDialog({
                     key={option.id}
                     type="button"
                     role="radio"
-                    aria-checked={creating}
+                    aria-checked={false}
                     aria-disabled={plotLocked || undefined}
-                    disabled={pending || !selectedId || plotLocked}
+                    disabled={pending || !selectedStyleId || plotLocked}
                     onClick={() => {
-                      if (!selectedId || plotLocked) return;
-                      if (option.id === "write") {
-                        setStep("layout");
-                        return;
-                      }
-                      onSelect(selectedId, option.id);
+                      if (!selectedStyleId || plotLocked) return;
+                      setStartMode(option.id);
+                      setStep("structure");
                     }}
                     className={cn(
                       "flex min-h-44 cursor-pointer flex-col rounded-3xl border p-6 text-left shadow-sm shadow-black/5 backdrop-blur-md transition",
-                      creating
-                        ? "border-ink/25 bg-white/80 ring-1 ring-ink/15"
-                        : "border-white/50 bg-white/50 hover:bg-white/70",
-                      pending && !creating && "opacity-50",
+                      "border-white/50 bg-white/50 hover:bg-white/70",
                       plotLocked && "cursor-not-allowed opacity-60 hover:bg-white/50",
                     )}
                   >
@@ -310,17 +278,7 @@ export function TemplatePickerDialog({
                         computador.
                       </span>
                     ) : null}
-                    <span className="mt-5 flex items-center gap-2">
-                      <span
-                        className={cn(
-                          "block h-1 w-10 rounded-full transition-colors",
-                          creating ? "bg-ink" : "bg-ink/20",
-                        )}
-                      />
-                      {creating ? (
-                        <Loader2 className="size-3.5 animate-spin text-ink/50" />
-                      ) : null}
-                    </span>
+                    <span className="mt-5 block h-1 w-10 rounded-full bg-ink/20" />
                   </button>
                 );
               })}
@@ -332,70 +290,138 @@ export function TemplatePickerDialog({
               id={titleId}
               className="mt-3 max-w-2xl text-3xl font-medium tracking-tight text-ink sm:text-4xl"
             >
-              Como você quer escrever?
+              {startMode === "plot"
+                ? "Qual estrutura guia a trama?"
+                : "Como você quer escrever?"}
             </h2>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink/65 sm:text-base">
-              {selectedTemplate
-                ? `Em “${selectedTemplate.name}”, use a estrutura pronta ou crie seções à sua maneira.`
-                : "Use a estrutura pronta ou crie seções à sua maneira."}
+              {selectedStyle
+                ? startMode === "plot"
+                  ? `Em “${selectedStyle.name}”, a trama segue uma estrutura pronta.`
+                  : `Em “${selectedStyle.name}”, escreva livremente ou parta de uma estrutura pronta.`
+                : "Escreva livremente ou parta de uma estrutura pronta."}
             </p>
 
             <div
               role="radiogroup"
               aria-label="Estrutura da escrita"
-              className="mt-10 grid flex-1 gap-4 sm:grid-cols-2"
+              className="mt-10 flex flex-1 flex-col gap-4"
             >
-              {WRITE_LAYOUT_OPTIONS.map((option) => {
-                const creating =
-                  pending &&
-                  pendingId === selectedId &&
-                  pendingMode === "write" &&
-                  pendingLayout === option.id;
-                const Icon = option.icon;
+              {startMode === "write" ? (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={
+                    pending &&
+                    pendingId === freeTemplateId &&
+                    pendingLayout === "free"
+                  }
+                  disabled={pending || !freeTemplateId}
+                  onClick={() => {
+                    if (!freeTemplateId) return;
+                    onSelect(freeTemplateId, "write", "free");
+                  }}
+                  className={cn(
+                    "flex min-h-40 cursor-pointer flex-col rounded-3xl bg-ink p-6 text-left text-paper shadow-lg shadow-black/10 transition hover:opacity-90 sm:p-8",
+                    pending &&
+                      !(pendingId === freeTemplateId && pendingLayout === "free") &&
+                      "opacity-50",
+                  )}
+                >
+                  <FolderPlus
+                    className="pointer-events-none size-6 text-paper/80"
+                    strokeWidth={1.4}
+                  />
+                  <span className="mt-4 text-[11px] font-medium tracking-[0.2em] text-paper/55 uppercase">
+                    Sem estrutura prévia
+                  </span>
+                  <span className="mt-1.5 text-xl font-medium tracking-tight">
+                    Escrever livremente
+                  </span>
+                  <span className="mt-2 max-w-xl text-sm leading-relaxed text-paper/75">
+                    Você cria seções, pode rotular um ato e nomeia cada arquivo
+                    como um capítulo.
+                  </span>
+                  <span className="mt-5 flex items-center gap-2">
+                    <span className="block h-1 w-10 rounded-full bg-paper/40" />
+                    {pending &&
+                    pendingId === freeTemplateId &&
+                    pendingLayout === "free" ? (
+                      <Loader2 className="size-3.5 animate-spin text-paper/70" />
+                    ) : null}
+                  </span>
+                </button>
+              ) : null}
 
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={creating}
-                    disabled={pending || !selectedId}
-                    onClick={() => {
-                      if (!selectedId) return;
-                      onSelect(selectedId, "write", option.id);
-                    }}
-                    className={cn(
-                      "flex min-h-44 cursor-pointer flex-col rounded-3xl border p-6 text-left shadow-sm shadow-black/5 backdrop-blur-md transition",
-                      creating
-                        ? "border-ink/25 bg-white/80 ring-1 ring-ink/15"
-                        : "border-white/50 bg-white/50 hover:bg-white/70",
-                      pending && !creating && "opacity-50",
-                    )}
-                  >
-                    <Icon
-                      className="pointer-events-none size-6 text-ink/70"
-                      strokeWidth={1.4}
-                    />
-                    <span className="mt-4 text-xl font-medium tracking-tight text-ink">
-                      {option.title}
-                    </span>
-                    <span className="mt-2 flex-1 text-sm leading-relaxed text-ink/70">
-                      {option.description}
-                    </span>
-                    <span className="mt-5 flex items-center gap-2">
-                      <span
-                        className={cn(
-                          "block h-1 w-10 rounded-full transition-colors",
-                          creating ? "bg-ink" : "bg-ink/20",
-                        )}
+              {styleTemplates.length > 0 ? (
+                <p className="mt-4 text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
+                  Estruturas prontas
+                </p>
+              ) : null}
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                {styleTemplates.map((template) => {
+                  const creating =
+                    pending &&
+                    pendingId === template.template_id &&
+                    pendingLayout !== "free" &&
+                    (startMode === "plot"
+                      ? pendingMode === "plot"
+                      : pendingMode === "write");
+                  const Icon = selectedStyle
+                    ? (STYLE_ICONS[selectedStyle.id] ?? BookOpen)
+                    : BookOpen;
+
+                  return (
+                    <button
+                      key={template.template_id}
+                      type="button"
+                      role="radio"
+                      aria-checked={creating}
+                      disabled={pending}
+                      onClick={() => {
+                        if (startMode === "plot") {
+                          onSelect(template.template_id, "plot");
+                          return;
+                        }
+                        onSelect(template.template_id, "write", "prestructured");
+                      }}
+                      className={cn(
+                        "flex min-h-44 cursor-pointer flex-col rounded-3xl border p-6 text-left shadow-sm shadow-black/5 backdrop-blur-md transition",
+                        creating
+                          ? "border-ink/25 bg-white/80 ring-1 ring-ink/15"
+                          : "border-white/50 bg-white/50 hover:bg-white/70",
+                        pending && !creating && "opacity-50",
+                      )}
+                    >
+                      <Icon
+                        className="pointer-events-none size-6 text-ink/70"
+                        strokeWidth={1.4}
                       />
-                      {creating ? (
-                        <Loader2 className="size-3.5 animate-spin text-ink/50" />
-                      ) : null}
-                    </span>
-                  </button>
-                );
-              })}
+                      <span className="mt-4 text-[11px] font-medium tracking-[0.2em] text-ink/50 uppercase">
+                        {selectedStyle?.name ?? "Texto"}
+                      </span>
+                      <span className="mt-1.5 text-xl font-medium tracking-tight text-ink">
+                        {template.name}
+                      </span>
+                      <span className="mt-2 flex-1 text-sm leading-relaxed text-ink/70">
+                        {template.description}
+                      </span>
+                      <span className="mt-5 flex items-center gap-2">
+                        <span
+                          className={cn(
+                            "block h-1 w-10 rounded-full transition-colors",
+                            creating ? "bg-ink" : "bg-ink/20",
+                          )}
+                        />
+                        {creating ? (
+                          <Loader2 className="size-3.5 animate-spin text-ink/50" />
+                        ) : null}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </>
         )}
@@ -413,9 +439,9 @@ export function TemplatePickerDialog({
             disabled={pending}
             className="inline-flex h-12 items-center justify-center rounded-2xl border border-white/50 bg-white/50 px-5 text-sm font-medium text-ink shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/70 disabled:opacity-50"
           >
-            {step === "template" ? "Cancelar" : "Voltar"}
+            {step === "style" ? "Cancelar" : "Voltar"}
           </button>
-          {step !== "template" ? (
+          {step !== "style" ? (
             <button
               type="button"
               onClick={onCancel}

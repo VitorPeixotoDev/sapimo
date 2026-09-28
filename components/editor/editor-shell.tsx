@@ -5,7 +5,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -18,6 +17,7 @@ import {
 } from "@/components/editor/annotation-sidebar";
 import { OutlineNav } from "@/components/editor/outline-nav";
 import { WordCountGoal } from "@/components/editor/word-count-goal";
+import { useManuscript } from "@/components/editor/manuscript-provider";
 import { useWorkspace } from "@/components/editor/workspace-provider";
 import { DrawerStatusMenu } from "@/components/editor/drawer-status-menu";
 import {
@@ -41,7 +41,7 @@ import {
 import { getActiveDocument, toManuscript } from "@/lib/manuscript";
 import type { DocumentStatus } from "@/lib/documents/status";
 import type { DocumentContent } from "@/lib/documents/types";
-import { updateOwnedDocument } from "@/src/actions/documents";
+import { isCreationDefaultBookTitle } from "@/lib/tasting/titles";
 
 type EditorChromeContextValue = {
   setWordCount: (count: number) => void;
@@ -63,7 +63,6 @@ export function useEditorChrome() {
 
 type EditorShellProps = {
   docId: string;
-  initialTitle: string;
   initialStatus: DocumentStatus;
   initialContent: DocumentContent;
   initialWorkspace?: DocumentWorkspace;
@@ -73,7 +72,6 @@ type EditorShellProps = {
 
 export function EditorShell({
   docId,
-  initialTitle,
   initialStatus,
   initialContent,
   initialWorkspace,
@@ -83,8 +81,11 @@ export function EditorShell({
   seedDocumentWorkspace(docId, initialWorkspace);
   const serverWorkspace = useRef(sanitizeDocumentWorkspace(initialWorkspace));
   const { mode } = useWorkspace();
-  const immersive = mode === "offensive" || mode === "book";
+  const { tastingPick, documentTitle, setDocumentTitle } = useManuscript();
+  const coverTitleIsDefault = isCreationDefaultBookTitle(documentTitle);
+  const immersive = mode === "offensive";
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const showSidebar = tastingPick || (sidebarOpen && !immersive);
   const workspace = useSyncExternalStore(
     (onStoreChange) => subscribeDocumentWorkspace(docId, onStoreChange),
     () => getDocumentWorkspace(docId, initialWorkspace),
@@ -101,12 +102,9 @@ export function EditorShell({
   );
   const [annotationsApi, setAnnotationsApi] = useState<AnnotationsApi | null>(null);
   const [writerChrome, setWriterChrome] = useState<WriterChrome | null>(null);
-  const [draftTitle, setDraftTitle] = useState(initialTitle);
   const [wordCount, setWordCountState] = useState(() =>
     countWords(getActiveDocument(toManuscript(initialContent))?.content),
   );
-  const titleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const setWordCount = useCallback((count: number) => {
     setWordCountState(count);
   }, []);
@@ -122,33 +120,13 @@ export function EditorShell({
     [annotationsOpen, setAnnotationsOpen, setWordCount],
   );
 
-  useEffect(() => {
-    return () => {
-      if (titleTimerRef.current) {
-        clearTimeout(titleTimerRef.current);
-      }
-    };
-  }, [docId]);
-
-  function persistTitle(nextTitle: string) {
-    if (titleTimerRef.current) {
-      clearTimeout(titleTimerRef.current);
-    }
-
-    titleTimerRef.current = setTimeout(() => {
-      void updateOwnedDocument(docId, {
-        title: nextTitle,
-      });
-    }, 400);
-  }
-
   return (
     <EditorChromeContext.Provider value={chrome}>
       <div className="bg-background flex h-screen overflow-hidden">
         <aside
           data-preserve-editor-focus
           className={`border-border bg-sidebar text-sidebar-foreground flex shrink-0 flex-col overflow-hidden border-r transition-[width] duration-200 ${
-            sidebarOpen && !immersive ? "w-64" : "pointer-events-none w-0 border-r-0"
+            showSidebar ? "w-64" : "pointer-events-none w-0 border-r-0"
           }`}
         >
           <div className="flex h-full w-64 min-h-0 flex-col px-4 py-4">
@@ -176,7 +154,7 @@ export function EditorShell({
             data-preserve-editor-focus
             className="border-border relative z-30 flex h-12 shrink-0 items-center gap-3 border-b px-3"
           >
-            {sidebarOpen && !immersive ? null : (
+            {showSidebar ? null : (
               <Link
                 href={ORIGINAIS_HREF}
                 aria-label="Voltar aos originais"
@@ -188,12 +166,12 @@ export function EditorShell({
             )}
             <button
               type="button"
-              aria-label={sidebarOpen && !immersive ? "Recolher índice" : "Mostrar índice"}
+              aria-label={showSidebar ? "Recolher índice" : "Mostrar índice"}
               onClick={() => setSidebarOpen((open) => !open)}
-              disabled={immersive}
+              disabled={immersive || tastingPick}
               className="inline-flex size-9 shrink-0 items-center justify-center rounded-2xl border border-white/50 bg-white/50 text-ink/70 shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/70 hover:text-ink disabled:opacity-50"
             >
-              {sidebarOpen && !immersive ? (
+              {showSidebar ? (
                 <PanelLeftClose className="size-4" />
               ) : (
                 <PanelLeft className="size-4" />
@@ -201,23 +179,28 @@ export function EditorShell({
             </button>
             {writerChrome && !immersive ? <EditorUndoButtons chrome={writerChrome} /> : null}
             <input
-              value={draftTitle}
-              onChange={(event) => {
-                const value = event.target.value;
-                setDraftTitle(value);
-                persistTitle(value);
-              }}
+              value={documentTitle}
+              onChange={(event) => setDocumentTitle(event.target.value)}
               onBlur={() => {
-                const normalized = draftTitle.trim() || "Sem título";
-                setDraftTitle(normalized);
-                persistTitle(normalized);
+                const normalized = documentTitle.trim() || "Sem título";
+                if (normalized !== documentTitle) setDocumentTitle(normalized);
               }}
               onKeyDown={(event) => {
                 if (event.key === "Enter") event.currentTarget.blur();
               }}
-              aria-label="Título do documento"
+              aria-label="Título da obra"
+              aria-invalid={tastingPick && coverTitleIsDefault ? true : undefined}
+              title={
+                tastingPick && coverTitleIsDefault
+                  ? "Troque este título. Ele aparece na capa da degustação e não pode ser o nome da estrutura."
+                  : undefined
+              }
               data-allow-editor-blur
-              className="min-w-0 flex-1 bg-transparent text-sm font-medium tracking-tight outline-none"
+              className={`min-w-0 flex-1 bg-transparent text-sm font-medium tracking-tight outline-none ${
+                tastingPick && coverTitleIsDefault
+                  ? "rounded-lg px-2 ring-1 ring-amber-700/50"
+                  : ""
+              }`}
             />
             {writerChrome ? <SaveStateLabel state={writerChrome.saveState} /> : null}
             <DrawerStatusMenu
@@ -238,7 +221,7 @@ export function EditorShell({
               api={annotationsApi}
             />
           </div>
-          {writerChrome && mode !== "book" ? <EditorStatusBar chrome={writerChrome} /> : null}
+          {writerChrome ? <EditorStatusBar chrome={writerChrome} /> : null}
         </div>
       </div>
     </EditorChromeContext.Provider>
