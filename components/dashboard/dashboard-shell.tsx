@@ -33,6 +33,7 @@ export async function DashboardShell({
   const hidesSidebarOnMobile =
     section === "biblioteca" ||
     section === "originais" ||
+    section === "loja" ||
     section === "clube" ||
     section === "painel" ||
     section === "comunidade" ||

@@ -10,7 +10,9 @@ function isPublicPath(pathname: string) {
     isLoginPath(pathname) ||
     pathname === "/autor" ||
     pathname.startsWith("/autor/") ||
-    pathname.startsWith("/api/avatar/")
+    pathname.startsWith("/livro/") ||
+    pathname.startsWith("/api/avatar/") ||
+    pathname.startsWith("/api/loja/capa/")
   );
 }
 

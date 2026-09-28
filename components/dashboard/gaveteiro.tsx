@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, FileText } from "lucide-react";
+import { ChevronDown, FileText, Plus, StickyNote } from "lucide-react";
+import { NoteCard } from "@/components/dashboard/note-card";
 import { OriginalCard } from "@/components/dashboard/original-card";
 import { DRAWER_ICONS } from "@/components/documents/drawer-icons";
 import {
@@ -10,8 +12,16 @@ import {
   type DocumentStatus,
 } from "@/lib/documents/status";
 import type { DocumentListItem } from "@/lib/documents/types";
+import { NEW_NOTE_HREF, NOTES_DRAWER_ID, type NoteListItem } from "@/lib/notes/types";
 import { cn } from "@/lib/utils";
 import { updateDocumentStatus } from "@/src/actions/documents";
+
+type DrawerId = DocumentStatus | typeof NOTES_DRAWER_ID;
+
+const DRAWERS: readonly { id: DrawerId; label: string }[] = [
+  ...DOCUMENT_STATUS_OPTIONS,
+  { id: NOTES_DRAWER_ID, label: "Anotações" },
+];
 
 const EMPTY_DRAWER: Record<DocumentStatus, string> = {
   mesa_de_trabalho: "Nenhum texto na mesa.",
@@ -22,24 +32,35 @@ const EMPTY_DRAWER: Record<DocumentStatus, string> = {
 
 export function Gaveteiro({
   documents,
+  notes,
   pendingId,
+  initialDrawer,
   onDelete,
+  onDeleteNote,
 }: {
   documents: DocumentListItem[];
+  notes: NoteListItem[];
   pendingId: string | null;
+  initialDrawer?: typeof NOTES_DRAWER_ID;
   onDelete: (doc: DocumentListItem) => Promise<void>;
+  onDeleteNote: (note: NoteListItem) => Promise<void>;
 }) {
   const router = useRouter();
   const baseId = useId();
   const [items, setItems] = useState(documents);
-  const [openDrawer, setOpenDrawer] = useState<DocumentStatus | null>(
-    "mesa_de_trabalho",
+  const [noteItems, setNoteItems] = useState(notes);
+  const [openDrawer, setOpenDrawer] = useState<DrawerId | null>(
+    initialDrawer ?? "mesa_de_trabalho",
   );
   const [movingId, setMovingId] = useState<string | null>(null);
 
   useEffect(() => {
     setItems(documents);
   }, [documents]);
+
+  useEffect(() => {
+    setNoteItems(notes);
+  }, [notes]);
 
   async function handleMove(doc: DocumentListItem, status: DocumentStatus) {
     if (status === doc.status || movingId) return;
@@ -68,10 +89,14 @@ export function Gaveteiro({
         Gaveteiro
       </p>
       <ul className="mt-3 flex flex-col gap-3">
-        {DOCUMENT_STATUS_OPTIONS.map((drawer) => {
+        {DRAWERS.map((drawer) => {
           const open = openDrawer === drawer.id;
-          const docs = items.filter((item) => item.status === drawer.id);
-          const Icon = DRAWER_ICONS[drawer.id];
+          const isNotes = drawer.id === NOTES_DRAWER_ID;
+          const docs = isNotes
+            ? []
+            : items.filter((item) => item.status === drawer.id);
+          const count = isNotes ? noteItems.length : docs.length;
+          const Icon = drawerIcon(drawer.id);
           const panelId = `${baseId}-${drawer.id}`;
 
           return (
@@ -97,7 +122,7 @@ export function Gaveteiro({
                     {drawer.label}
                   </span>
                   <span className="mt-0.5 block text-xs text-ink/50">
-                    {docs.length === 1 ? "1 texto" : `${docs.length} textos`}
+                    {countLabel(drawer.id, count)}
                   </span>
                 </span>
                 <ChevronDown
@@ -110,7 +135,13 @@ export function Gaveteiro({
               </button>
               {open ? (
                 <div id={panelId} className="px-3 pb-3">
-                  {docs.length === 0 ? (
+                  {drawer.id === NOTES_DRAWER_ID ? (
+                    <NotesDrawer
+                      notes={noteItems}
+                      pendingId={pendingId}
+                      onDelete={onDeleteNote}
+                    />
+                  ) : docs.length === 0 ? (
                     <EmptyDrawer
                       status={drawer.id}
                       libraryEmpty={items.length === 0}
@@ -166,4 +197,58 @@ function EmptyDrawer({
       {EMPTY_DRAWER[status]}
     </p>
   );
+}
+
+function NotesDrawer({
+  notes,
+  pendingId,
+  onDelete,
+}: {
+  notes: NoteListItem[];
+  pendingId: string | null;
+  onDelete: (note: NoteListItem) => Promise<void>;
+}) {
+  return (
+    <div>
+      <div className="mb-3 flex justify-end">
+        <Link
+          href={NEW_NOTE_HREF}
+          className="inline-flex h-10 items-center gap-2 rounded-2xl bg-ink px-4 text-sm font-medium text-paper shadow-lg shadow-black/10 transition hover:opacity-90"
+        >
+          <Plus className="size-4" strokeWidth={1.6} />
+          Criar nota
+        </Link>
+      </div>
+      {notes.length === 0 ? (
+        <p className="rounded-2xl px-3 py-6 text-center text-sm text-ink/55">
+          Nenhuma anotação ainda. O atalho do ícone também abre este editor.
+        </p>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {notes.map((note) => (
+            <li key={note.id}>
+              <NoteCard
+                note={note}
+                deleting={pendingId === note.id}
+                disabled={pendingId !== null}
+                onDelete={onDelete}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function drawerIcon(id: DrawerId) {
+  if (id === NOTES_DRAWER_ID) return StickyNote;
+  return DRAWER_ICONS[id];
+}
+
+function countLabel(id: DrawerId, count: number) {
+  if (id === NOTES_DRAWER_ID) {
+    return count === 1 ? "1 anotação" : `${count} anotações`;
+  }
+  return count === 1 ? "1 texto" : `${count} textos`;
 }

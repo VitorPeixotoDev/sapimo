@@ -7,9 +7,11 @@ import { usePathname } from "next/navigation";
 import {
   BookOpen,
   LayoutDashboard,
+  Globe,
   Menu,
   MessageCircle,
   PenLine,
+  Store,
   Users,
   X,
   type LucideIcon,
@@ -45,6 +47,7 @@ const AREAS = [
 ] as const;
 
 const PRESENCE_ICONS = {
+  loja: Store,
   clube: Users,
   painel: LayoutDashboard,
   comunidade: MessageCircle,
@@ -71,8 +74,7 @@ export function MobileAreaMenu({
   const authorArea =
     directoryId === null &&
     presenceId === null &&
-    (matchesDashboardPath(pathname, ORIGINAIS_HREF) ||
-      matchesDashboardPath(pathname, SITE_HREF));
+    matchesDashboardPath(pathname, ORIGINAIS_HREF);
   const libraryActive =
     pathname === BIBLIOTECA_HREF || pathname.startsWith("/dashboard/autor");
   const [open, setOpen] = useState(false);
@@ -150,6 +152,7 @@ export function MobileAreaMenu({
               presenceId={presenceId}
               directoryId={directoryId}
               panelNotices={panelNotices}
+              siteActive={matchesDashboardPath(pathname, SITE_HREF)}
               onClose={close}
             />,
             document.body,
@@ -169,6 +172,7 @@ function AreaMenu({
   presenceId,
   directoryId,
   panelNotices,
+  siteActive,
   onClose,
 }: {
   id: string;
@@ -180,6 +184,7 @@ function AreaMenu({
   presenceId: PresencePageId | null;
   directoryId: ReaderDirectoryId | null;
   panelNotices: number;
+  siteActive: boolean;
   onClose: () => void;
 }) {
   return (
@@ -225,6 +230,16 @@ function AreaMenu({
               Presença
             </p>
             <ul>
+              <li>
+                <AreaLink
+                  href={SITE_HREF}
+                  label="Meu Site"
+                  hint="Página pública"
+                  icon={Globe}
+                  active={siteActive}
+                  onClose={onClose}
+                />
+              </li>
               {PRESENCE_NAV.map((item) => (
                 <li key={item.id}>
                   <AreaLink

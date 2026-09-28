@@ -1,39 +1,48 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, Globe, Loader2, PenLine, Plus, type LucideIcon } from "lucide-react";
+import { BookOpen, Globe, Loader2, PenLine, Plus, Store, type LucideIcon } from "lucide-react";
 import { Gaveteiro } from "@/components/dashboard/gaveteiro";
 import { WritingActivityMobile } from "@/components/dashboard/writing-activity-mobile";
 import {
   BIBLIOTECA_HREF,
+  LOJA_HREF,
   ORIGINAIS_HREF,
   SITE_HREF,
 } from "@/lib/dashboard/section";
 import type { DocumentListItem } from "@/lib/documents/types";
+import { NOTES_DRAWER_ID, type NoteListItem } from "@/lib/notes/types";
 import { cn } from "@/lib/utils";
 
 const TABS = [
   { href: SITE_HREF, label: "Meu Site", icon: Globe },
+  { href: LOJA_HREF, label: "Loja do Autor", icon: Store },
   { href: ORIGINAIS_HREF, label: "Originais", icon: PenLine },
   { href: BIBLIOTECA_HREF, label: "Biblioteca", icon: BookOpen },
 ] as const;
 
 export function OriginaisMobile({
   documents,
+  notes,
   dailyWords,
   isCreating,
   isImporting,
   pendingId,
+  initialDrawer,
   onOpenPicker,
   onDelete,
+  onDeleteNote,
 }: {
   documents: DocumentListItem[];
+  notes: NoteListItem[];
   dailyWords: { date: string; words: number }[];
   isCreating: boolean;
   isImporting: boolean;
   pendingId: string | null;
+  initialDrawer?: typeof NOTES_DRAWER_ID;
   onOpenPicker: () => void;
   onDelete: (doc: DocumentListItem) => Promise<void>;
+  onDeleteNote: (note: NoteListItem) => Promise<void>;
 }) {
   return (
     <div className="flex flex-col md:hidden">
@@ -71,8 +80,11 @@ export function OriginaisMobile({
           <div className="mt-6">
             <Gaveteiro
               documents={documents}
+              notes={notes}
               pendingId={pendingId}
+              initialDrawer={initialDrawer}
               onDelete={onDelete}
+              onDeleteNote={onDeleteNote}
             />
           </div>
         </section>

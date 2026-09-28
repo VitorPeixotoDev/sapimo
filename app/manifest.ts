@@ -15,6 +15,22 @@ export default function manifest(): MetadataRoute.Manifest {
     lang: "pt-BR",
     dir: "ltr",
     categories: ["productivity"],
+    shortcuts: [
+      {
+        name: "Criar nota",
+        short_name: "Nova nota",
+        description: "Abrir um editor simples para uma anotação livre.",
+        url: "/anotacao/nova",
+        icons: [
+          {
+            src: "/icons/icon-192.png",
+            sizes: "192x192",
+            type: "image/png",
+            purpose: "any",
+          },
+        ],
+      },
+    ],
     icons: [
       {
         src: "/icons/icon-192.png",

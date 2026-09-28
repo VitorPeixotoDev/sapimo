@@ -3,6 +3,7 @@
 import {
   useEffect,
   useId,
+  useRef,
   useState,
   useTransition,
   type ReactNode,
@@ -17,6 +18,7 @@ import {
   MessageCircle,
   Settings2,
   ShoppingCart,
+  Store,
   X,
 } from "lucide-react";
 import {
@@ -28,10 +30,12 @@ import {
   type KindleProgress,
 } from "@/components/dashboard/tasting-kindle";
 import { TastingRating } from "@/components/dashboard/tasting-rating";
+import { AuthorShopModal } from "@/components/shop/author-shop-modal";
 import { AuthorLink } from "@/components/dashboard/author-link";
 import { AuthorMark } from "@/components/dashboard/profile-link";
 import { LibrarySaveButton } from "@/components/dashboard/library-save-button";
 import { authorProfileHref } from "@/lib/authors/paths";
+import { takeShopReturn } from "@/lib/shop/return";
 import { MAX_TASTING_WORDS } from "@/lib/tasting/constants";
 import {
   clampFontStep,
@@ -72,7 +76,6 @@ export function TastingReader({
   const [quoteDraft, setQuoteDraft] = useState("");
   const [commentError, setCommentError] = useState<string>();
   const [pendingComment, startComment] = useTransition();
-  const [inCart, setInCart] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,7 +83,6 @@ export function TastingReader({
     void (async () => {
       setLoading(true);
       setError(undefined);
-      setInCart(false);
       const result = await getTastingChapter(chapterId);
       if (cancelled) return;
       if (!result.chapter) {
@@ -171,8 +173,6 @@ export function TastingReader({
         error={error}
         onClose={onClose}
         comments={commentsProps}
-        inCart={inCart}
-        onToggleCart={() => setInCart((value) => !value)}
       />
       <DesktopTastingDialog
         titleId={`${titleId}-desktop`}
@@ -188,8 +188,6 @@ export function TastingReader({
         error={error}
         onClose={onClose}
         comments={commentsProps}
-        inCart={inCart}
-        onToggleCart={() => setInCart((value) => !value)}
       />
     </>,
     document.body,
@@ -209,8 +207,6 @@ function MobileTastingReader({
   error,
   onClose,
   comments,
-  inCart,
-  onToggleCart,
 }: ReaderViewProps) {
   const commentsAnchor = `${titleId}-comments`;
   const [prefs, setPrefs] = useState<ReadingPreferences>(
@@ -228,11 +224,17 @@ function MobileTastingReader({
   const [pendingNote, setPendingNote] = useState<QuoteAnchor | null>(null);
   const [openNoteId, setOpenNoteId] = useState<string | null>(null);
   const [jumpToken, setJumpToken] = useState(0);
+  const restoreShop = useAuthorShopRestore(authorId, false);
 
   useEffect(() => {
     setPrefs(loadReadingPreferences());
     setPrefsReady(true);
   }, []);
+
+  useEffect(() => {
+    if (!restoreShop) return;
+    setPanel("cart");
+  }, [restoreShop]);
 
   useEffect(() => {
     if (!prefsReady) return;
@@ -314,18 +316,18 @@ function MobileTastingReader({
               }}
             />
           </div>
-        <p className="text-[11px] tracking-wide" style={{ color: theme.muted }}>
-          {Math.round(pager.ratio * 100)}%
-        </p>
-      </div>
-      <HeaderCommentButton
-        count={mineCount}
-        badgeBackground={theme.foreground}
-        badgeColor={theme.background}
-        onClick={() => setPanel("mine")}
-      />
-      <HeaderCartButton inCart={inCart} dark={theme.dark} onClick={() => setPanel("cart")} />
-      <LibrarySaveButton chapterId={chapterId} saved={saved} tone="ghost" />
+          <p className="text-[11px] tracking-wide" style={{ color: theme.muted }}>
+            {Math.round(pager.ratio * 100)}%
+          </p>
+        </div>
+        <HeaderCommentButton
+          count={mineCount}
+          badgeBackground={theme.foreground}
+          badgeColor={theme.background}
+          onClick={() => setPanel("mine")}
+        />
+        <HeaderCartButton dark={theme.dark} onClick={() => setPanel("cart")} />
+        <LibrarySaveButton chapterId={chapterId} saved={saved} tone="ghost" />
         <button
           type="button"
           onClick={() => setPanel("settings")}
@@ -431,12 +433,13 @@ function MobileTastingReader({
         theme={theme}
         comments={comments}
         title={title}
-        inCart={inCart}
+        authorId={authorId}
+        authorName={authorName}
+        initialShopOpen={restoreShop}
         pendingNote={pendingNote}
         openNote={openNote}
         fieldId="tasting-note-mobile"
         onShowAll={showAllComments}
-        onToggleCart={onToggleCart}
         onClose={() => {
           setPanel(null);
           setPendingNote(null);
@@ -622,8 +625,6 @@ function DesktopTastingDialog({
   error,
   onClose,
   comments,
-  inCart,
-  onToggleCart,
 }: ReaderViewProps & { authorImage: string | null }) {
   const commentsAnchor = `${titleId}-comments`;
   const paper = getReadingTheme("paper");
@@ -637,6 +638,7 @@ function DesktopTastingDialog({
   const [pendingNote, setPendingNote] = useState<QuoteAnchor | null>(null);
   const [openNoteId, setOpenNoteId] = useState<string | null>(null);
   const [jumpToken, setJumpToken] = useState(0);
+  const restoreShop = useAuthorShopRestore(authorId, true);
   const mineCount = comments.comments.filter((item) => item.own).length;
   const openNote = comments.comments.find((item) => item.id === openNoteId);
 
@@ -644,6 +646,11 @@ function DesktopTastingDialog({
     setPage(0);
     setPanel(null);
   }, [chapterId]);
+
+  useEffect(() => {
+    if (!restoreShop) return;
+    setPanel("cart");
+  }, [restoreShop]);
 
   useEffect(() => {
     if (jumpToken === 0) return;
@@ -706,7 +713,6 @@ function DesktopTastingDialog({
               onClick={() => setPanel("mine")}
             />
             <HeaderCartButton
-              inCart={inCart}
               dark={false}
               onClick={() => setPanel("cart")}
             />
@@ -774,12 +780,13 @@ function DesktopTastingDialog({
           theme={paper}
           comments={comments}
           title={title}
-          inCart={inCart}
+          authorId={authorId}
+          authorName={authorName}
+          initialShopOpen={restoreShop}
           pendingNote={pendingNote}
           openNote={openNote}
           fieldId="tasting-note-desktop"
           onShowAll={showAllComments}
-          onToggleCart={onToggleCart}
           onClose={() => {
             setPanel(null);
             setPendingNote(null);
@@ -825,8 +832,6 @@ type ReaderViewProps = {
   error?: string;
   onClose: () => void;
   comments: CommentsProps;
-  inCart: boolean;
-  onToggleCart: () => void;
 };
 
 function TastingComments({
@@ -1084,11 +1089,9 @@ function HeaderCommentButton({
 }
 
 function HeaderCartButton({
-  inCart,
   dark,
   onClick,
 }: {
-  inCart: boolean;
   dark: boolean;
   onClick: () => void;
 }) {
@@ -1096,30 +1099,87 @@ function HeaderCartButton({
     <button
       type="button"
       onClick={onClick}
-      aria-label={inCart ? "Obra no carrinho" : "Carrinho"}
+      aria-label="Loja do autor"
       className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full"
       style={
         dark
           ? {
-              backgroundColor: "rgba(227, 197, 107, 0.22)",
-              color: "#f6e2a8",
-              boxShadow: "inset 0 0 0 1px rgba(243, 212, 138, 0.65)",
-            }
+            backgroundColor: "rgba(227, 197, 107, 0.22)",
+            color: "#f6e2a8",
+            boxShadow: "inset 0 0 0 1px rgba(243, 212, 138, 0.65)",
+          }
           : {
-              backgroundColor: "#f3e2b0",
-              color: "#6f4e12",
-              boxShadow: "inset 0 0 0 1px rgba(176, 132, 46, 0.5)",
-            }
+            backgroundColor: "#f3e2b0",
+            color: "#6f4e12",
+            boxShadow: "inset 0 0 0 1px rgba(176, 132, 46, 0.5)",
+          }
       }
     >
       <ShoppingCart className="size-5" strokeWidth={1.7} />
-      {inCart ? (
-        <span
-          className="absolute top-2 right-2 size-2 rounded-full"
-          style={{ backgroundColor: dark ? "#f6e2a8" : "#9a6412" }}
+    </button>
+  );
+}
+
+function useAuthorShopRestore(authorId: string | undefined, desktop: boolean) {
+  const [restoreShop, setRestoreShop] = useState(false);
+
+  useEffect(() => {
+    if (!authorId) return;
+    const media = window.matchMedia("(min-width: 768px)");
+    if (media.matches !== desktop) return;
+    if (!takeShopReturn(authorId)) return;
+    setRestoreShop(true);
+  }, [authorId, desktop]);
+
+  return restoreShop;
+}
+
+function CartShopSheet({
+  theme,
+  title,
+  authorId,
+  authorName,
+  initialShopOpen = false,
+  onClose,
+}: {
+  theme: ReturnType<typeof getReadingTheme>;
+  title: string;
+  authorId?: string;
+  authorName?: string;
+  initialShopOpen?: boolean;
+  onClose: () => void;
+}) {
+  const [shopOpen, setShopOpen] = useState(initialShopOpen);
+
+  return (
+    <>
+      <ReadingSheet title="A obra" theme={theme} onClose={onClose}>
+        <p className="text-lg leading-snug">{title}</p>
+        <p className="mt-4 text-base leading-7" style={{ color: theme.foreground }}>
+          Esta degustação mostra um trecho da obra.
+        </p>
+        <p className="mt-3 text-base leading-7" style={{ color: theme.muted }}>
+          Para ler o livro completo, ou conhecer outros títulos deste autor, abra a loja.
+        </p>
+        <button
+          type="button"
+          onClick={() => setShopOpen(true)}
+          disabled={!authorId}
+          className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-medium disabled:opacity-50"
+          style={{ backgroundColor: "#e7c56b", color: "#3b2a0a" }}
+        >
+          <Store className="size-4" strokeWidth={1.7} />
+          Ver Loja do Autor
+        </button>
+      </ReadingSheet>
+      {shopOpen && authorId ? (
+        <AuthorShopModal
+          authorId={authorId}
+          authorName={authorName}
+          onClose={() => setShopOpen(false)}
         />
       ) : null}
-    </button>
+    </>
   );
 }
 
@@ -1128,26 +1188,35 @@ function ReaderUtilitySheets({
   theme,
   comments,
   title,
-  inCart,
+  authorId,
+  authorName,
+  initialShopOpen = false,
   pendingNote,
   openNote,
   fieldId,
   onShowAll,
-  onToggleCart,
   onClose,
 }: {
   panel: ReaderPanel;
   theme: ReturnType<typeof getReadingTheme>;
   comments: CommentsProps;
   title: string;
-  inCart: boolean;
+  authorId?: string;
+  authorName?: string;
+  initialShopOpen?: boolean;
   pendingNote: QuoteAnchor | null;
   openNote?: TastingComment;
   fieldId: string;
   onShowAll: () => void;
-  onToggleCart: () => void;
   onClose: () => void;
 }) {
+  const consumedRestore = useRef(false);
+  const openFromReturn = initialShopOpen && !consumedRestore.current;
+
+  useEffect(() => {
+    if (panel === "cart" && initialShopOpen) consumedRestore.current = true;
+  }, [initialShopOpen, panel]);
+
   if (panel === "mine") {
     return (
       <ReadingSheet title="Seus comentários" theme={theme} onClose={onClose}>
@@ -1164,23 +1233,14 @@ function ReaderUtilitySheets({
 
   if (panel === "cart") {
     return (
-      <ReadingSheet title="Carrinho" theme={theme} onClose={onClose}>
-        <p className="text-lg leading-snug">{title}</p>
-        <p className="mt-2 text-sm leading-relaxed" style={{ color: theme.muted }}>
-          A degustação é um trecho. A obra completa pode seguir no carrinho.
-        </p>
-        <button
-          type="button"
-          onClick={onToggleCart}
-          className="mt-5 flex h-12 w-full items-center justify-center rounded-full text-sm font-medium"
-          style={{
-            backgroundColor: inCart ? theme.foreground : "#e7c56b",
-            color: inCart ? theme.background : "#3b2a0a",
-          }}
-        >
-          {inCart ? "No carrinho" : "Adicionar ao carrinho"}
-        </button>
-      </ReadingSheet>
+      <CartShopSheet
+        theme={theme}
+        title={title}
+        authorId={authorId}
+        authorName={authorName}
+        initialShopOpen={openFromReturn}
+        onClose={onClose}
+      />
     );
   }
 
