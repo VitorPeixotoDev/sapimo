@@ -19,9 +19,11 @@ import {
 import { OutlineNav } from "@/components/editor/outline-nav";
 import { WordCountGoal } from "@/components/editor/word-count-goal";
 import { useWorkspace } from "@/components/editor/workspace-provider";
+import { DrawerStatusMenu } from "@/components/editor/drawer-status-menu";
 import {
   EditorStatusBar,
   EditorUndoButtons,
+  SaveStateLabel,
   type WriterChrome,
 } from "@/components/editor/editor-status-bar";
 import { ORIGINAIS_HREF } from "@/lib/dashboard/section";
@@ -37,6 +39,7 @@ import {
   subscribeDocumentWorkspace,
 } from "@/lib/documents/workspace-store";
 import { getActiveDocument, toManuscript } from "@/lib/manuscript";
+import type { DocumentStatus } from "@/lib/documents/status";
 import type { DocumentContent } from "@/lib/documents/types";
 import { updateOwnedDocument } from "@/src/actions/documents";
 
@@ -61,6 +64,7 @@ export function useEditorChrome() {
 type EditorShellProps = {
   docId: string;
   initialTitle: string;
+  initialStatus: DocumentStatus;
   initialContent: DocumentContent;
   initialWorkspace?: DocumentWorkspace;
   children: React.ReactNode;
@@ -70,6 +74,7 @@ type EditorShellProps = {
 export function EditorShell({
   docId,
   initialTitle,
+  initialStatus,
   initialContent,
   initialWorkspace,
   children,
@@ -169,7 +174,7 @@ export function EditorShell({
         <div className="flex min-w-0 flex-1 flex-col">
           <header
             data-preserve-editor-focus
-            className="border-border flex h-12 shrink-0 items-center gap-3 border-b px-3"
+            className="border-border relative z-30 flex h-12 shrink-0 items-center gap-3 border-b px-3"
           >
             {sidebarOpen && !immersive ? null : (
               <Link
@@ -213,6 +218,12 @@ export function EditorShell({
               aria-label="Título do documento"
               data-allow-editor-blur
               className="min-w-0 flex-1 bg-transparent text-sm font-medium tracking-tight outline-none"
+            />
+            {writerChrome ? <SaveStateLabel state={writerChrome.saveState} /> : null}
+            <DrawerStatusMenu
+              documentId={docId}
+              initialStatus={initialStatus}
+              onSave={writerChrome?.flushSave}
             />
             <WordCountGoal count={wordCount} />
             {userMenu}

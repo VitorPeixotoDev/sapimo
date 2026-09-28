@@ -17,6 +17,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import type { AuthorPageData } from "../../lib/author-site/page-data";
+import { documentStatuses } from "../../lib/documents/status";
 import type { DocumentWorkspace } from "../../lib/documents/workspace";
 import type { EditorPreferences } from "../../lib/editor-preferences";
 import type { ManuscriptStructure } from "../../lib/manuscript/types";
@@ -159,6 +160,12 @@ export const documents = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
+    status: varchar("status", {
+      length: 32,
+      enum: documentStatuses,
+    })
+      .notNull()
+      .default("mesa_de_trabalho"),
     structure: jsonb("structure").$type<ManuscriptStructure>().notNull(),
     plot: jsonb("plot").$type<PlotSnapshot>(),
     workspace: jsonb("workspace").$type<DocumentWorkspace>(),

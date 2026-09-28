@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/react";
+import type { DocumentStatus } from "@/lib/documents/status";
 import type { DocumentWorkspace } from "@/lib/documents/workspace";
 import type {
   ManuscriptContent,
@@ -16,12 +17,14 @@ export const EMPTY_DOCUMENT_CONTENT: JSONContent = {
 export type DocumentListItem = {
   id: string;
   title: string;
+  status: DocumentStatus;
   updatedAt: string;
 };
 
 export type OwnedDocument = {
   id: string;
   title: string;
+  status: DocumentStatus;
   structure: ManuscriptStructure;
   plot: PlotSnapshot | null;
   workspace: DocumentWorkspace;

@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, FileText, Globe, Loader2, PenLine, Plus, type LucideIcon } from "lucide-react";
-import { OriginalCard } from "@/components/dashboard/original-card";
+import { BookOpen, Globe, Loader2, PenLine, Plus, type LucideIcon } from "lucide-react";
+import { Gaveteiro } from "@/components/dashboard/gaveteiro";
 import { WritingActivityMobile } from "@/components/dashboard/writing-activity-mobile";
 import {
   BIBLIOTECA_HREF,
@@ -67,31 +67,14 @@ export function OriginaisMobile({
 
           {isImporting ? (
             <p className="mt-6 text-sm text-ink/60">Sincronizando textos locais…</p>
-          ) : documents.length === 0 ? (
-            <div className="mt-6 flex flex-col items-center justify-center rounded-3xl border border-white/50 bg-white/50 px-6 py-14 text-center shadow-sm shadow-black/5 backdrop-blur-md">
-              <FileText className="size-8 text-ink/35" strokeWidth={1.4} />
-              <p className="mt-4 text-base font-medium text-ink">
-                Nenhum original ainda
-              </p>
-              <p className="mt-1 max-w-sm text-sm leading-relaxed text-ink/65">
-                Crie o primeiro texto para abrir o editor com a estrutura já
-                pronta.
-              </p>
-            </div>
-          ) : (
-            <ul className="mt-6 grid gap-3">
-              {documents.map((doc) => (
-                <li key={doc.id}>
-                  <OriginalCard
-                    document={doc}
-                    deleting={pendingId === doc.id}
-                    disabled={pendingId !== null}
-                    onDelete={onDelete}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
+          ) : null}
+          <div className="mt-6">
+            <Gaveteiro
+              documents={documents}
+              pendingId={pendingId}
+              onDelete={onDelete}
+            />
+          </div>
         </section>
 
         <div

@@ -95,6 +95,7 @@ export function highlightsForParagraph(
   comments: TastingComment[],
   paragraphIndex: number,
   text: string,
+  sourceOffset = 0,
 ) {
   const spans: HighlightSpan[] = [];
 
@@ -110,23 +111,31 @@ export function highlightsForParagraph(
       comment.endOffset > comment.startOffset
     ) {
       start = Math.max(0, comment.startOffset);
-      end = Math.min(text.length, comment.endOffset);
+      end = comment.endOffset;
     } else if (comment.paragraphIndex === paragraphIndex && comment.quote) {
       const index = text.indexOf(comment.quote);
       if (index >= 0) {
-        start = index;
-        end = index + comment.quote.length;
+        start = sourceOffset + index;
+        end = start + comment.quote.length;
       }
     } else if (comment.paragraphIndex == null && comment.quote) {
       const index = text.indexOf(comment.quote);
       if (index >= 0) {
-        start = index;
-        end = index + comment.quote.length;
+        start = sourceOffset + index;
+        end = start + comment.quote.length;
       }
     }
 
     if (end > start) {
-      spans.push({ id: comment.id, start, end });
+      const localStart = start - sourceOffset;
+      const localEnd = end - sourceOffset;
+      if (localEnd > 0 && localStart < text.length) {
+        spans.push({
+          id: comment.id,
+          start: Math.max(0, localStart),
+          end: Math.min(text.length, localEnd),
+        });
+      }
     }
   }
 
@@ -156,6 +165,177 @@ export function splitHighlightedText(
   }
 
   return parts;
+}
+
+export function expandOffsetToWord(text: string, offset: number) {
+  const length = text.length;
+  if (length === 0) return { start: 0, end: 0 };
+
+  let index = Math.max(0, Math.min(length - 1, offset));
+  if (/\s/.test(text[index] ?? "")) {
+    let left = index;
+    while (left > 0 && /\s/.test(text[left] ?? "")) left -= 1;
+    let right = index;
+    while (right < length && /\s/.test(text[right] ?? "")) right += 1;
+    index = right < length ? right : left;
+  }
+
+  let start = index;
+  let end = Math.min(length, index + 1);
+  while (start > 0 && !/\s/.test(text[start - 1] ?? "")) start -= 1;
+  while (end < length && !/\s/.test(text[end] ?? "")) end += 1;
+  return { start, end };
+}
+
+export function textOffsetAtPoint(root: HTMLElement, x: number, y: number) {
+  const length = root.textContent?.length ?? 0;
+  if (length === 0) return null;
+  const bounds = root.getBoundingClientRect();
+  if (
+    x < bounds.left - 20 ||
+    x > bounds.right + 20 ||
+    y < bounds.top - 20 ||
+    y > bounds.bottom + 20
+  ) {
+    return null;
+  }
+
+  const fromCaret = caretOffset(root, x, y);
+  if (fromCaret != null) return fromCaret;
+  return offsetFromCharacterRects(root, x, y, length);
+}
+
+export function rectsForTextOffsets(
+  root: HTMLElement,
+  start: number,
+  end: number,
+) {
+  if (end <= start) return [];
+  const range = rangeForTextOffsets(root, start, end);
+  if (!range) return [];
+  return Array.from(range.getClientRects()).filter(
+    (rect) => rect.width > 0 || rect.height > 0,
+  );
+}
+
+function caretOffset(root: HTMLElement, x: number, y: number) {
+  const hit = caretFromPoint(x, y);
+  if (!hit || !root.contains(hit.node)) return null;
+  return offsetWithin(root, hit.node, hit.offset);
+}
+
+function caretFromPoint(x: number, y: number) {
+  const anyDoc = document as Document & {
+    caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    caretPositionFromPoint?: (
+      x: number,
+      y: number,
+    ) => { offsetNode: Node; offset: number } | null;
+  };
+  const range = anyDoc.caretRangeFromPoint?.(x, y);
+  if (range) return { node: range.startContainer, offset: range.startOffset };
+  const position = anyDoc.caretPositionFromPoint?.(x, y);
+  if (!position) return null;
+  return { node: position.offsetNode, offset: position.offset };
+}
+
+function offsetFromCharacterRects(
+  root: HTMLElement,
+  x: number,
+  y: number,
+  length: number,
+) {
+  let low = 0;
+  let high = length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    const end = Math.min(length, mid + 1);
+    const rect = characterRect(root, mid, end);
+    if (!rect) return nearestCharacterOffset(root, x, y, length);
+    if (y > rect.bottom + 3) low = end;
+    else if (y < rect.top - 3) high = mid;
+    else if (x >= rect.right - 0.5) low = end;
+    else if (x < rect.left) high = mid;
+    else return x > rect.left + rect.width / 2 ? end : mid;
+  }
+  return Math.max(0, Math.min(length, low));
+}
+
+function characterRect(root: HTMLElement, start: number, end: number) {
+  const range = rangeForTextOffsets(root, start, end);
+  const rect = range?.getClientRects()[0] ?? range?.getBoundingClientRect();
+  if (!rect || rect.height === 0) return null;
+  return rect;
+}
+
+function nearestCharacterOffset(
+  root: HTMLElement,
+  x: number,
+  y: number,
+  length: number,
+) {
+  let best = 0;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  const step = Math.max(1, Math.floor(length / 80));
+  for (let index = 0; index < length; index += step) {
+    const rect = characterRect(root, index, Math.min(length, index + 1));
+    if (!rect) continue;
+    const dx = x - (rect.left + rect.width / 2);
+    const dy = y - (rect.top + rect.height / 2);
+    const distance = dx * dx + dy * dy;
+    if (distance < bestDistance) {
+      best = index;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+function rangeForTextOffsets(root: HTMLElement, start: number, end: number) {
+  const startPos = locateOffset(root, start);
+  const endPos = locateOffset(root, end);
+  if (!startPos || !endPos) return null;
+  const range = document.createRange();
+  range.setStart(startPos.node, startPos.offset);
+  range.setEnd(endPos.node, endPos.offset);
+  return range;
+}
+
+function locateOffset(root: HTMLElement, target: number) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let seen = 0;
+  let last: Text | null = null;
+  let node = walker.nextNode();
+  while (node) {
+    last = node as Text;
+    const length = last.data.length;
+    if (target <= seen + length) {
+      return { node: last, offset: Math.max(0, target - seen) };
+    }
+    seen += length;
+    node = walker.nextNode();
+  }
+  if (last) return { node: last, offset: last.data.length };
+  return null;
+}
+
+function offsetWithin(root: HTMLElement, node: Node, offset: number) {
+  if (node.nodeType === Node.TEXT_NODE) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let seen = 0;
+    let current = walker.nextNode();
+    while (current) {
+      if (current === node) return seen + offset;
+      seen += current.textContent?.length ?? 0;
+      current = walker.nextNode();
+    }
+    return null;
+  }
+
+  if (!(node instanceof Element)) return null;
+  const child = node.childNodes[offset];
+  if (child) return offsetWithin(root, child, 0);
+  return root.textContent?.length ?? 0;
 }
 
 function closestParagraph(node: Node, article: HTMLElement) {

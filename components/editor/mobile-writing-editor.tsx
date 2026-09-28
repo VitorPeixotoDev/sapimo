@@ -4,35 +4,38 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { EditorContent, useEditor, useEditorState, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useDebouncedCallback } from "use-debounce";
-import { ArrowLeft, Bold, Italic, Loader2, Monitor, Type } from "lucide-react";
+import { ArrowLeft, Bold, Italic, Monitor, Type } from "lucide-react";
+import { DrawerStatusMenu } from "@/components/editor/drawer-status-menu";
+import { SaveStateLabel, type SaveState } from "@/components/editor/editor-status-bar";
 import { useManuscript } from "@/components/editor/manuscript-provider";
 import { ORIGINAIS_HREF } from "@/lib/dashboard/section";
 import {
   countWords,
   extractCountableText,
 } from "@/lib/db";
+import { useChapterCloudSave } from "@/lib/documents/chapter-autosave";
 import {
-  persistChapterContent,
   recalledChapterContent,
   rememberChapterContent,
   chapterHasLocalEdits,
 } from "@/lib/documents/chapter-cache";
+import { readLocalDraft } from "@/lib/documents/draft-storage";
+import type { DocumentStatus } from "@/lib/documents/status";
 import { EMPTY_DOCUMENT_CONTENT } from "@/lib/documents/types";
 import { stripInvalidAnnotationMarksFromJSON } from "@/lib/editor/annotation";
 import { addDailyWords, countManuscriptWords } from "@/lib/writing-activity";
 import type { ManuscriptNode } from "@/lib/manuscript/types";
-import { getChapterContent, updateOwnedDocument } from "@/src/actions/documents";
+import { updateOwnedDocument } from "@/src/actions/documents";
 import { cn } from "@/lib/utils";
-
-const AUTOSAVE_MS = 1500;
 
 export function MobileWritingEditor({
   documentId,
   initialTitle,
+  initialStatus,
 }: {
   documentId: string;
   initialTitle: string;
+  initialStatus: DocumentStatus;
 }) {
   const {
     nodes,
@@ -45,15 +48,18 @@ export function MobileWritingEditor({
   } = useManuscript();
   const chapters = useMemo(() => listChapters(nodes), [nodes]);
   const [title, setTitle] = useState(initialTitle);
-  const [saveState, setSaveState] = useState<"saved" | "saving" | "unsaved">("saved");
+  const [saveState, setSaveState] = useState<SaveState>("synced");
+  const { queueChapterSave, scheduleCloudSave, flushChapterSave } =
+    useChapterCloudSave(setSaveState, activeNodeId);
   const activeNodeIdRef = useRef(activeNodeId);
   const nodesRef = useRef(nodes);
   const saveActiveContentRef = useRef(saveActiveContent);
   const hydratedKeyRef = useRef<string | null>(null);
-  const dirtyRef = useRef(false);
-  const fetchedRef = useRef(new Set<string>());
   const lastTotalRef = useRef<number | null>(null);
   const titleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queueChapterSaveRef = useRef(queueChapterSave);
+  const scheduleCloudSaveRef = useRef(scheduleCloudSave);
+  const flushChapterSaveRef = useRef(flushChapterSave);
 
   useEffect(() => {
     activeNodeIdRef.current = activeNodeId;
@@ -67,19 +73,11 @@ export function MobileWritingEditor({
     saveActiveContentRef.current = saveActiveContent;
   }, [saveActiveContent]);
 
-  const persistChapter = useDebouncedCallback((chapterId: string, content: JSONContent) => {
-    setSaveState("saving");
-    void persistChapterContent(chapterId, content)
-      .then((result) => {
-        setSaveState(result?.ok === false ? "unsaved" : "saved");
-      })
-      .catch(() => setSaveState("unsaved"));
-  }, AUTOSAVE_MS);
-
-  const persistRef = useRef(persistChapter);
   useEffect(() => {
-    persistRef.current = persistChapter;
-  }, [persistChapter]);
+    queueChapterSaveRef.current = queueChapterSave;
+    scheduleCloudSaveRef.current = scheduleCloudSave;
+    flushChapterSaveRef.current = flushChapterSave;
+  }, [flushChapterSave, queueChapterSave, scheduleCloudSave]);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -98,13 +96,11 @@ export function MobileWritingEditor({
       },
     },
     onUpdate: ({ editor: current }) => {
-      dirtyRef.current = true;
-      setSaveState("unsaved");
       const json = current.getJSON();
       const chapterId = activeNodeIdRef.current;
       saveActiveContentRef.current(json);
       rememberChapterContent(chapterId, json, { dirty: true });
-      persistRef.current(chapterId, json);
+      queueChapterSaveRef.current(chapterId, json);
 
       const total = countManuscriptWords(nodesRef.current, {
         id: chapterId,
@@ -125,34 +121,9 @@ export function MobileWritingEditor({
 
   useEffect(() => {
     return registerCancelSave(() => {
-      persistRef.current.flush();
+      flushChapterSaveRef.current();
     });
   }, [registerCancelSave]);
-
-  useEffect(() => {
-    if (!editor) return;
-    const instance = editor;
-
-    function flush() {
-      if (!hydratedKeyRef.current || instance.isDestroyed) return;
-      persistRef.current.flush();
-      const json = instance.getJSON();
-      saveActiveContentRef.current(json);
-      void persistChapterContent(activeNodeIdRef.current, json);
-    }
-
-    function onVisibility() {
-      if (window.document.visibilityState === "hidden") flush();
-    }
-
-    window.addEventListener("pagehide", flush);
-    window.document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      flush();
-      window.removeEventListener("pagehide", flush);
-      window.document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [editor]);
 
   useEffect(() => {
     if (!editor) return;
@@ -161,15 +132,18 @@ export function MobileWritingEditor({
     if (hydratedKeyRef.current === hydrateKey) return;
 
     let cancelled = false;
-    dirtyRef.current = false;
     const activeContent = activeDocument?.content ?? EMPTY_DOCUMENT_CONTENT;
 
-    function applyContent(content: JSONContent) {
+    function applyContent(content: JSONContent, dirty = false) {
       if (cancelled || instance.isDestroyed) return;
       instance.commands.setContent(stripInvalidAnnotationMarksFromJSON(content), {
         emitUpdate: false,
       });
-      rememberChapterContent(activeNodeId, instance.getJSON());
+      rememberChapterContent(
+        activeNodeId,
+        instance.getJSON(),
+        dirty ? { dirty: true } : undefined,
+      );
       hydratedKeyRef.current = hydrateKey;
       lastTotalRef.current = countManuscriptWords(nodesRef.current, {
         id: activeNodeId,
@@ -177,23 +151,18 @@ export function MobileWritingEditor({
       });
     }
 
+    const draft = readLocalDraft(activeNodeId);
     const cached = recalledChapterContent(activeNodeId);
-    applyContent(cached ?? activeContent);
-    if (chapterHasLocalEdits(activeNodeId)) dirtyRef.current = true;
-
-    if (fetchedRef.current.has(hydrateKey)) {
-      return () => {
-        cancelled = true;
-      };
+    const dirty = Boolean(draft) || chapterHasLocalEdits(activeNodeId);
+    applyContent(draft?.content ?? cached ?? activeContent, dirty);
+    if (draft) {
+      setSaveState("local");
+      scheduleCloudSaveRef.current(activeNodeId, draft.content);
+    } else if (dirty) {
+      setSaveState("local");
+    } else {
+      setSaveState("synced");
     }
-
-    fetchedRef.current.add(hydrateKey);
-    void getChapterContent(activeNodeId).then((result) => {
-      if (cancelled || instance.isDestroyed || dirtyRef.current) return;
-      if (hydratedKeyRef.current !== hydrateKey) return;
-      if (!result.content) return;
-      applyContent(result.content);
-    });
 
     return () => {
       cancelled = true;
@@ -230,7 +199,7 @@ export function MobileWritingEditor({
 
   return (
     <div className="flex h-dvh min-h-dvh flex-col bg-linear-to-br from-paper via-paper to-ink/20">
-      <header className="flex items-center gap-2 border-b border-white/40 bg-white/55 px-3 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-lg">
+      <header className="relative z-30 flex items-center gap-2 border-b border-white/40 bg-white/55 px-3 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-lg">
         <Link
           href={ORIGINAIS_HREF}
           aria-label="Voltar aos originais"
@@ -253,15 +222,12 @@ export function MobileWritingEditor({
           aria-label="Título do original"
           className="min-w-0 flex-1 bg-transparent text-base font-medium tracking-tight text-ink outline-none"
         />
-        <span className="shrink-0 text-[11px] text-ink/45">
-          {saveState === "saving" ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : saveState === "unsaved" ? (
-            "Salvando"
-          ) : (
-            "Salvo"
-          )}
-        </span>
+        <SaveStateLabel state={saveState} />
+        <DrawerStatusMenu
+          documentId={documentId}
+          initialStatus={initialStatus}
+          onSave={() => flushChapterSaveRef.current()}
+        />
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">

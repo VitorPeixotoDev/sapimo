@@ -1,29 +1,42 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Loader2, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Loader2, Trash2 } from "lucide-react";
+import { DRAWER_ICONS } from "@/components/documents/drawer-icons";
+import { DOCUMENT_STATUS_OPTIONS, type DocumentStatus } from "@/lib/documents/status";
 import type { DocumentListItem } from "@/lib/documents/types";
+import { cn } from "@/lib/utils";
 
 export function OriginalCard({
   document: doc,
   deleting,
+  moving,
   disabled,
   onDelete,
+  onMove,
 }: {
   document: DocumentListItem;
   deleting: boolean;
+  moving?: boolean;
   disabled: boolean;
   onDelete: (doc: DocumentListItem) => Promise<void>;
+  onMove?: (doc: DocumentListItem, status: DocumentStatus) => Promise<void>;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
 
   return (
-    <article className="relative h-full rounded-3xl border border-white/50 bg-white/50 shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/70">
+    <article
+      className={cn(
+        "relative h-full rounded-3xl border border-white/50 bg-white/50 shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/70",
+        moveOpen && "z-20",
+      )}
+    >
       <Link
         href={`/editor/${doc.id}`}
-        className="flex h-full flex-col p-5 pr-14"
+        className={cn("flex h-full flex-col p-5", onMove ? "pr-28" : "pr-14")}
       >
         <span className="text-[11px] font-medium tracking-[0.2em] text-ink/50 uppercase">
           Original
@@ -40,19 +53,31 @@ export function OriginalCard({
         <span className="mt-5 block h-1 w-10 rounded-full bg-ink/20" />
       </Link>
 
-      <button
-        type="button"
-        onClick={() => setConfirming(true)}
-        disabled={disabled}
-        aria-label={`Excluir ${doc.title}`}
-        className="absolute top-3.5 right-3.5 inline-flex size-10 items-center justify-center rounded-2xl border border-white/50 bg-white/70 text-ink/70 shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white hover:text-rose-700 disabled:opacity-50"
-      >
-        {deleting ? (
-          <Loader2 className="size-4 animate-spin" />
-        ) : (
-          <Trash2 className="size-4" strokeWidth={1.6} />
-        )}
-      </button>
+      <div className="absolute top-3.5 right-3.5 flex items-start gap-1.5">
+        {onMove ? (
+          <MoveTextMenu
+            title={doc.title}
+            current={doc.status}
+            disabled={disabled}
+            pending={Boolean(moving)}
+            onOpenChange={setMoveOpen}
+            onMove={(status) => onMove(doc, status)}
+          />
+        ) : null}
+        <button
+          type="button"
+          onClick={() => setConfirming(true)}
+          disabled={disabled}
+          aria-label={`Excluir ${doc.title}`}
+          className="inline-flex size-10 items-center justify-center rounded-2xl border border-white/50 bg-white/70 text-ink/70 shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white hover:text-rose-700 disabled:opacity-50"
+        >
+          {deleting ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Trash2 className="size-4" strokeWidth={1.6} />
+          )}
+        </button>
+      </div>
 
       {confirming ? (
         <DeleteConfirmDialog
@@ -66,6 +91,100 @@ export function OriginalCard({
         />
       ) : null}
     </article>
+  );
+}
+
+function MoveTextMenu({
+  title,
+  current,
+  disabled,
+  pending,
+  onOpenChange,
+  onMove,
+}: {
+  title: string;
+  current: DocumentStatus;
+  disabled: boolean;
+  pending: boolean;
+  onOpenChange: (open: boolean) => void;
+  onMove: (status: DocumentStatus) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+
+  function setMenu(next: boolean) {
+    setOpen(next);
+    onOpenChange(next);
+  }
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const destinations = DOCUMENT_STATUS_OPTIONS.filter((option) => option.id !== current);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function onPointerDown(event: PointerEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setMenu(false);
+    }
+
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenu(false);
+    }
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        aria-label={`Mover ${title}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={listId}
+        disabled={disabled}
+        onClick={() => setMenu(!open)}
+        className="inline-flex size-10 items-center justify-center rounded-2xl border border-white/50 bg-white/70 text-ink/70 shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white hover:text-ink disabled:opacity-50"
+      >
+        {pending ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          <ArrowRightLeft className="size-4" strokeWidth={1.6} />
+        )}
+      </button>
+      {open ? (
+        <ul
+          id={listId}
+          role="menu"
+          aria-label={`Mover ${title}`}
+          className="absolute right-0 z-30 mt-2 w-64 rounded-2xl border border-white/60 bg-white/95 p-1.5 shadow-lg shadow-black/10 backdrop-blur-md"
+        >
+          {destinations.map((option) => {
+            const Icon = DRAWER_ICONS[option.id];
+            return (
+              <li key={option.id}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenu(false);
+                    void onMove(option.id);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-ink transition hover:bg-ink/5"
+                >
+                  <Icon className="size-4 shrink-0 text-ink/70" strokeWidth={1.5} />
+                  <span>{option.label}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 

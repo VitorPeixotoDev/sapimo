@@ -12,10 +12,12 @@ import {
   updateChapterContent as updateChapterContentRecord,
   updateManuscriptStructure as updateManuscriptStructureRecord,
   updateOwnedDocument as updateOwnedDocumentRecord,
+  updateOwnedDocumentStatus as updateOwnedDocumentStatusRecord,
   updateOwnedEditorPreferences as updateOwnedEditorPreferencesRecord,
   updateOwnedPlot as updateOwnedPlotRecord,
   updateOwnedWorkspace as updateOwnedWorkspaceRecord,
 } from "@/lib/documents/dal";
+import type { DocumentStatus } from "@/lib/documents/status";
 import type { LocalDocumentImport } from "@/lib/documents/types";
 import type { DocumentWorkspace } from "@/lib/documents/workspace";
 import type { EditorPreferences } from "@/lib/editor-preferences";
@@ -100,6 +102,18 @@ export async function updateChapterContent(
   }
 
   const ok = await updateChapterContentRecord(chapterId, payload, writtenOn);
+  return { ok };
+}
+
+export async function updateDocumentStatus(
+  documentId: string,
+  status: DocumentStatus,
+) {
+  const ok = await updateOwnedDocumentStatusRecord(documentId, status);
+  if (ok) {
+    revalidatePath("/dashboard");
+    revalidatePath(ORIGINAIS_HREF);
+  }
   return { ok };
 }
 

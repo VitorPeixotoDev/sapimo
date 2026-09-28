@@ -3,11 +3,9 @@
 import {
   useEffect,
   useId,
-  useRef,
   useState,
   useTransition,
   type ReactNode,
-  type UIEvent,
 } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -18,14 +16,17 @@ import {
   Loader2,
   MessageCircle,
   Settings2,
+  ShoppingCart,
   X,
 } from "lucide-react";
 import {
-  HighlightedParagraph,
   ReadingNoteCard,
   ReadingNoteComposer,
-  ReadingNoteToolbar,
 } from "@/components/dashboard/reading-note";
+import {
+  TastingKindleStage,
+  type KindleProgress,
+} from "@/components/dashboard/tasting-kindle";
 import { TastingRating } from "@/components/dashboard/tasting-rating";
 import { AuthorLink } from "@/components/dashboard/author-link";
 import { AuthorMark } from "@/components/dashboard/profile-link";
@@ -34,7 +35,6 @@ import { authorProfileHref } from "@/lib/authors/paths";
 import { MAX_TASTING_WORDS } from "@/lib/tasting/constants";
 import {
   clampFontStep,
-  estimatePageCount,
   DEFAULT_READING_PREFERENCES,
   getReadingTheme,
   loadReadingPreferences,
@@ -45,11 +45,7 @@ import {
   type ReadingPreferences,
   type ReadingThemeId,
 } from "@/lib/tasting/reader";
-import {
-  readSelectionAnchor,
-  selectionToolbarPoint,
-  type QuoteAnchor,
-} from "@/lib/tasting/highlights";
+import { type QuoteAnchor } from "@/lib/tasting/highlights";
 import type {
   TastingChapter,
   TastingComment,
@@ -76,6 +72,7 @@ export function TastingReader({
   const [quoteDraft, setQuoteDraft] = useState("");
   const [commentError, setCommentError] = useState<string>();
   const [pendingComment, startComment] = useTransition();
+  const [inCart, setInCart] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -83,6 +80,7 @@ export function TastingReader({
     void (async () => {
       setLoading(true);
       setError(undefined);
+      setInCart(false);
       const result = await getTastingChapter(chapterId);
       if (cancelled) return;
       if (!result.chapter) {
@@ -173,6 +171,8 @@ export function TastingReader({
         error={error}
         onClose={onClose}
         comments={commentsProps}
+        inCart={inCart}
+        onToggleCart={() => setInCart((value) => !value)}
       />
       <DesktopTastingDialog
         titleId={`${titleId}-desktop`}
@@ -188,6 +188,8 @@ export function TastingReader({
         error={error}
         onClose={onClose}
         comments={commentsProps}
+        inCart={inCart}
+        onToggleCart={() => setInCart((value) => !value)}
       />
     </>,
     document.body,
@@ -207,25 +209,25 @@ function MobileTastingReader({
   error,
   onClose,
   comments,
+  inCart,
+  onToggleCart,
 }: ReaderViewProps) {
+  const commentsAnchor = `${titleId}-comments`;
   const [prefs, setPrefs] = useState<ReadingPreferences>(
     DEFAULT_READING_PREFERENCES,
   );
   const [prefsReady, setPrefsReady] = useState(false);
   const [chrome, setChrome] = useState(true);
-  const [panel, setPanel] = useState<
-    "settings" | "notes" | "compose" | "inspect" | null
-  >(null);
-  const [progress, setProgress] = useState(0);
-  const [toolbar, setToolbar] = useState<{
-    top: number;
-    left: number;
-    below: boolean;
-  } | null>(null);
+  const [panel, setPanel] = useState<ReaderPanel>(null);
+  const [page, setPage] = useState(0);
+  const [pager, setPager] = useState<KindleProgress>({
+    page: 0,
+    total: 1,
+    ratio: 0,
+  });
   const [pendingNote, setPendingNote] = useState<QuoteAnchor | null>(null);
   const [openNoteId, setOpenNoteId] = useState<string | null>(null);
-  const dragged = useRef(false);
-  const articleRef = useRef<HTMLElement>(null);
+  const [jumpToken, setJumpToken] = useState(0);
 
   useEffect(() => {
     setPrefs(loadReadingPreferences());
@@ -238,87 +240,37 @@ function MobileTastingReader({
   }, [prefs, prefsReady]);
 
   useEffect(() => {
-    function syncToolbar() {
-      const article = articleRef.current;
-      if (!article || panel) {
-        setToolbar(null);
-        return;
-      }
-      const point = selectionToolbarPoint(article);
-      if (!point) {
-        setToolbar(null);
-        return;
-      }
-      const below = point.top < 88;
-      setToolbar({
-        top: below ? point.bottom : point.top,
-        left: Math.min(window.innerWidth - 24, Math.max(24, point.left)),
-        below,
-      });
-    }
+    setPage(0);
+  }, [chapterId]);
 
-    document.addEventListener("selectionchange", syncToolbar);
-    document.addEventListener("mouseup", syncToolbar);
-    document.addEventListener("touchend", syncToolbar);
-    return () => {
-      document.removeEventListener("selectionchange", syncToolbar);
-      document.removeEventListener("mouseup", syncToolbar);
-      document.removeEventListener("touchend", syncToolbar);
-    };
-  }, [panel]);
+  useEffect(() => {
+    if (jumpToken === 0) return;
+    if (pager.page < pager.total - 1) return;
+    document.getElementById(commentsAnchor)?.scrollIntoView({ block: "start" });
+  }, [jumpToken, pager.page, pager.total, commentsAnchor]);
 
   const theme = getReadingTheme(prefs.theme);
   const type = READING_FONT_STEPS[prefs.fontStep] ?? READING_FONT_STEPS[1];
-  const wordCount = chapter?.wordCount ?? 0;
-  const totalPages = estimatePageCount(wordCount);
-  const currentPage = Math.min(
-    totalPages,
-    Math.max(1, Math.round(progress * (totalPages - 1)) + 1),
-  );
+  const mineCount = comments.comments.filter((item) => item.own).length;
 
   function updatePrefs(patch: Partial<ReadingPreferences>) {
     setPrefs((current) => ({ ...current, ...patch }));
   }
 
-  function onScroll(event: UIEvent<HTMLDivElement>) {
-    dragged.current = true;
-    const node = event.currentTarget;
-    const max = node.scrollHeight - node.clientHeight;
-    setProgress(max <= 0 ? 1 : node.scrollTop / max);
-  }
-
-  function onPageClick() {
-    if (dragged.current) {
-      dragged.current = false;
-      return;
-    }
-    if (panel) {
-      setPanel(null);
-      return;
-    }
-    if (toolbar) return;
-    const selection = window.getSelection()?.toString();
-    if (selection) return;
-    setChrome((value) => !value);
-  }
-
-  function openNoteComposer() {
-    const article = articleRef.current;
-    if (!article) return;
-    const anchor = readSelectionAnchor(article);
-    if (!anchor) return;
-    window.getSelection()?.removeAllRanges();
-    setToolbar(null);
-    setPendingNote(anchor);
-    comments.onQuoteDraftChange("");
-    setChrome(false);
-    setPanel("compose");
+  function showAllComments() {
+    setPanel(null);
+    setChrome(true);
+    setPage(Math.max(0, pager.total - 1));
+    setJumpToken((value) => value + 1);
   }
 
   const openNote = comments.comments.find((item) => item.id === openNoteId);
   const highlightColor = theme.dark
     ? "rgba(212, 180, 74, 0.38)"
     : "rgba(243, 214, 123, 0.72)";
+  const selectionColor = theme.dark
+    ? "rgba(128, 168, 255, 0.42)"
+    : "rgba(64, 112, 214, 0.28)";
 
   return (
     <div
@@ -357,16 +309,23 @@ function MobileTastingReader({
             <div
               className="h-full rounded-full transition-[width] duration-150"
               style={{
-                width: `${Math.round(progress * 100)}%`,
+                width: `${Math.round(pager.ratio * 100)}%`,
                 backgroundColor: theme.foreground,
               }}
             />
           </div>
-          <p className="text-[11px] tracking-wide" style={{ color: theme.muted }}>
-            {Math.round(progress * 100)}%
-          </p>
-        </div>
-        <LibrarySaveButton chapterId={chapterId} saved={saved} tone="ghost" />
+        <p className="text-[11px] tracking-wide" style={{ color: theme.muted }}>
+          {Math.round(pager.ratio * 100)}%
+        </p>
+      </div>
+      <HeaderCommentButton
+        count={mineCount}
+        badgeBackground={theme.foreground}
+        badgeColor={theme.background}
+        onClick={() => setPanel("mine")}
+      />
+      <HeaderCartButton inCart={inCart} dark={theme.dark} onClick={() => setPanel("cart")} />
+      <LibrarySaveButton chapterId={chapterId} saved={saved} tone="ghost" />
         <button
           type="button"
           onClick={() => setPanel("settings")}
@@ -377,135 +336,73 @@ function MobileTastingReader({
         </button>
       </header>
 
-      <div
-        className="min-h-0 flex-1 overflow-y-auto px-[1.65rem] pt-24 pb-24"
-        onScroll={onScroll}
-        onClick={onPageClick}
-      >
-        {loading ? (
-          <div className="flex h-full items-center justify-center opacity-50">
-            <Loader2 className="size-5 animate-spin" />
-          </div>
-        ) : error ? (
-          <p className="pt-12 text-center text-base" style={{ color: theme.muted }}>
-            {error}
-          </p>
-        ) : (
-          <>
-            <h1
-              id={titleId}
-              className="text-center text-[1.65rem] leading-snug font-normal italic"
-            >
-              {title}
-            </h1>
-            {subtitle ? (
-              <p
-                className="mt-2 text-center text-sm italic"
-                style={{ color: theme.muted }}
-              >
-                {subtitle}
-              </p>
-            ) : null}
-            {authorId && authorName ? (
-              <Link
-                href={authorProfileHref(authorId)}
-                onClick={(event) => event.stopPropagation()}
-                aria-label={`Perfil de ${authorName}, autor`}
-                className="mx-auto mt-3 flex w-fit items-center gap-1.5 text-[13px] tracking-wide underline-offset-4 hover:underline"
-                style={{ color: theme.muted }}
-              >
-                {authorName}
-                <AuthorMark />
-              </Link>
-            ) : null}
-            <BookFlourish color={theme.muted} />
-            {chapter ? (
-              <article
-                ref={articleRef}
-                className={cn(
-                  "mx-auto max-w-152 hyphens-auto select-text",
-                  prefs.justify ? "text-justify" : "text-left",
-                )}
-                style={{
-                  fontSize: type.size,
-                  lineHeight: type.leading,
-                  fontWeight: prefs.theme === "bold" ? 500 : 400,
-                }}
-              >
-                {chapter.paragraphs.map((paragraph, index) =>
-                  paragraph === "* * *" ? (
-                    <p
-                      key={`${index}-break`}
-                      data-p={index}
-                      className="my-8 text-center indent-0 tracking-[0.45em] select-none"
-                      style={{ color: theme.muted }}
-                    >
-                      * * *
-                    </p>
-                  ) : (
-                    <p
-                      key={`${index}-${paragraph.slice(0, 24)}`}
-                      data-p={index}
-                      className={index === 0 ? "indent-0" : "indent-[1.6em]"}
-                    >
-                      <HighlightedParagraph
-                        text={paragraph}
-                        paragraphIndex={index}
-                        comments={comments.comments}
-                        highlightColor={highlightColor}
-                        onOpen={(id) => {
-                          window.getSelection()?.removeAllRanges();
-                          setToolbar(null);
-                          setOpenNoteId(id);
-                          setPanel("inspect");
-                        }}
-                      />
-                    </p>
-                  ),
-                )}
-              </article>
-            ) : null}
-            {chapter?.truncated ? (
-              <p
-                className="mt-10 text-center text-sm italic"
-                style={{ color: theme.muted }}
-              >
-                Primeiras {MAX_TASTING_WORDS.toLocaleString("pt-BR")} palavras.
-              </p>
-            ) : null}
-            {chapter ? (
-              <>
-                <TastingRating
-                  chapterId={chapterId}
-                  title={title}
-                  authorName={authorName}
-                  initialScore={chapter.rating}
-                  compact
-                />
-                <TastingComments
-                  fieldId="tasting-comment-mobile"
-                  scope="general"
-                  {...comments}
-                />
-              </>
-            ) : null}
-          </>
-        )}
-      </div>
-
-      <p
-        className="pointer-events-none absolute inset-x-0 bottom-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-[11px] tracking-widest"
-        style={{ color: theme.muted }}
-      >
-        {chapter ? currentPage : ""}
-      </p>
-
-      {toolbar && !panel ? (
-        <ReadingNoteToolbar
-          top={toolbar.top}
-          left={toolbar.left}
-          below={toolbar.below}
-          onNote={openNoteComposer}
+      {loading ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center opacity-50">
+          <Loader2 className="size-5 animate-spin" />
+        </div>
+      ) : error ? (
+        <p className="px-8 pt-28 text-center text-base" style={{ color: theme.muted }}>
+          {error}
+        </p>
+      ) : chapter ? (
+        <TastingKindleStage
+          key={chapterId}
+          className="px-[1.65rem] pt-[calc(4.75rem+env(safe-area-inset-top))] pb-[calc(2.75rem+env(safe-area-inset-bottom))]"
+          paragraphs={chapter.paragraphs}
+          comments={comments.comments}
+          openingKey={`${title}\n${subtitle}\n${authorName ?? ""}`}
+          renderOpening={(labelled) => (
+            <ReaderOpening
+              titleId={labelled ? titleId : undefined}
+              title={title}
+              subtitle={subtitle}
+              authorId={authorId}
+              authorName={authorName}
+              muted={theme.muted}
+            />
+          )}
+          ending={
+            <ReadingEnding
+              anchorId={commentsAnchor}
+              fieldId="tasting-comment-mobile"
+              chapterId={chapterId}
+              title={title}
+              authorName={authorName}
+              truncated={chapter.truncated}
+              rating={chapter.rating}
+              compactRating
+              comments={comments}
+            />
+          }
+          fontFamily={readingFontFamily()}
+          fontSize={type.size}
+          lineHeight={type.leading}
+          fontWeight={prefs.theme === "bold" ? 500 : 400}
+          justify={prefs.justify}
+          muted={theme.muted}
+          highlightColor={highlightColor}
+          selectionColor={selectionColor}
+          page={page}
+          suspended={panel !== null}
+          onPageChange={setPage}
+          onProgress={setPager}
+          onToggleChrome={() => {
+            if (panel) {
+              setPanel(null);
+              return;
+            }
+            setChrome((value) => !value);
+          }}
+          onOpenHighlight={(id) => {
+            setOpenNoteId(id);
+            setPanel("inspect");
+          }}
+          onComposeNote={(anchor) => {
+            setPendingNote(anchor);
+            comments.onQuoteDraftChange("");
+            setChrome(false);
+            setPanel("compose");
+          }}
         />
       ) : null}
 
@@ -529,52 +426,23 @@ function MobileTastingReader({
         </ReadingSheet>
       ) : null}
 
-      {panel === "compose" && pendingNote ? (
-        <ReadingSheet
-          title="Nota"
-          theme={theme}
-          onClose={() => {
-            setPanel(null);
-            setPendingNote(null);
-          }}
-        >
-          <ReadingNoteComposer
-            quote={pendingNote.quote}
-            draft={comments.quoteDraft}
-            error={comments.error}
-            pending={comments.pending}
-            panelBackground={theme.background}
-            foreground={theme.foreground}
-            muted={theme.muted}
-            onDraftChange={comments.onQuoteDraftChange}
-            onClose={() => {
-              setPanel(null);
-              setPendingNote(null);
-            }}
-            onSubmit={() =>
-              comments.onSubmitQuote(pendingNote, () => {
-                setPendingNote(null);
-                setPanel(null);
-              })
-            }
-          />
-        </ReadingSheet>
-      ) : null}
-
-      {panel === "inspect" && openNote ? (
-        <ReadingSheet
-          title="Nota"
-          theme={theme}
-          onClose={() => {
-            setPanel(null);
-            setOpenNoteId(null);
-          }}
-        >
-          <ul>
-            <ReadingNoteCard comment={openNote} muted={theme.muted} />
-          </ul>
-        </ReadingSheet>
-      ) : null}
+      <ReaderUtilitySheets
+        panel={panel}
+        theme={theme}
+        comments={comments}
+        title={title}
+        inCart={inCart}
+        pendingNote={pendingNote}
+        openNote={openNote}
+        fieldId="tasting-note-mobile"
+        onShowAll={showAllComments}
+        onToggleCart={onToggleCart}
+        onClose={() => {
+          setPanel(null);
+          setPendingNote(null);
+          setOpenNoteId(null);
+        }}
+      />
     </div>
   );
 }
@@ -754,7 +622,41 @@ function DesktopTastingDialog({
   error,
   onClose,
   comments,
+  inCart,
+  onToggleCart,
 }: ReaderViewProps & { authorImage: string | null }) {
+  const commentsAnchor = `${titleId}-comments`;
+  const paper = getReadingTheme("paper");
+  const [panel, setPanel] = useState<ReaderPanel>(null);
+  const [page, setPage] = useState(0);
+  const [pager, setPager] = useState<KindleProgress>({
+    page: 0,
+    total: 1,
+    ratio: 0,
+  });
+  const [pendingNote, setPendingNote] = useState<QuoteAnchor | null>(null);
+  const [openNoteId, setOpenNoteId] = useState<string | null>(null);
+  const [jumpToken, setJumpToken] = useState(0);
+  const mineCount = comments.comments.filter((item) => item.own).length;
+  const openNote = comments.comments.find((item) => item.id === openNoteId);
+
+  useEffect(() => {
+    setPage(0);
+    setPanel(null);
+  }, [chapterId]);
+
+  useEffect(() => {
+    if (jumpToken === 0) return;
+    if (pager.page < pager.total - 1) return;
+    document.getElementById(commentsAnchor)?.scrollIntoView({ block: "start" });
+  }, [jumpToken, pager.page, pager.total, commentsAnchor]);
+
+  function showAllComments() {
+    setPanel(null);
+    setPage(Math.max(0, pager.total - 1));
+    setJumpToken((value) => value + 1);
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 hidden items-center justify-center bg-ink/30 p-4 backdrop-blur-sm md:flex"
@@ -766,7 +668,7 @@ function DesktopTastingDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative flex max-h-[min(90dvh,52rem)] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/50 bg-[#f7f4ec] shadow-2xl shadow-black/20"
+        className="relative flex h-[min(90dvh,52rem)] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/50 bg-[#f7f4ec] shadow-2xl shadow-black/20"
       >
         <div className="flex items-start gap-3 border-b border-ink/10 px-6 py-5 sm:px-8">
           <div className="min-w-0 flex-1">
@@ -796,63 +698,94 @@ function DesktopTastingDialog({
               <p className="mt-1 text-sm text-ink/65">{subtitle}</p>
             ) : null}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar degustação"
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-2xl border border-white/50 bg-white/70 text-ink/70 shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white hover:text-ink"
-          >
-            <X className="size-4" strokeWidth={1.6} />
-          </button>
+          <div className="flex shrink-0 items-center">
+            <HeaderCommentButton
+              count={mineCount}
+              badgeBackground="#1c1c1e"
+              badgeColor="#f7f4ec"
+              onClick={() => setPanel("mine")}
+            />
+            <HeaderCartButton
+              inCart={inCart}
+              dark={false}
+              onClick={() => setPanel("cart")}
+            />
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fechar degustação"
+              className="ml-1 inline-flex size-10 shrink-0 items-center justify-center rounded-2xl border border-white/50 bg-white/70 text-ink/70 shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white hover:text-ink"
+            >
+              <X className="size-4" strokeWidth={1.6} />
+            </button>
+          </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6 sm:px-8 sm:py-7">
-          {loading ? (
-            <div className="flex items-center justify-center py-16 text-ink/50">
-              <Loader2 className="size-5 animate-spin" />
-            </div>
-          ) : error ? (
-            <p className="text-sm text-ink/70">{error}</p>
-          ) : chapter ? (
-            <>
-              <article className="space-y-4 text-[17px] leading-8 text-ink/90">
-                {chapter.paragraphs.map((paragraph, index) =>
-                  paragraph === "* * *" ? (
-                    <p
-                      key={`${index}-break`}
-                      className="py-2 text-center tracking-[0.4em] text-ink/40"
-                    >
-                      * * *
-                    </p>
-                  ) : (
-                    <p key={`${index}-${paragraph.slice(0, 24)}`}>{paragraph}</p>
-                  ),
-                )}
-              </article>
-              <TastingRating
+        {loading ? (
+          <div className="flex min-h-48 items-center justify-center text-ink/50">
+            <Loader2 className="size-5 animate-spin" />
+          </div>
+        ) : error ? (
+          <p className="px-8 py-10 text-sm text-ink/70">{error}</p>
+        ) : chapter ? (
+          <TastingKindleStage
+            key={chapterId}
+            className="px-8 pt-6 pb-10"
+            paragraphs={chapter.paragraphs}
+            comments={comments.comments}
+            ending={
+              <ReadingEnding
+                anchorId={commentsAnchor}
+                fieldId="tasting-comment-desktop"
                 chapterId={chapterId}
                 title={title}
                 authorName={authorName}
-                initialScore={chapter.rating}
+                truncated={chapter.truncated}
+                rating={chapter.rating}
+                comments={comments}
               />
-              <TastingComments
-                fieldId="tasting-comment-desktop"
-                scope="general"
-                {...comments}
-              />
-            </>
-          ) : null}
-        </div>
-
-        {chapter ? (
-          <p className="border-t border-ink/10 px-6 py-3 text-center text-[11px] tracking-wide text-ink/45 uppercase sm:px-8">
-            {chapter.wordCount.toLocaleString("pt-BR")}{" "}
-            {chapter.wordCount === 1 ? "palavra" : "palavras"}
-            {chapter.truncated
-              ? ` · primeiras ${MAX_TASTING_WORDS.toLocaleString("pt-BR")} palavras`
-              : ""}
-          </p>
+            }
+            fontFamily={readingFontFamily()}
+            fontSize="1.125rem"
+            lineHeight={1.75}
+            fontWeight={400}
+            justify
+            muted="rgba(59, 52, 41, 0.62)"
+            highlightColor="rgba(243, 214, 123, 0.72)"
+            selectionColor="rgba(64, 112, 214, 0.28)"
+            page={page}
+            suspended={panel !== null}
+            onPageChange={setPage}
+            onProgress={setPager}
+            onOpenHighlight={(id) => {
+              setOpenNoteId(id);
+              setPanel("inspect");
+            }}
+            onComposeNote={(anchor) => {
+              setPendingNote(anchor);
+              comments.onQuoteDraftChange("");
+              setPanel("compose");
+            }}
+          />
         ) : null}
+
+        <ReaderUtilitySheets
+          panel={panel}
+          theme={paper}
+          comments={comments}
+          title={title}
+          inCart={inCart}
+          pendingNote={pendingNote}
+          openNote={openNote}
+          fieldId="tasting-note-desktop"
+          onShowAll={showAllComments}
+          onToggleCart={onToggleCart}
+          onClose={() => {
+            setPanel(null);
+            setPendingNote(null);
+            setOpenNoteId(null);
+          }}
+        />
       </div>
     </div>
   );
@@ -870,6 +803,15 @@ type CommentsProps = {
   onSubmitQuote: (quote: QuoteAnchor, onDone: () => void) => void;
 };
 
+type ReaderPanel =
+  | "settings"
+  | "notes"
+  | "compose"
+  | "inspect"
+  | "mine"
+  | "cart"
+  | null;
+
 type ReaderViewProps = {
   titleId: string;
   title: string;
@@ -883,6 +825,8 @@ type ReaderViewProps = {
   error?: string;
   onClose: () => void;
   comments: CommentsProps;
+  inCart: boolean;
+  onToggleCart: () => void;
 };
 
 function TastingComments({
@@ -893,26 +837,60 @@ function TastingComments({
   onDraftChange,
   onSubmit,
   fieldId,
+  anchorId,
   scope = "general",
-}: CommentsProps & { fieldId: string; scope?: "general" | "passages" }) {
+  prominent = false,
+  plain = false,
+  onShowAll,
+}: CommentsProps & {
+  fieldId: string;
+  anchorId?: string;
+  scope?: "general" | "passages" | "all" | "mine";
+  prominent?: boolean;
+  plain?: boolean;
+  onShowAll?: () => void;
+}) {
   const items =
     scope === "passages"
       ? comments.filter((comment) => Boolean(comment.quote))
-      : comments.filter((comment) => !comment.quote);
-  const isPassages = scope === "passages";
+      : scope === "mine"
+        ? comments.filter((comment) => comment.own)
+        : scope === "all"
+          ? comments
+          : comments.filter((comment) => !comment.quote);
+  const showForm = scope === "general" || scope === "all";
+  const heading =
+    scope === "passages"
+      ? "Notas de trecho"
+      : scope === "mine"
+        ? null
+        : scope === "all"
+          ? "Comentários"
+          : "Comentário geral";
+  const empty =
+    scope === "passages"
+      ? "Selecione um trecho na leitura para deixar um comentário."
+      : scope === "mine"
+        ? "Você ainda não comentou este texto."
+        : "Ainda não há comentários nesta degustação.";
 
   return (
     <section
+      id={anchorId}
       onClick={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}
-      className="mt-8 border-t border-current/10 pt-6 md:mt-10 md:border-ink/10"
+      className={cn(
+        !plain && "mt-8 border-t border-current/10 pt-6 md:mt-10 md:border-ink/10",
+      )}
     >
-      <p className="text-[11px] font-medium tracking-[0.2em] text-current/45 uppercase md:text-ink/45">
-        {isPassages ? "Notas de trecho" : "Comentário geral"}
-      </p>
-      {isPassages ? null : (
+      {heading ? (
+        <p className="text-[11px] font-medium tracking-[0.2em] text-current/45 uppercase md:text-ink/45">
+          {heading}
+        </p>
+      ) : null}
+      {showForm ? (
         <form
-          className="mt-3"
+          className={heading ? "mt-3" : undefined}
           onSubmit={(event) => {
             event.preventDefault();
             onSubmit();
@@ -925,10 +903,14 @@ function TastingComments({
             id={fieldId}
             value={draft}
             onChange={(event) => onDraftChange(event.target.value)}
-            rows={3}
+            rows={prominent ? 4 : 3}
             maxLength={280}
             placeholder="Escreva um comentário geral sobre a obra"
-            className="w-full rounded-2xl border border-current/10 bg-white/40 px-4 py-3 text-sm outline-none placeholder:text-current/40 focus:border-current/25 md:border-white/50 md:bg-white/70 md:text-ink md:placeholder:text-ink/40 md:focus:border-ink/25 md:focus:ring-1 md:focus:ring-ink/15"
+            className={cn(
+              "w-full select-text rounded-2xl border border-current/10 bg-white/40 px-4 outline-none placeholder:text-current/40 focus:border-current/25 md:border-white/50 md:bg-white/70 md:text-ink md:placeholder:text-ink/40 md:focus:border-ink/25 md:focus:ring-1 md:focus:ring-ink/15",
+              prominent ? "py-4 text-xl leading-8" : "py-3 text-sm",
+            )}
+            style={{ userSelect: "text", WebkitUserSelect: "text" }}
           />
           <div className="mt-2 flex items-center justify-between gap-3">
             {error ? (
@@ -945,12 +927,15 @@ function TastingComments({
             </button>
           </div>
         </form>
-      )}
+      ) : null}
       {items.length === 0 ? (
-        <p className="mt-4 text-sm text-current/60 md:text-ink/60">
-          {isPassages
-            ? "Selecione um trecho na leitura para deixar uma nota."
-            : "Ainda não há comentários gerais nesta obra."}
+        <p
+          className={cn(
+            "text-current/60 md:text-ink/60",
+            prominent ? "mt-4 text-lg" : "mt-4 text-sm",
+          )}
+        >
+          {empty}
         </p>
       ) : (
         <ul className="mt-5 space-y-5">
@@ -959,10 +944,274 @@ function TastingComments({
               key={comment.id}
               comment={comment}
               muted="currentColor"
+              prominent={prominent}
             />
           ))}
         </ul>
       )}
+      {onShowAll ? (
+        <button
+          type="button"
+          onClick={onShowAll}
+          className="mt-6 flex h-12 w-full items-center justify-center rounded-2xl border border-current/15 text-base font-medium"
+        >
+          Ver todos os comentários
+        </button>
+      ) : null}
     </section>
   );
+}
+
+function ReaderOpening({
+  titleId,
+  title,
+  subtitle,
+  authorId,
+  authorName,
+  muted,
+}: {
+  titleId?: string;
+  title: string;
+  subtitle: string;
+  authorId?: string;
+  authorName?: string;
+  muted: string;
+}) {
+  return (
+    <>
+      <h1
+        id={titleId}
+        className="text-center text-[1.65rem] leading-snug font-normal italic"
+      >
+        {title}
+      </h1>
+      {subtitle ? (
+        <p className="mt-2 text-center text-sm italic" style={{ color: muted }}>
+          {subtitle}
+        </p>
+      ) : null}
+      {authorId && authorName ? (
+        <Link
+          href={authorProfileHref(authorId)}
+          aria-label={`Perfil de ${authorName}, autor`}
+          className="mx-auto mt-3 flex w-fit items-center gap-1.5 text-[13px] tracking-wide underline-offset-4 hover:underline"
+          style={{ color: muted }}
+        >
+          {authorName}
+          <AuthorMark />
+        </Link>
+      ) : null}
+      <BookFlourish color={muted} />
+    </>
+  );
+}
+
+function ReadingEnding({
+  anchorId,
+  fieldId,
+  chapterId,
+  title,
+  authorName,
+  truncated,
+  rating,
+  compactRating = false,
+  comments,
+}: {
+  anchorId: string;
+  fieldId: string;
+  chapterId: string;
+  title: string;
+  authorName?: string;
+  truncated: boolean;
+  rating: TastingChapter["rating"];
+  compactRating?: boolean;
+  comments: CommentsProps;
+}) {
+  return (
+    <>
+      {truncated ? (
+        <p className="pt-2 text-center text-sm italic">
+          Primeiras {MAX_TASTING_WORDS.toLocaleString("pt-BR")} palavras.
+        </p>
+      ) : null}
+      <TastingRating
+        chapterId={chapterId}
+        title={title}
+        authorName={authorName}
+        initialScore={rating}
+        compact={compactRating}
+      />
+      <TastingComments
+        fieldId={fieldId}
+        anchorId={anchorId}
+        scope="all"
+        prominent
+        {...comments}
+      />
+    </>
+  );
+}
+
+function HeaderCommentButton({
+  count,
+  badgeBackground,
+  badgeColor,
+  onClick,
+}: {
+  count: number;
+  badgeBackground: string;
+  badgeColor: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Seus comentários"
+      className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full"
+    >
+      <MessageCircle className="size-5" strokeWidth={1.6} />
+      {count > 0 ? (
+        <span
+          className="absolute top-1.5 right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-semibold"
+          style={{ backgroundColor: badgeBackground, color: badgeColor }}
+        >
+          {count > 9 ? "9+" : count}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+function HeaderCartButton({
+  inCart,
+  dark,
+  onClick,
+}: {
+  inCart: boolean;
+  dark: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={inCart ? "Obra no carrinho" : "Carrinho"}
+      className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full"
+      style={
+        dark
+          ? {
+              backgroundColor: "rgba(227, 197, 107, 0.22)",
+              color: "#f6e2a8",
+              boxShadow: "inset 0 0 0 1px rgba(243, 212, 138, 0.65)",
+            }
+          : {
+              backgroundColor: "#f3e2b0",
+              color: "#6f4e12",
+              boxShadow: "inset 0 0 0 1px rgba(176, 132, 46, 0.5)",
+            }
+      }
+    >
+      <ShoppingCart className="size-5" strokeWidth={1.7} />
+      {inCart ? (
+        <span
+          className="absolute top-2 right-2 size-2 rounded-full"
+          style={{ backgroundColor: dark ? "#f6e2a8" : "#9a6412" }}
+        />
+      ) : null}
+    </button>
+  );
+}
+
+function ReaderUtilitySheets({
+  panel,
+  theme,
+  comments,
+  title,
+  inCart,
+  pendingNote,
+  openNote,
+  fieldId,
+  onShowAll,
+  onToggleCart,
+  onClose,
+}: {
+  panel: ReaderPanel;
+  theme: ReturnType<typeof getReadingTheme>;
+  comments: CommentsProps;
+  title: string;
+  inCart: boolean;
+  pendingNote: QuoteAnchor | null;
+  openNote?: TastingComment;
+  fieldId: string;
+  onShowAll: () => void;
+  onToggleCart: () => void;
+  onClose: () => void;
+}) {
+  if (panel === "mine") {
+    return (
+      <ReadingSheet title="Seus comentários" theme={theme} onClose={onClose}>
+        <TastingComments
+          fieldId={fieldId}
+          scope="mine"
+          plain
+          onShowAll={onShowAll}
+          {...comments}
+        />
+      </ReadingSheet>
+    );
+  }
+
+  if (panel === "cart") {
+    return (
+      <ReadingSheet title="Carrinho" theme={theme} onClose={onClose}>
+        <p className="text-lg leading-snug">{title}</p>
+        <p className="mt-2 text-sm leading-relaxed" style={{ color: theme.muted }}>
+          A degustação é um trecho. A obra completa pode seguir no carrinho.
+        </p>
+        <button
+          type="button"
+          onClick={onToggleCart}
+          className="mt-5 flex h-12 w-full items-center justify-center rounded-full text-sm font-medium"
+          style={{
+            backgroundColor: inCart ? theme.foreground : "#e7c56b",
+            color: inCart ? theme.background : "#3b2a0a",
+          }}
+        >
+          {inCart ? "No carrinho" : "Adicionar ao carrinho"}
+        </button>
+      </ReadingSheet>
+    );
+  }
+
+  if (panel === "compose" && pendingNote) {
+    return (
+      <ReadingSheet title="Comentário" theme={theme} onClose={onClose}>
+        <ReadingNoteComposer
+          quote={pendingNote.quote}
+          draft={comments.quoteDraft}
+          error={comments.error}
+          pending={comments.pending}
+          panelBackground={theme.background}
+          foreground={theme.foreground}
+          muted={theme.muted}
+          onDraftChange={comments.onQuoteDraftChange}
+          onClose={onClose}
+          onSubmit={() => comments.onSubmitQuote(pendingNote, onClose)}
+        />
+      </ReadingSheet>
+    );
+  }
+
+  if (panel === "inspect" && openNote) {
+    return (
+      <ReadingSheet title="Comentário" theme={theme} onClose={onClose}>
+        <ul>
+          <ReadingNoteCard comment={openNote} muted={theme.muted} />
+        </ul>
+      </ReadingSheet>
+    );
+  }
+
+  return null;
 }

@@ -14,25 +14,46 @@ import { cn } from "@/lib/utils";
 export function HighlightedParagraph({
   text,
   paragraphIndex,
+  sourceOffset = 0,
   comments,
   highlightColor,
+  selection,
+  selectionColor,
   onOpen,
 }: {
   text: string;
   paragraphIndex: number;
+  sourceOffset?: number;
   comments: TastingComment[];
   highlightColor: string;
+  selection?: { start: number; end: number } | null;
+  selectionColor?: string;
   onOpen: (id: string) => void;
 }) {
-  const parts = splitHighlightedText(
-    text,
-    highlightsForParagraph(comments, paragraphIndex, text),
+  const parts = paintSelection(
+    splitHighlightedText(
+      text,
+      highlightsForParagraph(comments, paragraphIndex, text, sourceOffset),
+    ),
+    selection,
   );
 
   return (
     <>
-      {parts.map((part, index) =>
-        part.id ? (
+      {parts.map((part, index) => {
+        const marked = part.selected ? (
+          <span
+            data-live-selection=""
+            className="rounded-xs text-inherit"
+            style={{ backgroundColor: selectionColor ?? "rgba(64, 112, 214, 0.28)" }}
+          >
+            {part.text}
+          </span>
+        ) : (
+          part.text
+        );
+
+        return part.id ? (
           <mark
             key={`${part.id}-${index}`}
             data-comment={part.id}
@@ -42,16 +63,61 @@ export function HighlightedParagraph({
               onOpen(part.id!);
             }}
             className="cursor-pointer rounded-xs text-inherit"
-            style={{ backgroundColor: highlightColor }}
+            style={{ backgroundColor: part.selected ? undefined : highlightColor }}
           >
-            {part.text}
+            {marked}
           </mark>
         ) : (
-          <span key={`t-${index}`}>{part.text}</span>
-        ),
-      )}
+          <span key={`t-${index}`}>{marked}</span>
+        );
+      })}
     </>
   );
+}
+
+function paintSelection(
+  parts: { text: string; id?: string }[],
+  selection?: { start: number; end: number } | null,
+) {
+  if (!selection || selection.end <= selection.start) {
+    return parts.map((part) => ({ ...part, selected: false }));
+  }
+
+  const painted: { text: string; id?: string; selected: boolean }[] = [];
+  let cursor = 0;
+  for (const part of parts) {
+    const partStart = cursor;
+    const partEnd = cursor + part.text.length;
+    cursor = partEnd;
+    const from = Math.max(partStart, selection.start);
+    const to = Math.min(partEnd, selection.end);
+    if (to <= from) {
+      painted.push({ ...part, selected: false });
+      continue;
+    }
+    const localFrom = from - partStart;
+    const localTo = to - partStart;
+    if (localFrom > 0) {
+      painted.push({
+        text: part.text.slice(0, localFrom),
+        id: part.id,
+        selected: false,
+      });
+    }
+    painted.push({
+      text: part.text.slice(localFrom, localTo),
+      id: part.id,
+      selected: true,
+    });
+    if (localTo < part.text.length) {
+      painted.push({
+        text: part.text.slice(localTo),
+        id: part.id,
+        selected: false,
+      });
+    }
+  }
+  return painted;
 }
 
 export function ReadingNoteToolbar({
@@ -91,7 +157,7 @@ export function ReadingNoteToolbar({
             className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-medium text-white"
           >
             <NotebookPen className="size-4" strokeWidth={1.7} />
-            Nota
+            Comentar
           </button>
         </div>
         <span
@@ -182,15 +248,20 @@ export function ReadingNoteComposer({
 export function ReadingNoteCard({
   comment,
   muted,
+  prominent = false,
 }: {
   comment: TastingComment;
   muted: string;
+  prominent?: boolean;
 }) {
   return (
     <li>
       {comment.quote ? (
         <blockquote
-          className="border-l-4 pl-3 text-[13px] leading-relaxed italic"
+          className={cn(
+            "border-l-4 pl-3 leading-relaxed italic",
+            prominent ? "text-lg" : "text-[13px]",
+          )}
           style={{ borderColor: "#e3c56b", color: muted }}
         >
           {comment.quote}
@@ -203,7 +274,14 @@ export function ReadingNoteCard({
         author={comment.isAuthor}
         className={comment.quote ? "mt-2" : undefined}
       />
-      <p className="mt-1 text-sm leading-relaxed opacity-80">{comment.body}</p>
+      <p
+        className={cn(
+          "mt-1 leading-relaxed opacity-80",
+          prominent ? "text-lg" : "text-sm",
+        )}
+      >
+        {comment.body}
+      </p>
     </li>
   );
 }

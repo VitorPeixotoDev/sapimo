@@ -6,7 +6,7 @@ import { withShortcut } from "@/lib/editor/mod-key";
 import { formatWordCount } from "@/lib/writing-activity";
 import { cn } from "@/lib/utils";
 
-export type SaveState = "saved" | "saving" | "unsaved";
+export type SaveState = "synced" | "local" | "syncing" | "unsaved";
 
 export type WriterChrome = {
   canUndo: boolean;
@@ -14,6 +14,7 @@ export type WriterChrome = {
   undo: () => void;
   redo: () => void;
   saveState: SaveState;
+  flushSave: () => void;
   pageCount: number;
   currentPage: number;
   selectionWords: number;
@@ -29,10 +30,25 @@ export type WriterChrome = {
   onGoToPage: (page: number) => void;
 };
 
-function saveLabel(state: SaveState) {
-  if (state === "saving") return "A guardar…";
+export function saveStateLabel(state: SaveState) {
+  if (state === "local") return "Salvo localmente";
+  if (state === "syncing") return "A sincronizar…";
   if (state === "unsaved") return "Não guardado";
-  return "Guardado";
+  return "Sincronizado na nuvem ☁️";
+}
+
+function saveLabelClass(state: SaveState) {
+  if (state === "local" || state === "unsaved") return "text-amber-700";
+  if (state === "syncing") return "text-ink/45";
+  return "text-ink/55";
+}
+
+export function SaveStateLabel({ state }: { state: SaveState }) {
+  return (
+    <span className={cn("shrink-0 text-[11px] whitespace-nowrap", saveLabelClass(state))}>
+      {saveStateLabel(state)}
+    </span>
+  );
 }
 
 export function EditorStatusBar({ chrome }: { chrome: WriterChrome }) {
@@ -77,13 +93,8 @@ export function EditorStatusBar({ chrome }: { chrome: WriterChrome }) {
       </button>
 
       <span className="ml-auto flex items-center gap-1">
-        <span
-          className={cn(
-            chrome.saveState === "unsaved" && "text-amber-700",
-            chrome.saveState === "saving" && "text-ink/45",
-          )}
-        >
-          {saveLabel(chrome.saveState)}
+        <span className={saveLabelClass(chrome.saveState)}>
+          {saveStateLabel(chrome.saveState)}
         </span>
         <span className="h-4 w-px bg-ink/10" />
         {ZOOM_PRESETS.map((preset) => (
