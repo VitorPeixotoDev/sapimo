@@ -1,0 +1,1 @@
+ALTER TABLE "authorShopBooks" ADD COLUMN "priceCents" integer;

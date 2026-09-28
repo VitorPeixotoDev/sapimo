@@ -18,6 +18,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { AuthorPageData } from "../../lib/author-site/page-data";
 import { documentStatuses } from "../../lib/documents/status";
+import { shopChannelKinds } from "../../lib/shop/channels";
 import type { DocumentWorkspace } from "../../lib/documents/workspace";
 import type { EditorPreferences } from "../../lib/editor-preferences";
 import type { ManuscriptStructure } from "../../lib/manuscript/types";
@@ -175,6 +176,25 @@ export const documents = pgTable(
   (table) => [
     index("documents_userId_idx").on(table.userId),
     index("documents_userId_updatedAt_idx").on(table.userId, table.updatedAt),
+  ],
+);
+
+export const notes = pgTable(
+  "notes",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("notes_userId_updatedAt_idx").on(table.userId, table.updatedAt),
   ],
 );
 
@@ -480,4 +500,57 @@ export const authorSites = pgTable(
     updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
   },
   (table) => [uniqueIndex("authorSites_slug_idx").on(table.slug)],
+);
+
+export const authorShopBooks = pgTable(
+  "authorShopBooks",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    subtitle: text("subtitle"),
+    synopsis: text("synopsis").notNull().default(""),
+    pageCount: integer("pageCount"),
+    isbn: varchar("isbn", { length: 17 }),
+    priceCents: integer("priceCents"),
+    hasCover: boolean("hasCover").notNull().default(false),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("authorShopBooks_userId_updatedAt_idx").on(table.userId, table.updatedAt),
+  ],
+);
+
+export const authorShopCovers = pgTable("authorShopCovers", {
+  bookId: text("bookId")
+    .primaryKey()
+    .references(() => authorShopBooks.id, { onDelete: "cascade" }),
+  bytes: bytea("bytes").notNull(),
+  mime: varchar("mime", { length: 32 }).notNull(),
+  updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const authorShopChannels = pgTable(
+  "authorShopChannels",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    bookId: text("bookId")
+      .notNull()
+      .references(() => authorShopBooks.id, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 32, enum: shopChannelKinds }).notNull(),
+    url: text("url"),
+    whatsapp: varchar("whatsapp", { length: 16 }),
+    priceCents: integer("priceCents"),
+    position: integer("position").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("authorShopChannels_bookId_kind_idx").on(table.bookId, table.kind),
+  ],
 );

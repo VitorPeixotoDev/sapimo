@@ -14,6 +14,8 @@ import {
 import { WritingHeatmap } from "@/components/dashboard/writing-heatmap";
 import { clearLocalDocuments, listLocalDocuments } from "@/lib/db";
 import type { DocumentListItem } from "@/lib/documents/types";
+import { NOTES_DRAWER_ID, type NoteListItem } from "@/lib/notes/types";
+import { deleteOwnedNote } from "@/src/actions/notes";
 import { localDateKey, listDailyWords } from "@/lib/writing-activity";
 import {
   createOwnedDocument,
@@ -24,10 +26,14 @@ import { importOwnedDailyWords } from "@/src/actions/writing";
 
 export function OriginaisPanel({
   documents,
+  notes,
   dailyWords,
+  initialDrawer,
 }: {
   documents: DocumentListItem[];
+  notes: NoteListItem[];
   dailyWords: { date: string; words: number }[];
+  initialDrawer?: typeof NOTES_DRAWER_ID;
 }) {
   const router = useRouter();
   const [isCreating, setIsCreating] = useState(false);
@@ -129,6 +135,16 @@ export function OriginaisPanel({
     }
   }
 
+  async function handleDeleteNote(note: NoteListItem) {
+    setPendingId(note.id);
+    try {
+      const { ok } = await deleteOwnedNote(note.id);
+      if (ok) router.refresh();
+    } finally {
+      setPendingId(null);
+    }
+  }
+
   return (
     <>
     <div className="hidden min-h-0 flex-1 flex-col md:flex">
@@ -160,8 +176,11 @@ export function OriginaisPanel({
       <div className="pb-28">
         <Gaveteiro
           documents={documents}
+          notes={notes}
           pendingId={pendingId}
+          initialDrawer={initialDrawer}
           onDelete={handleDelete}
+          onDeleteNote={handleDeleteNote}
         />
       </div>
     </SectionFrame>
@@ -172,9 +191,12 @@ export function OriginaisPanel({
         dailyWords={dailyWords}
         isCreating={isCreating}
         isImporting={isImporting}
+        notes={notes}
+        initialDrawer={initialDrawer}
         pendingId={pendingId}
         onOpenPicker={handleOpenPicker}
         onDelete={handleDelete}
+        onDeleteNote={handleDeleteNote}
       />
       {pickerOpen ? (
         <TemplatePickerDialog

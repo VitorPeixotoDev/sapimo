@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   MessageCircle,
   PenLine,
+  Store,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -28,6 +29,7 @@ import type { LiteraryPreferences } from "@/lib/onboarding";
 import { cn } from "@/lib/utils";
 
 const PRESENCE_ICONS = {
+  loja: Store,
   clube: Users,
   painel: LayoutDashboard,
   comunidade: MessageCircle,
@@ -79,6 +81,7 @@ export function DashboardSidebar({
           : "w-full md:h-full md:w-72 md:border-r",
         (section === "biblioteca" ||
           section === "originais" ||
+          section === "loja" ||
           section === "clube" ||
           section === "painel" ||
           section === "comunidade" ||

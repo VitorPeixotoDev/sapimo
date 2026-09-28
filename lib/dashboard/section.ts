@@ -7,6 +7,7 @@ export type DashboardSection = (typeof DASHBOARD_SECTIONS)[number];
 export const BIBLIOTECA_HREF = "/dashboard";
 export const ORIGINAIS_HREF = "/dashboard/originais";
 export const SITE_HREF = "/dashboard/site";
+export const LOJA_HREF = "/dashboard/loja";
 export const CLUBE_HREF = "/dashboard/clube";
 export const PAINEL_HREF = "/dashboard/painel";
 export const COMUNIDADE_HREF = "/dashboard/comunidade";
@@ -14,6 +15,12 @@ export const CLUBES_HREF = "/dashboard/clubes";
 export const COMUNIDADES_HREF = "/dashboard/comunidades";
 
 export const PRESENCE_NAV = [
+  {
+    id: "loja",
+    href: LOJA_HREF,
+    label: "Loja do Autor",
+    hint: "Livros à venda",
+  },
   {
     id: "clube",
     href: CLUBE_HREF,
