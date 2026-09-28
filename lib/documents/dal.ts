@@ -3,6 +3,7 @@ import type { JSONContent } from "@tiptap/react";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { isDocumentStatus, type DocumentStatus } from "@/lib/documents/status";
 import {
   EMPTY_DOCUMENT_CONTENT,
   type DocumentListItem,
@@ -70,11 +71,13 @@ function toIso(value: Date) {
 function toListItem(row: {
   id: string;
   title: string;
+  status: unknown;
   updatedAt: Date;
 }): DocumentListItem {
   return {
     id: row.id,
     title: row.title,
+    status: asDocumentStatus(row.status),
     updatedAt: toIso(row.updatedAt),
   };
 }
@@ -159,6 +162,7 @@ export const listOwnedDocuments = cache(async (): Promise<DocumentListItem[]> =>
     .select({
       id: documents.id,
       title: documents.title,
+      status: documents.status,
       updatedAt: documents.updatedAt,
     })
     .from(documents)
@@ -175,6 +179,7 @@ export const getOwnedDocument = cache(
       .select({
         id: documents.id,
         title: documents.title,
+        status: documents.status,
         structure: documents.structure,
         plot: documents.plot,
         workspace: documents.workspace,
@@ -215,6 +220,7 @@ export const getOwnedDocument = cache(
     return {
       id: row.id,
       title: row.title,
+      status: asDocumentStatus(row.status),
       structure: {
         ...structure,
         activeNodeId: activeId ?? structure.activeNodeId,
@@ -278,6 +284,26 @@ export async function createOwnedDocument(
 
   await insertChapters(id, collectChapterRecords(manuscript.nodes));
   return id;
+}
+
+function asDocumentStatus(value: unknown): DocumentStatus {
+  return isDocumentStatus(value) ? value : "mesa_de_trabalho";
+}
+
+export async function updateOwnedDocumentStatus(docId: string, status: string) {
+  const userId = await requireUserId();
+  if (!DOCUMENT_ID_RE.test(docId) || !isDocumentStatus(status)) return false;
+
+  const [updated] = await db
+    .update(documents)
+    .set({
+      status,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(documents.id, docId), eq(documents.userId, userId)))
+    .returning({ id: documents.id });
+
+  return Boolean(updated);
 }
 
 export async function updateOwnedDocument(

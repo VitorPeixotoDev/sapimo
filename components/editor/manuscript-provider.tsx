@@ -4,7 +4,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -34,9 +33,9 @@ import {
   type ManuscriptDocumentNode,
   type ManuscriptNode,
 } from "@/lib/manuscript";
+import { readLocalDraft } from "@/lib/documents/draft-storage";
 import {
   getChapterContent,
-  updateChapterContent,
   updateManuscriptStructure,
 } from "@/src/actions/documents";
 import { setChapterTasting, setSectionTasting } from "@/src/actions/tasting";
@@ -46,10 +45,7 @@ import {
   rememberChapterContent,
   recalledChapterContent,
   chapterHasLocalEdits,
-  toPlainJSONContent,
 } from "@/lib/documents/chapter-cache";
-import { localDateKey } from "@/lib/writing-activity";
-import { stripInvalidAnnotationMarksFromJSON } from "@/lib/editor/annotation";
 
 type ManuscriptContextValue = {
   nodes: ManuscriptNode[];
@@ -75,7 +71,7 @@ type ManuscriptContextValue = {
     available: boolean,
   ) => Promise<{ ok: boolean; tasting: boolean; error?: string; truncated?: boolean }>;
   registerContentSource: (source: () => JSONContent) => () => void;
-  registerCancelSave: (cancel: () => void) => () => void;
+  registerCancelSave: (cancel: () => void | Promise<void>) => () => void;
 };
 
 const ManuscriptContext = createContext<ManuscriptContextValue | null>(null);
@@ -98,7 +94,7 @@ export function ManuscriptProvider({
   );
   const manuscriptRef = useRef(manuscript);
   const contentSourceRef = useRef<(() => JSONContent) | null>(null);
-  const cancelSaveRef = useRef<(() => void) | null>(null);
+  const cancelSaveRef = useRef<(() => void | Promise<void>) | null>(null);
   const loadedChaptersRef = useRef(new Set(Object.keys(document.chapters)));
   const selectGenerationRef = useRef(0);
   const [tastingChapterIds, setTastingChapterIds] = useState(
@@ -111,10 +107,6 @@ export function ManuscriptProvider({
     },
     [document.id],
   );
-
-  const persistChapter = useCallback((chapterId: string, content: JSONContent) => {
-    persistChapterContent(chapterId, content);
-  }, []);
 
   const flushCurrent = useCallback(() => {
     const current = manuscriptRef.current;
@@ -131,10 +123,6 @@ export function ManuscriptProvider({
     (nodeId: string) => {
       cancelSaveRef.current?.();
       const flushed = flushCurrent();
-      const currentActive = getActiveDocument(flushed);
-      if (currentActive) {
-        persistChapter(currentActive.id, currentActive.content);
-      }
 
       if (nodeId === flushed.activeNodeId) {
         manuscriptRef.current = flushed;
@@ -146,9 +134,14 @@ export function ManuscriptProvider({
       const next: ManuscriptContent = { ...flushed, activeNodeId: nodeId };
       persistStructure(next);
 
-      if (loadedChaptersRef.current.has(nodeId)) {
-        manuscriptRef.current = next;
-        setManuscript(next);
+      const draft = readLocalDraft(nodeId);
+      const cached = recalledChapterContent(nodeId);
+      if (draft || cached || loadedChaptersRef.current.has(nodeId)) {
+        loadedChaptersRef.current.add(nodeId);
+        const content = draft?.content ?? cached;
+        const hydrated = content ? updateNodeContent(next, nodeId, content) : next;
+        manuscriptRef.current = hydrated;
+        setManuscript(hydrated);
         return;
       }
 
@@ -157,11 +150,13 @@ export function ManuscriptProvider({
         if (selectGenerationRef.current !== generation) return;
 
         loadedChaptersRef.current.add(nodeId);
-        const cached = recalledChapterContent(nodeId);
+        const localDraft = readLocalDraft(nodeId);
+        const remembered = recalledChapterContent(nodeId);
         const incoming =
-          chapterHasLocalEdits(nodeId) && cached
-            ? cached
-            : (result.content ?? cached);
+          localDraft?.content ??
+          (chapterHasLocalEdits(nodeId) && remembered
+            ? remembered
+            : (result.content ?? remembered));
         const hydrated = incoming
           ? updateNodeContent(next, nodeId, incoming)
           : next;
@@ -169,7 +164,7 @@ export function ManuscriptProvider({
         setManuscript(hydrated);
       })();
     },
-    [flushCurrent, persistChapter, persistStructure],
+    [flushCurrent, persistStructure],
   );
 
   const saveActiveContent = useCallback((content: JSONContent) => {
@@ -186,10 +181,6 @@ export function ManuscriptProvider({
     (folderId: string | null) => {
       cancelSaveRef.current?.();
       const flushed = flushCurrent();
-      const currentActive = getActiveDocument(flushed);
-      if (currentActive) {
-        persistChapter(currentActive.id, currentActive.content);
-      }
 
       const created = addDocumentNode(flushed, folderId);
       if (!created) return null;
@@ -200,16 +191,12 @@ export function ManuscriptProvider({
       persistStructure(created.manuscript);
       return created.node.id;
     },
-    [flushCurrent, persistChapter, persistStructure],
+    [flushCurrent, persistStructure],
   );
 
   const addSection = useCallback(() => {
     cancelSaveRef.current?.();
     const flushed = flushCurrent();
-    const currentActive = getActiveDocument(flushed);
-    if (currentActive) {
-      persistChapter(currentActive.id, currentActive.content);
-    }
 
     const created = addFolderNode(flushed);
     if (!created) return null;
@@ -219,7 +206,7 @@ export function ManuscriptProvider({
     setManuscript(created.manuscript);
     persistStructure(created.manuscript);
     return created.folder.id;
-  }, [flushCurrent, persistChapter, persistStructure]);
+  }, [flushCurrent, persistStructure]);
 
   const moveNode = useCallback(
     (nodeId: string, parentId: string | null, index: number) => {
@@ -303,28 +290,22 @@ export function ManuscriptProvider({
       manuscriptRef.current = flushed;
       setManuscript(flushed);
       content = findDocumentNode(flushed.nodes, chapterId)?.content;
-    } else if (chapterHasLocalEdits(chapterId)) {
-      content = recalledChapterContent(chapterId);
+    } else {
+      content =
+        readLocalDraft(chapterId)?.content ??
+        (chapterHasLocalEdits(chapterId) ? recalledChapterContent(chapterId) : undefined);
     }
 
     if (!content) return;
-
-    const json = toPlainJSONContent(content);
-    if (!json) return;
-    const sanitized = stripInvalidAnnotationMarksFromJSON(json);
-    rememberChapterContent(chapterId, sanitized, { dirty: true });
-    await updateChapterContent(
-      chapterId,
-      JSON.stringify(sanitized),
-      localDateKey(),
-    );
+    await persistChapterContent(chapterId, content);
   }, [flushCurrent]);
 
   const setChapterAvailableForTasting = useCallback(
     async (chapterId: string, available: boolean) => {
-      cancelSaveRef.current?.();
+      const activeSave = cancelSaveRef.current?.();
       if (available) {
-        await persistLatestChapter(chapterId);
+        if (activeSave) await activeSave;
+        else await persistLatestChapter(chapterId);
       }
 
       const result = await setChapterTasting(chapterId, available);
@@ -343,11 +324,14 @@ export function ManuscriptProvider({
 
   const setSectionAvailableForTasting = useCallback(
     async (folderId: string, available: boolean) => {
-      cancelSaveRef.current?.();
+      const activeId = manuscriptRef.current.activeNodeId;
+      const activeSave = cancelSaveRef.current?.();
       if (available) {
+        if (activeSave) await activeSave;
         const folder = findFolder(manuscriptRef.current.nodes, folderId);
         const childIds = folder ? collectDocumentIds(folder.children) : [];
         for (const childId of childIds) {
+          if (activeSave && childId === activeId) continue;
           await persistLatestChapter(childId);
         }
       }
@@ -375,7 +359,7 @@ export function ManuscriptProvider({
     };
   }, []);
 
-  const registerCancelSave = useCallback((cancel: () => void) => {
+  const registerCancelSave = useCallback((cancel: () => void | Promise<void>) => {
     cancelSaveRef.current = cancel;
     return () => {
       if (cancelSaveRef.current === cancel) {
@@ -383,29 +367,6 @@ export function ManuscriptProvider({
       }
     };
   }, []);
-
-  useEffect(() => {
-    function onLeave() {
-      const latest = flushCurrent();
-      const active = getActiveDocument(latest);
-      if (active) {
-        persistChapterContent(active.id, active.content);
-      }
-    }
-
-    function onVisibility() {
-      if (globalThis.document.visibilityState === "hidden") onLeave();
-    }
-
-    window.addEventListener("pagehide", onLeave);
-    window.document.addEventListener("visibilitychange", onVisibility);
-
-    return () => {
-      window.removeEventListener("pagehide", onLeave);
-      window.document.removeEventListener("visibilitychange", onVisibility);
-      onLeave();
-    };
-  }, [document.id, flushCurrent]);
 
   const activeDocument = getActiveDocument(manuscript);
   const templateName = getProjectTemplate(manuscript.templateId)?.name;

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { EditorContent, useEditor, useEditorState, type Editor, type JSONContent } from "@tiptap/react";
-import { useDebouncedCallback } from "use-debounce";
 import TextAlign from "@tiptap/extension-text-align";
 import { TextStyleKit } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
@@ -47,16 +46,16 @@ import {
   collectAnnotations,
   ensureSelectionAnnotation,
   stripInvalidAnnotationMarksFromJSON,
-  transactionTouchesAnnotations,
   ANNOTATION_SIDEBAR_WIDTH,
   type AnnotationRecord,
 } from "@/lib/editor/annotation";
+import { useChapterCloudSave } from "@/lib/documents/chapter-autosave";
 import {
-  persistChapterContent,
   recalledChapterContent,
   rememberChapterContent,
   chapterHasLocalEdits,
 } from "@/lib/documents/chapter-cache";
+import { readLocalDraft } from "@/lib/documents/draft-storage";
 import {
   Literary,
   SceneBreak,
@@ -88,7 +87,6 @@ import {
 } from "@/lib/spellcheck/spellcheck-extension";
 import { cn } from "@/lib/utils";
 import { addDailyWords, countManuscriptWords } from "@/lib/writing-activity";
-import { getChapterContent } from "@/src/actions/documents";
 import { toPublisherHtml } from "@/lib/editor/publisher";
 import {
   applySapienteCollapsed,
@@ -102,7 +100,6 @@ import {
   subscribeDocumentWorkspace,
 } from "@/lib/documents/workspace-store";
 
-const CHAPTER_AUTOSAVE_MS = 1500;
 const EMPTY_ANNOTATIONS: AnnotationRecord[] = [];
 
 function passageAround(editor: Editor, from: number, to: number) {
@@ -140,7 +137,9 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
     context: string;
   } | null>(null);
   const [sapienteOpen, setSapienteOpen] = useState(false);
-  const [saveState, setSaveState] = useState<SaveState>("saved");
+  const [saveState, setSaveState] = useState<SaveState>("synced");
+  const { queueChapterSave, scheduleCloudSave, flushChapterSave } =
+    useChapterCloudSave(setSaveState, activeNodeId);
   const [zoom, setZoom] = useState<ZoomValue>("fit");
   const [currentPage, setCurrentPage] = useState(1);
   const [findOpen, setFindOpen] = useState(false);
@@ -179,24 +178,15 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
     activeNodeIdRef.current = activeNodeId;
   }, [activeNodeId]);
 
-  const persistChapter = useDebouncedCallback(
-    (chapterId: string, content: JSONContent) => {
-      setSaveState("saving");
-      void persistChapterContent(chapterId, content)
-        .then((result) => {
-          setSaveState(result?.ok === false ? "unsaved" : "saved");
-        })
-        .catch(() => setSaveState("unsaved"));
-    },
-    CHAPTER_AUTOSAVE_MS,
-  );
-  const persistChapterRef = useRef(persistChapter);
+  const queueChapterSaveRef = useRef(queueChapterSave);
+  const scheduleCloudSaveRef = useRef(scheduleCloudSave);
+  const flushChapterSaveRef = useRef(flushChapterSave);
 
   useEffect(() => {
-    persistChapterRef.current = persistChapter;
-  }, [persistChapter]);
-  const fetchedChaptersRef = useRef(new Set<string>());
-  const dirtyRef = useRef(false);
+    queueChapterSaveRef.current = queueChapterSave;
+    scheduleCloudSaveRef.current = scheduleCloudSave;
+    flushChapterSaveRef.current = flushChapterSave;
+  }, [flushChapterSave, queueChapterSave, scheduleCloudSave]);
 
   const editor = useEditor(
     {
@@ -235,20 +225,12 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
           lang: "pt-BR",
         },
       },
-      onUpdate: ({ editor: currentEditor, transaction }) => {
-        dirtyRef.current = true;
-        setSaveState("unsaved");
+      onUpdate: ({ editor: currentEditor }) => {
         const json = currentEditor.getJSON();
         const chapterId = activeNodeIdRef.current;
         saveActiveContentRef.current(json);
         rememberChapterContent(chapterId, json, { dirty: true });
-
-        if (transactionTouchesAnnotations(transaction)) {
-          persistChapterRef.current.cancel();
-          persistChapterContent(chapterId, json);
-        } else {
-          persistChapterRef.current(chapterId, json);
-        }
+        queueChapterSaveRef.current(chapterId, json);
 
         const collapsed = sapienteBriefingCollapsed(json);
         if (collapsed !== null) {
@@ -384,44 +366,7 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
 
   useEffect(() => {
     hydratedIdRef.current = null;
-    fetchedChaptersRef.current = new Set();
   }, [docId]);
-
-  useEffect(() => {
-    if (!editor) return;
-    return () => {
-      persistChapterRef.current.flush();
-      if (hydratedIdRef.current && !editor.isDestroyed) {
-        const json = editor.getJSON();
-        saveActiveContentRef.current(json);
-        persistChapterContent(activeNodeIdRef.current, json);
-      }
-    };
-  }, [docId, editor]);
-
-  useEffect(() => {
-    if (!editor) return;
-    const instance = editor;
-
-    function onLeave() {
-      if (!hydratedIdRef.current || instance.isDestroyed) return;
-      persistChapterRef.current.flush();
-      const json = instance.getJSON();
-      saveActiveContentRef.current(json);
-      persistChapterContent(activeNodeIdRef.current, json);
-    }
-
-    function onVisibility() {
-      if (window.document.visibilityState === "hidden") onLeave();
-    }
-
-    window.addEventListener("pagehide", onLeave);
-    window.document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      window.removeEventListener("pagehide", onLeave);
-      window.document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [editor]);
 
   useEffect(() => {
     if (!editor) return;
@@ -430,9 +375,8 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
     if (hydratedIdRef.current === hydrateKey) return;
 
     let cancelled = false;
-    dirtyRef.current = false;
 
-    function applyContent(content: JSONContent) {
+    function applyContent(content: JSONContent, dirty = false) {
       if (cancelled || instance.isDestroyed) return;
       instance.commands.setContent(stripInvalidAnnotationMarksFromJSON(content), {
         emitUpdate: false,
@@ -444,7 +388,11 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
       ) {
         instance.commands.setTextSelection(1);
       }
-      rememberChapterContent(activeNodeId, instance.getJSON());
+      rememberChapterContent(
+        activeNodeId,
+        instance.getJSON(),
+        dirty ? { dirty: true } : undefined,
+      );
       hydratedIdRef.current = hydrateKey;
       lastTotalRef.current = countManuscriptWords(nodesRef.current, {
         id: activeNodeId,
@@ -465,24 +413,18 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
       return content;
     }
 
+    const draft = readLocalDraft(activeNodeId);
     const cached = recalledChapterContent(activeNodeId);
-    applyContent(withStoredCollapsed(cached ?? activeContent));
-    if (chapterHasLocalEdits(activeNodeId)) dirtyRef.current = true;
-
-    const shouldFetch = !fetchedChaptersRef.current.has(hydrateKey);
-    if (!shouldFetch) return () => {
-      cancelled = true;
-    };
-
-    fetchedChaptersRef.current.add(hydrateKey);
-    void getChapterContent(activeNodeId).then((result) => {
-      if (cancelled || instance.isDestroyed || dirtyRef.current) return;
-      if (hydratedIdRef.current !== hydrateKey) return;
-      if (!result.content) return;
-
-      const next = withStoredCollapsed(result.content);
-      applyContent(next);
-    });
+    const dirty = Boolean(draft) || chapterHasLocalEdits(activeNodeId);
+    applyContent(withStoredCollapsed(draft?.content ?? cached ?? activeContent), dirty);
+    if (draft) {
+      setSaveState("local");
+      scheduleCloudSaveRef.current(activeNodeId, draft.content);
+    } else if (dirty) {
+      setSaveState("local");
+    } else {
+      setSaveState("synced");
+    }
 
     return () => {
       cancelled = true;
@@ -496,7 +438,7 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
 
   useEffect(() => {
     return registerCancelSave(() => {
-      persistChapterRef.current.flush();
+      flushChapterSaveRef.current();
     });
   }, [registerCancelSave]);
 
@@ -636,6 +578,7 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
       undo: () => editor.chain().focus().undo().run(),
       redo: () => editor.chain().focus().redo().run(),
       saveState,
+      flushSave: () => flushChapterSaveRef.current(),
       pageCount,
       currentPage,
       selectionWords,

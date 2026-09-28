@@ -1,0 +1,1 @@
+ALTER TABLE "documents" ADD COLUMN "status" varchar(32) DEFAULT 'mesa_de_trabalho' NOT NULL;

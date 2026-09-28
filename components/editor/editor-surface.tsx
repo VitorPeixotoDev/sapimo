@@ -35,15 +35,17 @@ export function EditorSurface({
       <MobileWritingEditor
         documentId={document.id}
         initialTitle={document.title}
+        initialStatus={document.status}
       />
     );
   }
 
   return (
-    <EditorShell
-      docId={document.id}
-      initialTitle={document.title}
-      initialContent={fromStoredManuscript(document.structure, document.chapters)}
+      <EditorShell
+        docId={document.id}
+        initialTitle={document.title}
+        initialStatus={document.status}
+        initialContent={fromStoredManuscript(document.structure, document.chapters)}
       initialWorkspace={document.workspace}
       userMenu={userMenu}
     >

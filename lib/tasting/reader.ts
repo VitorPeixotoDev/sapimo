@@ -124,7 +124,3 @@ export function saveReadingPreferences(prefs: ReadingPreferences) {
 export function readingFontFamily() {
   return 'var(--font-eb-garamond), "Palatino Linotype", Palatino, serif';
 }
-
-export function estimatePageCount(wordCount: number) {
-  return Math.max(1, Math.ceil(wordCount / 170));
-}

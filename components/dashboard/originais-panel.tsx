@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { FileText, Loader2, Plus } from "lucide-react";
-import { OriginalCard } from "@/components/dashboard/original-card";
+import { Loader2, Plus } from "lucide-react";
+import { Gaveteiro } from "@/components/dashboard/gaveteiro";
 import { OriginaisMobile } from "@/components/dashboard/originais-mobile";
 import { SectionFrame } from "@/components/dashboard/section-frame";
 import {
@@ -155,31 +155,15 @@ export function OriginaisPanel({
       }
     >
       {isImporting ? (
-        <p className="text-sm text-ink/60">Sincronizando textos locais…</p>
-      ) : documents.length === 0 ? (
-        <div className="mb-28 flex flex-col items-center justify-center rounded-3xl border border-white/50 bg-white/50 px-6 py-20 text-center shadow-sm shadow-black/5 backdrop-blur-md">
-          <FileText className="size-8 text-ink/35" strokeWidth={1.4} />
-          <p className="mt-4 text-base font-medium text-ink">
-            Nenhum original ainda
-          </p>
-          <p className="mt-1 max-w-sm text-sm leading-relaxed text-ink/65">
-            Crie o primeiro texto para abrir o editor com a estrutura já pronta.
-          </p>
-        </div>
-      ) : (
-        <ul className="grid gap-3 pb-28 sm:grid-cols-2">
-          {documents.map((doc) => (
-            <li key={doc.id}>
-              <OriginalCard
-                document={doc}
-                deleting={pendingId === doc.id}
-                disabled={pendingId !== null}
-                onDelete={handleDelete}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
+        <p className="mb-4 text-sm text-ink/60">Sincronizando textos locais…</p>
+      ) : null}
+      <div className="pb-28">
+        <Gaveteiro
+          documents={documents}
+          pendingId={pendingId}
+          onDelete={handleDelete}
+        />
+      </div>
     </SectionFrame>
       </div>
     </div>
