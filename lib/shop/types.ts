@@ -26,6 +26,11 @@ export type ShopBook = {
   channels: ShopChannel[];
 };
 
+export type CatalogShopBook = ShopBook & {
+  authorId: string;
+  authorName: string;
+};
+
 export type ShopCoverInput =
   | { type: "keep" }
   | { type: "remove" }

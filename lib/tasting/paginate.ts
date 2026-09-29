@@ -49,14 +49,14 @@ export function layoutKindlePages({
         break;
       }
 
-      if (slices.length > 0) {
-        breakPage();
-        continue;
+      const room = Math.max(1, slices.length === 0 ? remaining() : budget);
+      const count = charsThatFit(rest, room, (sample) => measure(sample, index, offset));
+      if (count <= 0) {
+        if (slices.length > 0 || used > 0) {
+          breakPage();
+          continue;
+        }
       }
-
-      const count = charsThatFit(rest, Math.max(1, budget), (sample) =>
-        measure(sample, index, offset),
-      );
       const cut = count > 0 ? snapToWord(rest, count) : forceAdvance(rest);
       const piece = rest.slice(0, Math.max(1, cut));
       slices.push({

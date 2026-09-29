@@ -349,7 +349,7 @@ function MobileTastingReader({
       ) : chapter ? (
         <TastingKindleStage
           key={chapterId}
-          className="px-[1.65rem] pt-[calc(4.75rem+env(safe-area-inset-top))] pb-[calc(2.75rem+env(safe-area-inset-bottom))]"
+          className="px-0 pt-[calc(4.75rem+env(safe-area-inset-top))] pb-[calc(2.75rem+env(safe-area-inset-bottom))]"
           paragraphs={chapter.paragraphs}
           comments={comments.comments}
           openingKey={`${title}\n${subtitle}\n${authorName ?? ""}`}
@@ -736,7 +736,7 @@ function DesktopTastingDialog({
         ) : chapter ? (
           <TastingKindleStage
             key={chapterId}
-            className="px-8 pt-6 pb-10"
+            className="px-0 pt-6 pb-10"
             paragraphs={chapter.paragraphs}
             comments={comments.comments}
             ending={

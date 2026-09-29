@@ -13,6 +13,7 @@ import { EditorBubbleMenu } from "@/components/editor/editor-bubble-menu";
 import { FindReplaceBar } from "@/components/editor/find-replace-bar";
 import { LexiconDialog } from "@/components/editor/lexicon-dialog";
 import { useManuscript } from "@/components/editor/manuscript-provider";
+import { PublisherExportBar } from "@/components/editor/publisher-export-bar";
 import { PublisherPreview } from "@/components/editor/publisher-preview";
 import { SapientePanel } from "@/components/editor/sapiente-panel";
 import { SlashCommandMenu } from "@/components/editor/slash-command-menu";
@@ -115,6 +116,7 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
     nodes,
     activeNodeId,
     activeDocument,
+    documentTitle,
     saveActiveContent,
     registerContentSource,
     registerCancelSave,
@@ -660,6 +662,21 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
       )}
     >
       <WorkspaceToolbar />
+
+      {mode === "publisher" ? (
+        <div
+          className="sticky top-4 z-40 flex justify-end px-4 pb-1"
+          data-preserve-editor-focus
+        >
+          <PublisherExportBar
+            title={documentTitle}
+            nodes={nodes}
+            activeNodeId={activeNodeId}
+            pageSetup={pageSetup}
+            getActiveContent={() => (editor && !editor.isDestroyed ? editor.getJSON() : null)}
+          />
+        </div>
+      ) : null}
 
       {writing && editor ? (
         <FindReplaceBar

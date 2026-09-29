@@ -126,14 +126,17 @@
     scrollbar-width: none;
     -ms-overflow-style: none;
   }
+
   *::-webkit-scrollbar {
     display: none;
     width: 0;
     height: 0;
   }
+
   body {
     @apply bg-background text-foreground;
   }
+
   html {
     @apply font-sans;
   }
@@ -500,7 +503,7 @@
   display: contents;
 }
 
-.word-page-contents > :first-child {
+.word-page-contents> :first-child {
   margin-top: 0;
 }
 
@@ -580,6 +583,11 @@
   background: none;
 }
 
+.tasting-sheet {
+  box-sizing: border-box;
+  padding: 0.85rem clamp(1.85rem, 11%, 4.5rem) 1.15rem;
+}
+
 .tiptap .scene-break.ProseMirror-selectednode {
   outline: 1px dashed currentColor;
   outline-offset: 6px;
@@ -649,10 +657,12 @@
     transform: scale(1);
     box-shadow: 0 0 0 0 rgb(35 36 33 / 0.28);
   }
+
   40% {
     transform: scale(1.06);
     box-shadow: 0 0 0 10px rgb(35 36 33 / 0);
   }
+
   100% {
     transform: scale(1);
     box-shadow: 0 0 0 0 rgb(35 36 33 / 0);

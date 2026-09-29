@@ -192,22 +192,23 @@ export function TastingKindleStage({
     const width = node.clientWidth;
     const height = node.clientHeight;
     if (width <= 0 || height <= 0) return;
-    host.style.width = `${width}px`;
+    const box = textBox(node);
+    host.style.width = `${box.width}px`;
 
     const openingHeight = Math.ceil(
       openingProbeRef.current?.getBoundingClientRect().height ?? 0,
     );
     const next = layoutKindlePages({
       paragraphs,
-      pageHeight: height,
+      pageHeight: box.height,
       openingHeight,
       measure: (text, paragraphIndex, startOffset) => {
         const scene = paragraphs[paragraphIndex] === "* * *";
         probe.className = scene
           ? "m-0 py-8 text-center indent-0 tracking-[0.45em]"
-          : startOffset > 0 || paragraphIndex === 0
+          : startOffset > 0
             ? "m-0 indent-0"
-            : "m-0 indent-[1.6em]";
+            : "m-0 indent-[2em]";
         probe.textContent = text;
         return Math.ceil(probe.getBoundingClientRect().height);
       },
@@ -500,8 +501,8 @@ export function TastingKindleStage({
         : null;
       const quote = next
         ? normalizeQuote(
-            (paragraphs[next.paragraphIndex] ?? "").slice(next.start, next.end),
-          )
+          (paragraphs[next.paragraphIndex] ?? "").slice(next.start, next.end),
+        )
         : "";
       if (
         next &&
@@ -641,7 +642,7 @@ export function TastingKindleStage({
     >
       <div
         ref={contentRef}
-        className="relative min-h-0 flex-1"
+        className="tasting-sheet relative min-h-0 flex-1"
         style={{ touchAction: onEnding ? "pan-y" : "none" }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -688,9 +689,7 @@ export function TastingKindleStage({
                     data-p={slice.paragraphIndex}
                     data-start={slice.startOffset}
                     className={
-                      slice.startOffset > 0 || slice.paragraphIndex === 0
-                        ? "m-0 indent-0"
-                        : "m-0 indent-[1.6em]"
+                      slice.startOffset > 0 ? "m-0 indent-0" : "m-0 indent-[2em]"
                     }
                   >
                     <HighlightedParagraph
@@ -783,6 +782,20 @@ export function TastingKindleStage({
       ) : null}
     </div>
   );
+}
+
+function textBox(node: HTMLElement) {
+  const style = window.getComputedStyle(node);
+  const padX =
+    (Number.parseFloat(style.paddingLeft) || 0) +
+    (Number.parseFloat(style.paddingRight) || 0);
+  const padY =
+    (Number.parseFloat(style.paddingTop) || 0) +
+    (Number.parseFloat(style.paddingBottom) || 0);
+  return {
+    width: Math.max(1, Math.floor(node.clientWidth - padX)),
+    height: Math.max(1, Math.floor(node.clientHeight - padY)),
+  };
 }
 
 function selectionInSlice(

@@ -14,6 +14,7 @@ import {
 } from "@/lib/shop/channels";
 import { sanitizeSynopsisHtml } from "@/lib/shop/synopsis";
 import type {
+  CatalogShopBook,
   ShopBook,
   ShopBookInput,
   ShopChannel,
@@ -58,6 +59,34 @@ export async function listOwnedShopBooks(): Promise<ShopBook[]> {
 export async function listPublicShopBooks(authorId: string): Promise<ShopBook[]> {
   if (!BOOK_ID_RE.test(authorId)) return [];
   return loadShopBooks(authorId);
+}
+
+export async function listCatalogShopBooks(): Promise<CatalogShopBook[]> {
+  const rows = await db
+    .select({
+      id: authorShopBooks.id,
+      title: authorShopBooks.title,
+      subtitle: authorShopBooks.subtitle,
+      synopsis: authorShopBooks.synopsis,
+      pageCount: authorShopBooks.pageCount,
+      isbn: authorShopBooks.isbn,
+      priceCents: authorShopBooks.priceCents,
+      hasCover: authorShopBooks.hasCover,
+      updatedAt: authorShopBooks.updatedAt,
+      authorId: authorShopBooks.userId,
+      authorName: users.name,
+    })
+    .from(authorShopBooks)
+    .innerJoin(users, eq(users.id, authorShopBooks.userId))
+    .orderBy(desc(authorShopBooks.updatedAt));
+
+  if (rows.length === 0) return [];
+  const channels = await loadChannels(rows.map((row) => row.id));
+  return rows.map((row) => ({
+    ...toBook(row, channels.get(row.id) ?? []),
+    authorId: row.authorId,
+    authorName: row.authorName?.trim() || "Autor",
+  }));
 }
 
 export async function getPublicShopBook(bookId: string) {

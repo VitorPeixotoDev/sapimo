@@ -84,7 +84,7 @@ export function TastingShelf({
                   ? "pb-1"
                   : "mt-6"
                 : compact
-                  ? "-mx-4 px-4 pb-1"
+                  ? "-mx-4 scroll-px-4 px-4 pb-1"
                   : "mt-6 pb-1",
             )}
           >
