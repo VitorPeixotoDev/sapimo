@@ -311,13 +311,13 @@ export async function getPublicTastingChapter(
       ...tastingListSelect,
       content: tastingChapters.content,
     })
-      .from(tastingChapters)
-      .innerJoin(users, joins.users)
-      .innerJoin(documents, joins.manuscripts)
-      .leftJoin(userAvatars, joins.avatars)
-      .leftJoin(userPreferences, joins.authorPrefs)
-      .leftJoin(librarySaves, joins.saves)
-      .where(eq(tastingChapters.chapterId, chapterId))
+    .from(tastingChapters)
+    .innerJoin(users, joins.users)
+    .innerJoin(documents, joins.manuscripts)
+    .leftJoin(userAvatars, joins.avatars)
+    .leftJoin(userPreferences, joins.authorPrefs)
+    .leftJoin(librarySaves, joins.saves)
+    .where(eq(tastingChapters.chapterId, chapterId))
     .limit(1);
 
   if (!row) return null;

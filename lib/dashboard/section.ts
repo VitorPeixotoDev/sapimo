@@ -13,6 +13,7 @@ export const PAINEL_HREF = "/dashboard/painel";
 export const COMUNIDADE_HREF = "/dashboard/comunidade";
 export const CLUBES_HREF = "/dashboard/clubes";
 export const COMUNIDADES_HREF = "/dashboard/comunidades";
+export const CARRINHO_HREF = "/dashboard/carrinho";
 
 export const PRESENCE_NAV = [
   {
@@ -60,7 +61,11 @@ export const READER_DIRECTORIES = [
 
 export type ReaderDirectoryId = (typeof READER_DIRECTORIES)[number]["id"];
 
-export type DashboardChrome = DashboardSection | PresencePageId | ReaderDirectoryId;
+export type DashboardChrome =
+  | DashboardSection
+  | PresencePageId
+  | ReaderDirectoryId
+  | "carrinho";
 
 export function matchesDashboardPath(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);

@@ -86,7 +86,8 @@ export function DashboardSidebar({
           section === "painel" ||
           section === "comunidade" ||
           section === "clubes" ||
-          section === "comunidades") &&
+          section === "comunidades" ||
+          section === "carrinho") &&
           "max-md:hidden",
       )}
     >
