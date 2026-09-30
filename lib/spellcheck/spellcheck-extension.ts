@@ -1,8 +1,12 @@
+import { liveQuery } from "dexie";
 import { Decoration, Extension, type Editor } from "@tiptap/core";
+import { db, saveUserPreferences, USER_PREFERENCES_ID } from "@/lib/db";
+import {
+  normalizeEditorPreferences,
+  normalizeVocabulary,
+} from "@/lib/editor-preferences";
 import { loadIgnoredWords, saveIgnoredWords } from "@/lib/spellcheck/ignored-words";
 import {
-  loadSessionVocabulary,
-  saveSessionVocabulary,
   vocabularyKey,
   vocabularyToken,
 } from "@/lib/spellcheck/session-vocabulary";
@@ -19,6 +23,7 @@ export type SpellcheckStorage = {
   vocabulary: Set<string>;
   timer: ReturnType<typeof setTimeout> | null;
   generation: number;
+  vocabularyWatch: { unsubscribe: () => void } | null;
 };
 
 function lower(word: string) {
@@ -35,13 +40,32 @@ export const Spellcheck = Extension.create<Record<string, never>, SpellcheckStor
       vocabulary: new Set(),
       timer: null,
       generation: 0,
+      vocabularyWatch: null,
     };
   },
 
   onCreate() {
     this.storage.ignored = loadIgnoredWords();
-    this.storage.vocabulary = loadSessionVocabulary();
-    scheduleSpellcheck(this.editor);
+    const storage = this.storage;
+    const editor = this.editor;
+    storage.vocabularyWatch = liveQuery(() =>
+      db.userPreferences.get(USER_PREFERENCES_ID),
+    ).subscribe({
+      next: (row) => {
+        if (!isEditorLive(editor)) return;
+        const words = normalizeEditorPreferences(row).vocabulary;
+        const next = new Set(words);
+        if (sameWords(storage.vocabulary, next)) return;
+        storage.vocabulary = next;
+        for (const key of next) storage.misspelled.delete(key);
+        refreshSpellcheckDecorations(editor);
+        scheduleSpellcheck(editor);
+      },
+      error: (error) => {
+        console.error(error);
+      },
+    });
+    scheduleSpellcheck(editor);
   },
 
   onTransaction({ transaction }) {
@@ -52,6 +76,8 @@ export const Spellcheck = Extension.create<Record<string, never>, SpellcheckStor
 
   onDestroy() {
     this.storage.generation += 1;
+    this.storage.vocabularyWatch?.unsubscribe();
+    this.storage.vocabularyWatch = null;
     if (this.storage.timer) {
       clearTimeout(this.storage.timer);
       this.storage.timer = null;
@@ -102,10 +128,13 @@ export function addSessionVocabularyWord(editor: Editor, word: string) {
 
   const key = vocabularyKey(token);
   storage.vocabulary ??= new Set();
-  storage.vocabulary.add(key);
+  if (!storage.vocabulary.has(key)) {
+    storage.vocabulary = new Set(storage.vocabulary);
+    storage.vocabulary.add(key);
+  }
   storage.misspelled.delete(key);
-  saveSessionVocabulary(storage.vocabulary);
   refreshSpellcheckDecorations(editor);
+  void persistAuthorVocabulary(storage.vocabulary);
   return true;
 }
 
@@ -134,6 +163,19 @@ export function replaceWordRange(editor: Editor, from: number, to: number, next:
       return true;
     })
     .run();
+}
+
+function sameWords(current: Set<string> | undefined, next: Set<string>) {
+  if (!current || current.size !== next.size) return false;
+  for (const word of current) {
+    if (!next.has(word)) return false;
+  }
+  return true;
+}
+
+async function persistAuthorVocabulary(words: Set<string>) {
+  const vocabulary = normalizeVocabulary([...words]);
+  await saveUserPreferences({ vocabulary });
 }
 
 function isEditorLive(editor: Editor) {

@@ -32,23 +32,27 @@ export function useRestoreClubesPlace(
   }, [feed, setFeed]);
 }
 
-export function BackToFeedButton() {
+export function ProfileBackButton() {
   const params = useSearchParams();
   const router = useRouter();
-  if (params.get("origem") !== "clubes") return null;
+  const fromClubes = params.get("origem") === "clubes";
 
   return (
     <button
       type="button"
       onClick={() => {
-        const place = readClubesPlace();
-        if (place) writeClubesPlace({ ...place, restore: true });
-        router.push(CLUBES_HREF);
+        if (fromClubes) {
+          const place = readClubesPlace();
+          if (place) writeClubesPlace({ ...place, restore: true });
+          router.push(CLUBES_HREF);
+          return;
+        }
+        router.back();
       }}
-      className="mb-4 inline-flex w-fit items-center gap-1.5 text-xs text-ink/40 transition hover:text-ink/70 md:hidden"
+      className="mb-4 inline-flex min-h-11 w-fit items-center gap-1.5 text-sm text-ink/55 transition hover:text-ink"
     >
-      <ArrowLeft className="size-3.5" strokeWidth={1.5} />
-      Voltar ao feed
+      <ArrowLeft className="size-4" strokeWidth={1.6} />
+      Voltar
     </button>
   );
 }

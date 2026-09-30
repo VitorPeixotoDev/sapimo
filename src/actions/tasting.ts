@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { authorProfileHref } from "@/lib/authors/paths";
+import { PAINEL_HREF } from "@/lib/dashboard/section";
+import type { TastingCirculationStatus } from "@/lib/tasting/circulation";
 import {
   addTastingComment,
   getPublicTastingChapter,
@@ -9,10 +11,24 @@ import {
   recordTastingView,
   publishOwnedTastingSelection,
   setOwnedChapterTasting,
+  setOwnedTastingCirculation,
   setOwnedSectionTasting,
   upsertTastingRating,
   withdrawOwnedManuscriptTasting,
 } from "@/lib/tasting/dal";
+
+export async function setTastingCirculation(
+  chapterId: string,
+  status: TastingCirculationStatus,
+) {
+  const result = await setOwnedTastingCirculation(chapterId, status);
+  if (result.ok) {
+    revalidatePath("/dashboard");
+    revalidatePath(PAINEL_HREF);
+    revalidatePath(authorProfileHref(result.authorId));
+  }
+  return result;
+}
 
 export async function setChapterTasting(chapterId: string, available: boolean) {
   const result = await setOwnedChapterTasting(chapterId, available);

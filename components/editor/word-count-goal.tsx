@@ -13,9 +13,56 @@ import {
   parseDailyWordGoal,
 } from "@/lib/editor-preferences";
 import { cn } from "@/lib/utils";
-import { formatWordCount, localDateKey } from "@/lib/writing-activity";
+import { formatWordCount, localDateKey, mergeDailyWordCounts } from "@/lib/writing-activity";
 
-export function WordCountGoal({ count }: { count: number }) {
+function useLocalDateKey() {
+  const [dayKey, setDayKey] = useState(localDateKey);
+
+  useEffect(() => {
+    let timer = 0;
+
+    function sync() {
+      const next = localDateKey();
+      setDayKey((current) => (current === next ? current : next));
+    }
+
+    function arm() {
+      window.clearTimeout(timer);
+      const now = new Date();
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+      );
+      const delay = Math.max(1_000, nextMidnight.getTime() - now.getTime());
+      timer = window.setTimeout(() => {
+        sync();
+        arm();
+      }, delay);
+    }
+
+    arm();
+    function onWake() {
+      if (document.visibilityState === "hidden") return;
+      sync();
+    }
+    document.addEventListener("visibilitychange", onWake);
+    window.addEventListener("focus", sync);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onWake);
+      window.removeEventListener("focus", sync);
+    };
+  }, []);
+
+  return dayKey;
+}
+
+export function WordCountGoal({
+  records,
+}: {
+  records: { date: string; words: number }[];
+}) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -24,30 +71,34 @@ export function WordCountGoal({ count }: { count: number }) {
   const [error, setError] = useState<string>();
   const [celebrating, setCelebrating] = useState(false);
   const todayWordsRef = useRef<number | null>(null);
+  const dayKey = useLocalDateKey();
 
   const stored = useLiveQuery(
     () => db.userPreferences.get(USER_PREFERENCES_ID),
     [],
   );
-  const todayRecord = useLiveQuery(
-    async () => (await db.dailyWords.get(localDateKey())) ?? null,
-    [],
-  );
+  const todayRecord = useLiveQuery(() => db.dailyWords.toArray(), []);
 
   const goal = stored
     ? normalizeEditorPreferences(stored).dailyWordGoal
     : DEFAULT_EDITOR_PREFERENCES.dailyWordGoal;
 
+  const count = mergeDailyWordCounts(records, todayRecord ?? []).get(dayKey) ?? 0;
+
+  useEffect(() => {
+    todayWordsRef.current = null;
+  }, [dayKey]);
+
   useEffect(() => {
     if (todayRecord === undefined) return;
-    const words = todayRecord?.words ?? 0;
+    const words = count;
     const previous = todayWordsRef.current;
     todayWordsRef.current = words;
     if (previous == null || !goal) return;
     if (previous < goal && words >= goal) {
       setCelebrating(true);
     }
-  }, [goal, todayRecord]);
+  }, [count, dayKey, goal, todayRecord]);
 
   useEffect(() => {
     if (!open) return;
@@ -96,7 +147,7 @@ export function WordCountGoal({ count }: { count: number }) {
     setOpen(false);
   }
 
-  const countLabel = `${formatWordCount(count)} ${count === 1 ? "palavra" : "palavras"}`;
+  const countLabel = `${formatWordCount(count)} ${count === 1 ? "palavra" : "palavras"} hoje`;
 
   return (
     <div className="relative shrink-0" ref={panelRef}>
@@ -119,7 +170,7 @@ export function WordCountGoal({ count }: { count: number }) {
           setOpen(true);
         }}
         className={cn(
-          "inline-flex h-9 max-w-[14rem] items-center gap-1.5 rounded-2xl border px-3 text-sm shadow-sm shadow-black/5 backdrop-blur-md transition",
+          "inline-flex h-9 max-w-[18rem] items-center gap-1.5 rounded-2xl border px-3 text-sm shadow-sm shadow-black/5 backdrop-blur-md transition",
           open
             ? "border-ink/25 bg-white/80 text-ink ring-1 ring-ink/15"
             : "border-white/50 bg-white/50 text-ink/70 hover:bg-white/70 hover:text-ink",

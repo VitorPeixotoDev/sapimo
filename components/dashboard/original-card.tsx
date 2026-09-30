@@ -8,6 +8,9 @@ import { DRAWER_ICONS } from "@/components/documents/drawer-icons";
 import { DOCUMENT_STATUS_OPTIONS, type DocumentStatus } from "@/lib/documents/status";
 import type { DocumentListItem } from "@/lib/documents/types";
 import { cn } from "@/lib/utils";
+import { getDocumentWordCount } from "@/src/actions/documents";
+
+const DELETE_NAME_CONFIRM_ABOVE = 500;
 
 export function OriginalCard({
   document: doc,
@@ -81,6 +84,7 @@ export function OriginalCard({
 
       {confirming ? (
         <DeleteConfirmDialog
+          documentId={doc.id}
           title={doc.title}
           pending={deleting}
           onCancel={() => setConfirming(false)}
@@ -189,17 +193,51 @@ function MoveTextMenu({
 }
 
 function DeleteConfirmDialog({
+  documentId,
   title,
   pending,
   onCancel,
   onConfirm,
 }: {
+  documentId: string;
   title: string;
   pending: boolean;
   onCancel: () => void;
   onConfirm: () => Promise<void>;
 }) {
   const titleId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [words, setWords] = useState<number | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [typed, setTyped] = useState("");
+  const requiresName =
+    checked && (words == null || words > DELETE_NAME_CONFIRM_ABOVE);
+  const nameMatches = typed === title;
+  const canConfirm = checked && !pending && (!requiresName || nameMatches);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void getDocumentWordCount(documentId)
+      .then((result) => {
+        if (!cancelled) setWords(result.words);
+      })
+      .catch(() => {
+        if (!cancelled) setWords(null);
+      })
+      .finally(() => {
+        if (!cancelled) setChecked(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [documentId]);
+
+  useEffect(() => {
+    if (!requiresName) return;
+    inputRef.current?.focus();
+  }, [requiresName]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -217,11 +255,16 @@ function DeleteConfirmDialog({
         if (event.target === event.currentTarget && !pending) onCancel();
       }}
     >
-      <div
+      <form
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-md rounded-3xl border border-white/50 bg-white/80 p-6 shadow-xl shadow-black/10 backdrop-blur-lg sm:p-7"
+        className="w-full max-w-md rounded-3xl border border-rose-200/80 bg-white/80 p-6 shadow-xl shadow-rose-950/10 backdrop-blur-lg sm:p-7"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!canConfirm) return;
+          void onConfirm();
+        }}
       >
         <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
           Originais
@@ -232,10 +275,32 @@ function DeleteConfirmDialog({
         >
           Excluir este original?
         </h2>
-        <p className="mt-2 text-sm leading-relaxed text-ink/65">
+        <p className="mt-2 text-sm leading-relaxed text-rose-950/75">
           “{title}” será apagado de forma permanente. Essa ação não pode ser
           desfeita.
         </p>
+        {requiresName ? (
+          <div className="mt-4">
+            <p className="text-sm leading-relaxed text-ink/65">
+              {words == null
+                ? "Não foi possível contar as palavras. "
+                : `Este original tem ${words.toLocaleString("pt-BR")} palavras. `}
+              Para confirmar, digite{" "}
+              <span className="font-medium text-ink">{title}</span> abaixo.
+            </p>
+            <input
+              ref={inputRef}
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              disabled={pending}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              aria-label={`Digite ${title} para confirmar a exclusão`}
+              className="mt-3 h-11 w-full rounded-2xl border border-white/50 bg-white/50 px-3 text-sm text-ink shadow-sm shadow-black/5 outline-none placeholder:text-ink/40 focus:bg-white/70"
+            />
+          </div>
+        ) : null}
         <div className="mt-6 flex items-center gap-3">
           <button
             type="button"
@@ -246,22 +311,26 @@ function DeleteConfirmDialog({
             Cancelar
           </button>
           <button
-            type="button"
-            onClick={() => void onConfirm()}
-            disabled={pending}
-            className="inline-flex h-12 flex-1 items-center justify-center rounded-2xl bg-ink px-5 text-sm font-medium text-paper shadow-lg shadow-black/10 transition hover:opacity-90 disabled:opacity-50"
+            type="submit"
+            disabled={!canConfirm}
+            className="inline-flex h-12 flex-1 items-center justify-center rounded-2xl bg-rose-800 px-5 text-sm font-medium text-white shadow-lg shadow-rose-950/20 transition hover:bg-rose-900 disabled:opacity-50"
           >
             {pending ? (
               <span className="inline-flex items-center gap-2">
                 <Loader2 className="size-4 animate-spin" />
                 Excluindo…
               </span>
-            ) : (
+            ) : checked ? (
               "Excluir"
+            ) : (
+              <span className="inline-flex items-center gap-2">
+                <Loader2 className="size-4 animate-spin" />
+                Contando…
+              </span>
             )}
           </button>
         </div>
-      </div>
+      </form>
     </div>,
     document.body,
   );

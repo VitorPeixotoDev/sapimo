@@ -110,7 +110,7 @@ function passageAround(editor: Editor, from: number, to: number) {
 
 export function WritingWorkspace({ document }: { document: OwnedDocument }) {
   const docId = document.id;
-  const { setWordCount, annotationsOpen, setAnnotationsOpen, setAnnotationsApi, setWriterChrome } =
+  const { annotationsOpen, setAnnotationsOpen, setAnnotationsApi, setWriterChrome } =
     useEditorChrome();
   const {
     nodes,
@@ -365,10 +365,6 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
     setFindQuery(value);
     setFindIndex(0);
   }, []);
-
-  useEffect(() => {
-    setWordCount(countWords(countableText));
-  }, [countableText, setWordCount]);
 
   useEffect(() => {
     hydratedIdRef.current = null;

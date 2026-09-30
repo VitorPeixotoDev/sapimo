@@ -6,7 +6,6 @@ import { MobileWritingEditor } from "@/components/editor/mobile-writing-editor";
 import { WritingWorkspace } from "@/components/editor/writing-workspace";
 import { isHandheldOperatingSystem } from "@/lib/device/handheld-os";
 import type { OwnedDocument } from "@/lib/documents/types";
-import { fromStoredManuscript } from "@/lib/manuscript";
 
 function useResolvedHandheld(serverHandheld: boolean) {
   const [clientHandheld, setClientHandheld] = useState(false);
@@ -21,10 +20,12 @@ function useResolvedHandheld(serverHandheld: boolean) {
 
 export function EditorSurface({
   document,
+  dailyWords,
   userMenu,
   handheld,
 }: {
   document: OwnedDocument;
+  dailyWords: { date: string; words: number }[];
   userMenu?: ReactNode;
   handheld: boolean;
 }) {
@@ -44,10 +45,10 @@ export function EditorSurface({
       <EditorShell
         docId={document.id}
         initialStatus={document.status}
-        initialContent={fromStoredManuscript(document.structure, document.chapters)}
-      initialWorkspace={document.workspace}
-      userMenu={userMenu}
-    >
+        initialWorkspace={document.workspace}
+        dailyWords={dailyWords}
+        userMenu={userMenu}
+      >
       <WritingWorkspace document={document} />
     </EditorShell>
   );

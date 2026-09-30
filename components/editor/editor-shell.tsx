@@ -27,7 +27,6 @@ import {
   type WriterChrome,
 } from "@/components/editor/editor-status-bar";
 import { ORIGINAIS_HREF } from "@/lib/dashboard/section";
-import { countWords } from "@/lib/db";
 import {
   sanitizeDocumentWorkspace,
   type DocumentWorkspace,
@@ -38,13 +37,10 @@ import {
   seedDocumentWorkspace,
   subscribeDocumentWorkspace,
 } from "@/lib/documents/workspace-store";
-import { getActiveDocument, toManuscript } from "@/lib/manuscript";
 import type { DocumentStatus } from "@/lib/documents/status";
-import type { DocumentContent } from "@/lib/documents/types";
 import { isCreationDefaultBookTitle } from "@/lib/tasting/titles";
 
 type EditorChromeContextValue = {
-  setWordCount: (count: number) => void;
   annotationsOpen: boolean;
   setAnnotationsOpen: (open: boolean | ((current: boolean) => boolean)) => void;
   setAnnotationsApi: (api: AnnotationsApi | null) => void;
@@ -64,8 +60,8 @@ export function useEditorChrome() {
 type EditorShellProps = {
   docId: string;
   initialStatus: DocumentStatus;
-  initialContent: DocumentContent;
   initialWorkspace?: DocumentWorkspace;
+  dailyWords: { date: string; words: number }[];
   children: React.ReactNode;
   userMenu?: React.ReactNode;
 };
@@ -73,8 +69,8 @@ type EditorShellProps = {
 export function EditorShell({
   docId,
   initialStatus,
-  initialContent,
   initialWorkspace,
+  dailyWords,
   children,
   userMenu,
 }: EditorShellProps) {
@@ -102,22 +98,15 @@ export function EditorShell({
   );
   const [annotationsApi, setAnnotationsApi] = useState<AnnotationsApi | null>(null);
   const [writerChrome, setWriterChrome] = useState<WriterChrome | null>(null);
-  const [wordCount, setWordCountState] = useState(() =>
-    countWords(getActiveDocument(toManuscript(initialContent))?.content),
-  );
-  const setWordCount = useCallback((count: number) => {
-    setWordCountState(count);
-  }, []);
 
   const chrome = useMemo(
     () => ({
-      setWordCount,
       annotationsOpen,
       setAnnotationsOpen,
       setAnnotationsApi,
       setWriterChrome,
     }),
-    [annotationsOpen, setAnnotationsOpen, setWordCount],
+    [annotationsOpen, setAnnotationsOpen],
   );
 
   return (
@@ -208,7 +197,7 @@ export function EditorShell({
               initialStatus={initialStatus}
               onSave={writerChrome?.flushSave}
             />
-            <WordCountGoal count={wordCount} />
+            <WordCountGoal records={dailyWords} />
             {userMenu}
           </header>
           <div className="flex min-h-0 min-w-0 flex-1">

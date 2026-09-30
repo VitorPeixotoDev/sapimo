@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
 import { BookOpenText, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { db, USER_PREFERENCES_ID } from "@/lib/db";
+import { normalizeEditorPreferences } from "@/lib/editor-preferences";
 import {
   Dialog,
   DialogContent,
@@ -12,7 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { suggestWord } from "@/lib/spellcheck/spellcheck-client";
 import type { LexiconResponse } from "@/lib/lexicon/types";
-import { vocabularyToken, wordInSessionVocabulary } from "@/lib/spellcheck/session-vocabulary";
+import { vocabularyKey, vocabularyToken } from "@/lib/spellcheck/session-vocabulary";
 import { suggestSapienteAffinities } from "@/src/actions/ai";
 
 type LexiconDialogProps = {
@@ -120,8 +123,16 @@ export function LexiconDialog({
   const wordnet = lexicon?.wordnet;
 
   const vocabularyWord = vocabularyToken(word);
+  const storedVocabulary = useLiveQuery(
+    () => db.userPreferences.get(USER_PREFERENCES_ID),
+    [],
+  );
+  const knownWords = storedVocabulary
+    ? normalizeEditorPreferences(storedVocabulary).vocabulary
+    : [];
   const vocabularyReady =
-    vocabularySaved || (vocabularyWord ? wordInSessionVocabulary(vocabularyWord) : false);
+    vocabularySaved ||
+    (vocabularyWord ? knownWords.includes(vocabularyKey(vocabularyWord)) : false);
 
   const affinitySection = word ? (
     <section className="space-y-3 rounded-2xl border border-gray-900 bg-gray-950 p-3 text-white">
@@ -162,13 +173,13 @@ export function LexiconDialog({
             }}
             className="rounded-full border border-white/25 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10 disabled:opacity-60"
           >
-            {vocabularyReady ? "No vocabulário desta sessão" : "Acrescentar ao vocabulário"}
+            {vocabularyReady ? "No vocabulário" : "Acrescentar ao vocabulário"}
           </button>
         ) : null}
       </div>
       {vocabularyWord ? (
         <p className="text-[11px] leading-relaxed text-white/55">
-          O vocabulário vale nesta sessão. O corretor deixa de marcar a palavra.
+          A palavra fica no vocabulário do autor. O corretor deixa de marcá-la.
         </p>
       ) : null}
     </section>

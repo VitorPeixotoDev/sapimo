@@ -18,8 +18,10 @@ import {
 } from "drizzle-orm/pg-core";
 import type { AuthorPageData } from "../../lib/author-site/page-data";
 import { documentStatuses } from "../../lib/documents/status";
+import { tastingCirculationStatuses } from "../../lib/tasting/circulation";
 import { shopChannelKinds } from "../../lib/shop/channels";
 import type { DocumentWorkspace } from "../../lib/documents/workspace";
+import type { AuthorPanelSectionState } from "../../lib/dashboard/author-panel-sections";
 import type { EditorPreferences } from "../../lib/editor-preferences";
 import type { ManuscriptStructure } from "../../lib/manuscript/types";
 import type { PlotSnapshot } from "../../lib/plot/types";
@@ -113,6 +115,7 @@ export const userPreferences = pgTable("userPreferences", {
   onboardingCompleted: boolean("onboardingCompleted").notNull().default(true),
   editor: jsonb("editor").$type<EditorPreferences>(),
   authorPanelSeenAt: timestamp("authorPanelSeenAt", { mode: "date" }),
+  authorPanelSections: jsonb("authorPanelSections").$type<AuthorPanelSectionState>(),
   createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
 });
 
@@ -230,6 +233,12 @@ export const tastingChapters = pgTable(
     excerpt: text("excerpt").notNull(),
     wordCount: integer("wordCount").notNull(),
     truncated: boolean("truncated").notNull().default(false),
+    status: varchar("status", {
+      length: 16,
+      enum: tastingCirculationStatuses,
+    })
+      .notNull()
+      .default("active"),
     createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
     updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
   },
@@ -398,6 +407,37 @@ export const clubPostCovers = pgTable("clubPostCovers", {
   mime: varchar("mime", { length: 16 }).notNull(),
   updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
 });
+
+export const betaReaderInviteStatuses = ["pending", "accepted", "declined", "cancelled"] as const;
+export type BetaReaderInviteStatus = (typeof betaReaderInviteStatuses)[number];
+
+export const betaReaderInvites = pgTable(
+  "betaReaderInvites",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    authorId: text("authorId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    readerId: text("readerId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    status: varchar("status", {
+      length: 16,
+      enum: betaReaderInviteStatuses,
+    })
+      .notNull()
+      .default("pending"),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+    respondedAt: timestamp("respondedAt", { mode: "date" }),
+  },
+  (table) => [
+    uniqueIndex("betaReaderInvites_author_reader_idx").on(table.authorId, table.readerId),
+    index("betaReaderInvites_readerId_idx").on(table.readerId),
+  ],
+);
 
 export const clubFollows = pgTable(
   "clubFollows",

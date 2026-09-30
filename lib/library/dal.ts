@@ -25,6 +25,7 @@ export async function toggleOwnedLibrarySave(chapterId: string) {
     .select({
       chapterId: tastingChapters.chapterId,
       authorId: tastingChapters.authorId,
+      status: tastingChapters.status,
     })
     .from(tastingChapters)
     .where(eq(tastingChapters.chapterId, chapterId))
@@ -45,6 +46,14 @@ export async function toggleOwnedLibrarySave(chapterId: string) {
       and(eq(librarySaves.userId, userId), eq(librarySaves.chapterId, chapterId)),
     )
     .limit(1);
+
+  if (tasting.status !== "active" && !existing) {
+    return {
+      ok: false as const,
+      saved: false,
+      error: "Este trecho não está em degustação.",
+    };
+  }
 
   if (existing) {
     await db

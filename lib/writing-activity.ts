@@ -84,6 +84,23 @@ export async function listDailyWords(): Promise<DailyWordRecord[]> {
   return db.dailyWords.toArray();
 }
 
+export function mergeDailyWordCounts(
+  server: { date: string; words: number }[],
+  local: { date: string; words: number }[],
+) {
+  const wordsByDate = new Map<string, number>();
+  for (const record of server) {
+    wordsByDate.set(record.date, record.words);
+  }
+  for (const record of local) {
+    wordsByDate.set(
+      record.date,
+      Math.max(wordsByDate.get(record.date) ?? 0, record.words),
+    );
+  }
+  return wordsByDate;
+}
+
 export type HeatmapDay = {
   key: string;
   date: Date;

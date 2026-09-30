@@ -27,18 +27,11 @@ export function loadSessionVocabulary() {
   }
 }
 
-export function saveSessionVocabulary(words: Set<string>) {
+export function clearSessionVocabulary() {
   if (typeof window === "undefined") return;
-
   try {
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify([...words]));
+    window.sessionStorage.removeItem(STORAGE_KEY);
   } catch {
-    // A sessão pode recusar armazenamento; a palavra continua válida na memória do editor.
+    // A sessão pode recusar armazenamento.
   }
-}
-
-export function wordInSessionVocabulary(word: string) {
-  const token = vocabularyToken(word);
-  if (!token) return false;
-  return loadSessionVocabulary().has(vocabularyKey(token));
 }

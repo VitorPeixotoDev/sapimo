@@ -1,8 +1,20 @@
-import { and, count, desc, eq, gt, sql, type AnyColumn } from "drizzle-orm";
-import type { PgTable } from "drizzle-orm/pg-core";
+import { and, asc, count, desc, eq, gt, sql, type AnyColumn } from "drizzle-orm";
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
+import { auth } from "@/auth";
 import { avatarSrc } from "@/lib/avatar/constants";
+import {
+  normalizeAuthorPanelSections,
+  type AuthorPanelSectionState,
+} from "@/lib/dashboard/author-panel-sections";
+import { tastingFormLabel } from "@/lib/tasting/categorize";
+import {
+  isTastingCirculationStatus,
+  type TastingCirculationStatus,
+} from "@/lib/tasting/circulation";
+import { isTastingRatingScore, type TastingRatingScore } from "@/lib/tasting/rating";
 import { db } from "@/src/db";
 import {
+  documents,
   librarySaves,
   tastingChapters,
   tastingComments,
@@ -16,6 +28,7 @@ import {
 
 export type AuthorPanelComment = {
   id: string;
+  chapterId: string;
   body: string;
   quote: string | null;
   createdAt: string;
@@ -25,6 +38,18 @@ export type AuthorPanelComment = {
   author: boolean;
   bookTitle: string;
   chapterTitle: string;
+  reaction: TastingRatingScore | null;
+};
+
+export type AuthorPanelText = {
+  chapterId: string;
+  bookTitle: string;
+  chapterTitle: string;
+  formLabel: string;
+  status: TastingCirculationStatus;
+  views: number;
+  comments: number;
+  ratings: number;
 };
 
 export type AuthorPanelActivity = {
@@ -39,17 +64,30 @@ export type AuthorPanelActivity = {
 
 export async function getAuthorPanel(authorId: string): Promise<{
   activity: AuthorPanelActivity;
+  texts: AuthorPanelText[];
   comments: AuthorPanelComment[];
+  sections: AuthorPanelSectionState;
 }> {
-  const [views, saves, commentCount, ratings, shares, texts, comments] =
-    await Promise.all([
+  const [
+    views,
+    saves,
+    commentCount,
+    ratings,
+    shares,
+    texts,
+    textCount,
+    comments,
+    sections,
+  ] = await Promise.all([
       countOnAuthorTexts(authorId, tastingViews, tastingViews.chapterId),
       countOnAuthorTexts(authorId, librarySaves, librarySaves.chapterId),
       countOnAuthorTexts(authorId, tastingComments, tastingComments.chapterId),
       countOnAuthorTexts(authorId, tastingRatings, tastingRatings.chapterId),
       countOnAuthorTexts(authorId, tastingShares, tastingShares.chapterId),
+      listAuthorTastingTexts(authorId),
       countAuthorTexts(authorId),
       listAuthorTastingComments(authorId),
+      getAuthorPanelSections(authorId),
     ]);
 
   return {
@@ -59,10 +97,12 @@ export async function getAuthorPanel(authorId: string): Promise<{
       comments: commentCount,
       ratings,
       shares,
-      texts,
+      texts: textCount,
       total: views + saves + commentCount + ratings + shares,
     },
+    texts,
     comments,
+    sections,
   };
 }
 
@@ -70,7 +110,12 @@ async function countAuthorTexts(authorId: string) {
   const [row] = await db
     .select({ value: count() })
     .from(tastingChapters)
-    .where(eq(tastingChapters.authorId, authorId));
+    .where(
+      and(
+        eq(tastingChapters.authorId, authorId),
+        eq(tastingChapters.status, "active"),
+      ),
+    );
   return asCount(row?.value);
 }
 
@@ -87,10 +132,56 @@ async function countOnAuthorTexts(
   return asCount(row?.value);
 }
 
+async function listAuthorTastingTexts(authorId: string): Promise<AuthorPanelText[]> {
+  const [rows, views, comments, ratings] = await Promise.all([
+    db
+      .select({
+        chapterId: tastingChapters.chapterId,
+        bookTitle: tastingChapters.bookTitle,
+        chapterTitle: tastingChapters.chapterTitle,
+        status: tastingChapters.status,
+        templateId: sql<string>`coalesce(${documents.structure}->>'templateId', 'freeform')`,
+      })
+      .from(tastingChapters)
+      .innerJoin(documents, eq(documents.id, tastingChapters.manuscriptId))
+      .where(eq(tastingChapters.authorId, authorId))
+      .orderBy(asc(tastingChapters.bookTitle), asc(tastingChapters.chapterTitle)),
+    countByChapter(authorId, tastingViews, tastingViews.chapterId),
+    countByChapter(authorId, tastingComments, tastingComments.chapterId),
+    countByChapter(authorId, tastingRatings, tastingRatings.chapterId),
+  ]);
+
+  return rows.map((row) => ({
+    chapterId: row.chapterId,
+    bookTitle: row.bookTitle,
+    chapterTitle: row.chapterTitle,
+    formLabel: tastingFormLabel(row.templateId),
+    status: isTastingCirculationStatus(row.status) ? row.status : "active",
+    views: views.get(row.chapterId) ?? 0,
+    comments: comments.get(row.chapterId) ?? 0,
+    ratings: ratings.get(row.chapterId) ?? 0,
+  }));
+}
+
+async function countByChapter(authorId: string, source: PgTable, chapterId: PgColumn) {
+  const rows = await db
+    .select({
+      chapterId,
+      value: sql<number>`count(*)::int`,
+    })
+    .from(source)
+    .innerJoin(tastingChapters, eq(tastingChapters.chapterId, chapterId))
+    .where(eq(tastingChapters.authorId, authorId))
+    .groupBy(chapterId);
+
+  return new Map(rows.map((row) => [String(row.chapterId), asCount(row.value)]));
+}
+
 async function listAuthorTastingComments(authorId: string): Promise<AuthorPanelComment[]> {
   const rows = await db
     .select({
       id: tastingComments.id,
+      chapterId: tastingComments.chapterId,
       body: tastingComments.body,
       quote: tastingComments.quote,
       createdAt: tastingComments.createdAt,
@@ -101,29 +192,74 @@ async function listAuthorTastingComments(authorId: string): Promise<AuthorPanelC
       primaryRole: userPreferences.primaryRole,
       bookTitle: tastingChapters.bookTitle,
       chapterTitle: tastingChapters.chapterTitle,
+      score: tastingRatings.score,
     })
     .from(tastingComments)
     .innerJoin(tastingChapters, eq(tastingChapters.chapterId, tastingComments.chapterId))
     .innerJoin(users, eq(users.id, tastingComments.userId))
     .leftJoin(userAvatars, eq(userAvatars.userId, tastingComments.userId))
     .leftJoin(userPreferences, eq(userPreferences.userId, tastingComments.userId))
+    .leftJoin(
+      tastingRatings,
+      and(
+        eq(tastingRatings.chapterId, tastingComments.chapterId),
+        eq(tastingRatings.userId, tastingComments.userId),
+      ),
+    )
     .where(eq(tastingChapters.authorId, authorId))
     .orderBy(desc(tastingComments.createdAt));
 
   return rows.map((row) => ({
     id: row.id,
+    chapterId: row.chapterId,
     body: row.body,
     quote: row.quote,
     createdAt: row.createdAt.toISOString(),
     readerId: row.readerId,
-    readerName: row.readerName?.trim() || (row.primaryRole === "author" ? "Autor" : "Leitor"),
+    readerName: readerName(row.readerName, row.primaryRole),
     author: row.primaryRole === "author",
-    readerImage: row.avatarUpdatedAt
-      ? avatarSrc(row.readerId, row.avatarUpdatedAt)
-      : row.oauthImage,
+    readerImage: readerImage(row.readerId, row.avatarUpdatedAt, row.oauthImage),
     bookTitle: row.bookTitle,
     chapterTitle: row.chapterTitle,
+    reaction: row.score != null && isTastingRatingScore(row.score) ? row.score : null,
   }));
+}
+
+async function getAuthorPanelSections(authorId: string) {
+  const [row] = await db
+    .select({ sections: userPreferences.authorPanelSections })
+    .from(userPreferences)
+    .where(eq(userPreferences.userId, authorId))
+    .limit(1);
+
+  return normalizeAuthorPanelSections(row?.sections);
+}
+
+export async function updateOwnedAuthorPanelSections(sections: unknown) {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) return false;
+
+  const next = normalizeAuthorPanelSections(sections);
+  const [updated] = await db
+    .update(userPreferences)
+    .set({ authorPanelSections: next })
+    .where(eq(userPreferences.userId, userId))
+    .returning({ userId: userPreferences.userId });
+
+  return Boolean(updated);
+}
+
+function readerName(name: string | null, primaryRole: string | null) {
+  return name?.trim() || (primaryRole === "author" ? "Autor" : "Leitor");
+}
+
+function readerImage(
+  userId: string,
+  avatarUpdatedAt: Date | null,
+  oauthImage: string | null,
+) {
+  return avatarUpdatedAt ? avatarSrc(userId, avatarUpdatedAt) : oauthImage;
 }
 
 export async function countUnseenAuthorComments(authorId: string) {

@@ -280,6 +280,30 @@ export async function listOwnedChapterMeasures(manuscriptId: string) {
   }));
 }
 
+export async function countOwnedDocumentWords(docId: string) {
+  const userId = await requireUserId();
+  if (!DOCUMENT_ID_RE.test(docId)) return null;
+
+  const [owned] = await db
+    .select({ id: documents.id })
+    .from(documents)
+    .where(and(eq(documents.id, docId), eq(documents.userId, userId)))
+    .limit(1);
+
+  if (!owned) return null;
+
+  const rows = await db
+    .select({ content: chapters.content })
+    .from(chapters)
+    .where(eq(chapters.manuscriptId, docId));
+
+  return rows.reduce(
+    (total, row) =>
+      total + countWords(asJSONContent(row.content) ?? EMPTY_DOCUMENT_CONTENT),
+    0,
+  );
+}
+
 export async function createOwnedDocument(
   templateId: string,
   layout: ManuscriptLayout = "prestructured",

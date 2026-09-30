@@ -1,11 +1,13 @@
 import { Suspense } from "react";
 import { AuthorReaderPresence } from "@/components/dashboard/author-reader-presence";
+import { BetaReaderInvite } from "@/components/dashboard/beta-reader-invite";
 import { TastingShelf } from "@/components/dashboard/tasting-shelf";
 import {
-  BackToFeedButton,
+  ProfileBackButton,
   RestoreProfileScroll,
 } from "@/components/navigation/return-place";
 import type { PublicAuthor } from "@/lib/authors/dal";
+import type { BetaReaderCardState } from "@/lib/beta-reader/dal";
 import type { AuthorReaderPresence as AuthorReaderPresenceData } from "@/lib/authors/presence";
 import { cn } from "@/lib/utils";
 import { AuthorMark } from "@/components/dashboard/profile-link";
@@ -14,9 +16,11 @@ import { GENRE_OPTIONS, ROLE_OPTIONS } from "@/lib/onboarding/options";
 export function AuthorProfilePanel({
   author,
   presence,
+  betaReader,
 }: {
   author: PublicAuthor;
   presence: AuthorReaderPresenceData;
+  betaReader: BetaReaderCardState;
 }) {
   const role = ROLE_OPTIONS.find((option) => option.value === author.primaryRole);
   const genres = author.favoriteGenres
@@ -32,17 +36,18 @@ export function AuthorProfilePanel({
       <div className="px-4 md:px-0">
       <RestoreProfileScroll />
       <Suspense fallback={null}>
-        <BackToFeedButton />
+        <ProfileBackButton />
       </Suspense>
 
       <AuthorReaderPresence presence={presence} />
 
       <header
         className={cn(
-          "flex items-start gap-4 rounded-3xl border border-ink/25 bg-white/80 p-5 shadow-sm shadow-black/5 ring-1 ring-ink/15 backdrop-blur-md sm:p-6",
+          "rounded-3xl border border-ink/25 bg-white/80 p-5 shadow-sm shadow-black/5 ring-1 ring-ink/15 backdrop-blur-md sm:p-6",
           hasPresence && "mt-6",
         )}
       >
+        <div className="flex items-start gap-4">
         {author.image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -82,6 +87,12 @@ export function AuthorProfilePanel({
             </ul>
           ) : null}
         </div>
+        </div>
+        <BetaReaderInvite
+          profileId={author.id}
+          profileName={author.name}
+          state={betaReader}
+        />
       </header>
 
       <div className="mt-10">

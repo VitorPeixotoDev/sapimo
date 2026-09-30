@@ -24,6 +24,10 @@ import {
   tastingExcerptFromContent,
   truncateJsonContent,
 } from "@/lib/tasting/content";
+import {
+  isTastingCirculationStatus,
+  type TastingCirculationStatus,
+} from "@/lib/tasting/circulation";
 import { isTastingRatingScore } from "@/lib/tasting/rating";
 import {
   isCreationDefaultBookTitle,
@@ -249,6 +253,7 @@ export const listPublicTastingChapters = cache(
       .leftJoin(userAvatars, joins.avatars)
       .leftJoin(userPreferences, joins.authorPrefs)
       .leftJoin(librarySaves, joins.saves)
+      .where(eq(tastingChapters.status, "active"))
       .orderBy(desc(tastingChapters.updatedAt));
 
     return rows.map((row) => mapTastingListItem(row, userId));
@@ -269,7 +274,12 @@ export const listAuthorTastingChapters = cache(
       .leftJoin(userAvatars, joins.avatars)
       .leftJoin(userPreferences, joins.authorPrefs)
       .leftJoin(librarySaves, joins.saves)
-      .where(eq(tastingChapters.authorId, authorId))
+      .where(
+        and(
+          eq(tastingChapters.authorId, authorId),
+          eq(tastingChapters.status, "active"),
+        ),
+      )
       .orderBy(desc(tastingChapters.updatedAt));
 
     return rows.map((row) => mapTastingListItem(row, userId));
@@ -292,7 +302,12 @@ export const listSavedTastingChapters = cache(
       .innerJoin(documents, joins.manuscripts)
       .leftJoin(userAvatars, joins.avatars)
       .leftJoin(userPreferences, joins.authorPrefs)
-      .where(eq(librarySaves.userId, userId))
+      .where(
+        and(
+          eq(librarySaves.userId, userId),
+          eq(tastingChapters.status, "active"),
+        ),
+      )
       .orderBy(desc(librarySaves.createdAt));
 
     return rows.map((row) => mapTastingListItem(row, userId));
@@ -317,7 +332,12 @@ export async function getPublicTastingChapter(
     .leftJoin(userAvatars, joins.avatars)
     .leftJoin(userPreferences, joins.authorPrefs)
     .leftJoin(librarySaves, joins.saves)
-    .where(eq(tastingChapters.chapterId, chapterId))
+    .where(
+      and(
+        eq(tastingChapters.chapterId, chapterId),
+        eq(tastingChapters.status, "active"),
+      ),
+    )
     .limit(1);
 
   if (!row) return null;
@@ -339,6 +359,18 @@ export async function getPublicTastingChapter(
 export async function recordTastingView(chapterId: string) {
   const userId = await requireUserId();
   if (!chapterId) return;
+
+  const [tasting] = await db
+    .select({ chapterId: tastingChapters.chapterId })
+    .from(tastingChapters)
+    .where(
+      and(
+        eq(tastingChapters.chapterId, chapterId),
+        eq(tastingChapters.status, "active"),
+      ),
+    )
+    .limit(1);
+  if (!tasting) return;
 
   const now = new Date();
   await db
@@ -369,7 +401,12 @@ export async function recordTastingShare(chapterId: string) {
       authorId: tastingChapters.authorId,
     })
     .from(tastingChapters)
-    .where(eq(tastingChapters.chapterId, chapterId))
+    .where(
+      and(
+        eq(tastingChapters.chapterId, chapterId),
+        eq(tastingChapters.status, "active"),
+      ),
+    )
     .limit(1);
 
   if (!tasting) {
@@ -416,7 +453,12 @@ export async function addTastingComment(
   const [tasting] = await db
     .select({ chapterId: tastingChapters.chapterId })
     .from(tastingChapters)
-    .where(eq(tastingChapters.chapterId, chapterId))
+    .where(
+      and(
+        eq(tastingChapters.chapterId, chapterId),
+        eq(tastingChapters.status, "active"),
+      ),
+    )
     .limit(1);
 
   if (!tasting) {
@@ -550,7 +592,12 @@ export async function upsertTastingRating(
   const [tasting] = await db
     .select({ chapterId: tastingChapters.chapterId })
     .from(tastingChapters)
-    .where(eq(tastingChapters.chapterId, chapterId))
+    .where(
+      and(
+        eq(tastingChapters.chapterId, chapterId),
+        eq(tastingChapters.status, "active"),
+      ),
+    )
     .limit(1);
 
   if (!tasting) {
@@ -576,6 +623,33 @@ export async function upsertTastingRating(
     });
 
   return { ok: true as const, score };
+}
+
+export async function setOwnedTastingCirculation(
+  chapterId: string,
+  status: TastingCirculationStatus,
+) {
+  const userId = await requireUserId();
+  if (!chapterId || !isTastingCirculationStatus(status)) {
+    return { ok: false as const, error: "Status inválido." };
+  }
+
+  const [updated] = await db
+    .update(tastingChapters)
+    .set({ status, updatedAt: new Date() })
+    .where(
+      and(
+        eq(tastingChapters.chapterId, chapterId),
+        eq(tastingChapters.authorId, userId),
+      ),
+    )
+    .returning({ chapterId: tastingChapters.chapterId });
+
+  if (!updated) {
+    return { ok: false as const, error: "Texto não encontrado." };
+  }
+
+  return { ok: true as const, authorId: userId };
 }
 
 export async function setOwnedChapterTasting(

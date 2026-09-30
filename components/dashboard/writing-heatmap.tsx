@@ -15,6 +15,7 @@ import {
   activityCaption,
   activityLevel,
   buildHeatmap,
+  mergeDailyWordCounts,
   type HeatmapDay,
 } from "@/lib/writing-activity";
 
@@ -50,16 +51,7 @@ export function WritingHeatmap({
     ? normalizeEditorPreferences(storedGoal).dailyWordGoal
     : DEFAULT_EDITOR_PREFERENCES.dailyWordGoal;
 
-  const wordsByDate = new Map<string, number>();
-  for (const record of records) {
-    wordsByDate.set(record.date, record.words);
-  }
-  for (const record of localRecords ?? []) {
-    wordsByDate.set(
-      record.date,
-      Math.max(wordsByDate.get(record.date) ?? 0, record.words),
-    );
-  }
+  const wordsByDate = mergeDailyWordCounts(records, localRecords ?? []);
 
   return (
     <section

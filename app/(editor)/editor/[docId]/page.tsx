@@ -9,6 +9,7 @@ import { resolveUserImage } from "@/lib/avatar/dal";
 import { isHandheldUserAgent } from "@/lib/device/handheld-ua";
 import { getOwnedDocument, getOwnedEditorPreferences } from "@/lib/documents/dal";
 import { hasCompletedOnboarding } from "@/lib/onboarding";
+import { listOwnedDailyWords } from "@/lib/writing/dal";
 import { EditorPreferencesSync } from "@/components/editor/editor-preferences-sync";
 
 export default async function EditorPage({
@@ -31,9 +32,10 @@ export default async function EditorPage({
   }
 
   const userAgent = (await headers()).get("user-agent") ?? "";
-  const [image, editorPreferences] = await Promise.all([
+  const [image, editorPreferences, dailyWords] = await Promise.all([
     resolveUserImage(session.user.id, session.user.image),
     getOwnedEditorPreferences(),
+    listOwnedDailyWords(),
   ]);
 
   return (
@@ -42,6 +44,7 @@ export default async function EditorPage({
         <EditorPreferencesSync value={editorPreferences} />
         <EditorSurface
           document={document}
+          dailyWords={dailyWords}
           handheld={isHandheldUserAgent(userAgent)}
           userMenu={<UserMenu user={{ ...session.user, image }} />}
         />
