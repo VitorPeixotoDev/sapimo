@@ -418,7 +418,7 @@ export function EditorBubbleMenu({
               className="mt-1.5 w-full rounded-full px-3 py-1.5 text-xs text-white/80 hover:bg-white/10 disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
             >
               {selection.inVocabulary
-                ? "No vocabulário desta sessão"
+                ? "No vocabulário"
                 : "Acrescentar ao vocabulário"}
             </button>
           ) : null}

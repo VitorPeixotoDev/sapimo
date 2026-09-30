@@ -7,6 +7,7 @@ import {
   createOwnedDocument as createOwnedDocumentRecord,
   deleteOwnedDocument as deleteOwnedDocumentRecord,
   getOwnedChapterContent,
+  countOwnedDocumentWords,
   listOwnedChapterMeasures,
   getOwnedEditorPreferences as getOwnedEditorPreferencesRecord,
   importOwnedDocuments as importOwnedDocumentRecords,
@@ -126,6 +127,11 @@ export async function getChapterContent(chapterId: string) {
 export async function listChapterMeasures(manuscriptId: string) {
   const measures = await listOwnedChapterMeasures(manuscriptId);
   return { measures };
+}
+
+export async function getDocumentWordCount(docId: string) {
+  const words = await countOwnedDocumentWords(docId);
+  return { words };
 }
 
 export async function deleteOwnedDocument(docId: string) {

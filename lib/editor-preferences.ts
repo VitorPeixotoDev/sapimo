@@ -123,6 +123,8 @@ export const WRITING_THEMES = [
 
 export type WritingThemeId = (typeof WRITING_THEMES)[number]["id"];
 
+export const MAX_AUTHOR_VOCABULARY = 2_000;
+
 export type EditorPreferences = {
   fontFamily: WritingFontId;
   fontSize: WritingFontSizeId;
@@ -130,6 +132,7 @@ export type EditorPreferences = {
   dailyWordGoal: number | null;
   hideSapienteIntro: boolean;
   showFormattingMarks: boolean;
+  vocabulary: string[];
 };
 
 export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
@@ -139,6 +142,7 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   dailyWordGoal: null,
   hideSapienteIntro: false,
   showFormattingMarks: false,
+  vocabulary: [],
 };
 
 export function isWritingFontId(value: string): value is WritingFontId {
@@ -173,6 +177,20 @@ export function parseDailyWordGoal(value: unknown): number | null {
   return parsed;
 }
 
+export function normalizeVocabulary(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const words = new Set<string>();
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const token = item.trim().toLocaleLowerCase("pt-BR");
+    if (token.length < 2 || token.length > 48) continue;
+    if (!/^[\p{L}]+(?:['’][\p{L}]+)*(?:-[\p{L}]+)*$/u.test(token)) continue;
+    words.add(token);
+    if (words.size >= MAX_AUTHOR_VOCABULARY) break;
+  }
+  return [...words];
+}
+
 export function normalizeEditorPreferences(
   value: Partial<EditorPreferences> | null | undefined,
 ): EditorPreferences {
@@ -189,6 +207,7 @@ export function normalizeEditorPreferences(
     dailyWordGoal: parseDailyWordGoal(value?.dailyWordGoal),
     hideSapienteIntro: value?.hideSapienteIntro === true,
     showFormattingMarks: value?.showFormattingMarks === true,
+    vocabulary: normalizeVocabulary(value?.vocabulary),
   };
 }
 

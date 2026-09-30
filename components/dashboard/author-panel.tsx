@@ -1,8 +1,31 @@
-import { Bookmark, Eye, MessageCircle, Share2, Smile } from "lucide-react";
-import type { AuthorPanelActivity, AuthorPanelComment } from "@/lib/dashboard/author-panel";
+"use client";
+
+import { useRef, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { Bookmark, ChevronDown, Eye, MessageCircle, Share2, Smile } from "lucide-react";
+import { BetaReaderDesk } from "@/components/dashboard/beta-reader-desk";
 import { ProfileLink } from "@/components/dashboard/profile-link";
+import { RostinhoMini } from "@/components/dashboard/tasting-rating-face";
 import { ValueHelp } from "@/components/dashboard/value-help";
+import type { AuthorBetaDesk } from "@/lib/beta-reader/dal";
+import type {
+  AuthorPanelActivity,
+  AuthorPanelComment,
+  AuthorPanelText,
+} from "@/lib/dashboard/author-panel";
+import {
+  type AuthorPanelSectionId,
+  type AuthorPanelSectionState,
+} from "@/lib/dashboard/author-panel-sections";
+import {
+  TASTING_CIRCULATION_OPTIONS,
+  isTastingCirculationStatus,
+  type TastingCirculationStatus,
+} from "@/lib/tasting/circulation";
+import { estadoPorValor } from "@/lib/tasting/rating";
 import { cn } from "@/lib/utils";
+import { updateAuthorPanelSections } from "@/src/actions/author-panel";
+import { setTastingCirculation } from "@/src/actions/tasting";
 
 const METRICS = [
   {
@@ -40,47 +63,114 @@ const METRICS = [
 export function AuthorPanel({
   authorName,
   activity,
+  texts,
   comments,
+  betaDesk,
+  sections: initialSections,
 }: {
   authorName: string;
   activity: AuthorPanelActivity;
+  texts: AuthorPanelText[];
   comments: AuthorPanelComment[];
+  betaDesk: AuthorBetaDesk;
+  sections: AuthorPanelSectionState;
 }) {
+  const router = useRouter();
+  const [sections, setSections] = useState(initialSections);
+  const [catalog, setCatalog] = useState(texts);
+  const [seenTexts, setSeenTexts] = useState(texts);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<string>();
+  const [busyChapterId, setBusyChapterId] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+  const sectionsRef = useRef(initialSections);
+  const saveTicket = useRef(0);
+  if (texts !== seenTexts) {
+    setSeenTexts(texts);
+    setCatalog(texts);
+  }
+  const selected = catalog.find((text) => text.chapterId === selectedId) ?? null;
+  const circulating = catalog.filter((text) => text.status === "active").length;
+  const visibleComments = selected
+    ? comments.filter((comment) => comment.chapterId === selected.chapterId)
+    : comments;
+
+  function toggleSection(id: AuthorPanelSectionId) {
+    const previous = sectionsRef.current;
+    const next = { ...previous, [id]: !previous[id] };
+    sectionsRef.current = next;
+    setSections(next);
+    const ticket = ++saveTicket.current;
+    startTransition(async () => {
+      try {
+        const ok = await updateAuthorPanelSections(next);
+        if (!ok && ticket === saveTicket.current) {
+          sectionsRef.current = previous;
+          setSections(previous);
+        }
+      } catch {
+        if (ticket === saveTicket.current) {
+          sectionsRef.current = previous;
+          setSections(previous);
+        }
+      }
+    });
+  }
+
+  function selectText(chapterId: string) {
+    setSelectedId((current) => (current === chapterId ? null : chapterId));
+  }
+
+  function changeStatus(chapterId: string, value: string) {
+    if (!isTastingCirculationStatus(value)) return;
+    const previous = catalog;
+    setStatusError(undefined);
+    setBusyChapterId(chapterId);
+    setCatalog((current) =>
+      current.map((text) =>
+        text.chapterId === chapterId ? { ...text, status: value } : text,
+      ),
+    );
+    startTransition(async () => {
+      const result = await setTastingCirculation(chapterId, value);
+      setBusyChapterId(null);
+      if (!result.ok) {
+        setCatalog(previous);
+        setStatusError(result.error ?? "Não foi possível mudar o status.");
+        return;
+      }
+      router.refresh();
+    });
+  }
+
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
+        <span className="mb-1 block text-[11px] font-bold tracking-widest text-[#948d7f] uppercase">
           Presença
-        </p>
-        <h1 className="mt-2 text-2xl font-medium tracking-tight text-ink sm:text-[1.7rem]">
+        </span>
+        <h1 className="text-2xl font-extrabold tracking-tight text-[#1a1917] md:text-3xl">
           Painel do Autor
         </h1>
-        <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink/65">
+        <p className="mt-1 max-w-xl text-sm text-[#736c5e]">
           {authorName}, a leitura dos seus textos em degustação.
         </p>
       </header>
 
-      <section aria-labelledby="painel-acoes">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
-              Degustação
-            </p>
-            <h2 id="painel-acoes" className="mt-2 text-xl font-medium tracking-tight text-ink">
-              Ações
-            </h2>
-          </div>
-          <p className="text-xs text-ink/45">
-            {formatCount(activity.texts)}{" "}
-            {activity.texts === 1 ? "texto" : "textos"}
-          </p>
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <article className="col-span-2 flex flex-col justify-between rounded-[28px] border border-ink/15 bg-white/80 p-5 shadow-sm shadow-black/5 ring-1 ring-ink/10 lg:col-span-5 lg:flex-row lg:items-end">
+      <PanelSection
+        kicker="Degustação"
+        title="Ações"
+        titleId="painel-acoes"
+        header="inline"
+        meta={`${formatCount(circulating)} ${circulating === 1 ? "texto" : "textos"} em circulação`}
+        open={sections.acoes}
+        onToggle={() => toggleSection("acoes")}
+      >
+        <div className="flex flex-col gap-3.5">
+          <article className="flex flex-col justify-between gap-6 rounded-3xl border border-[#e8e4d8] bg-white p-6 shadow-sm md:flex-row md:items-center md:p-8">
             <div>
-              <div className="flex items-center gap-1">
-                <p className="text-[11px] font-medium tracking-[0.18em] text-ink/45 uppercase">
+              <div className="flex items-center gap-1.5">
+                <p className="text-[11px] font-bold tracking-widest text-[#948d7e] uppercase">
                   Soma
                 </p>
                 <ValueHelp
@@ -88,100 +178,412 @@ export function AuthorPanel({
                   text="A soma de visualizações, recomendações, estantes, comentários e avaliações."
                 />
               </div>
-              <p className="mt-2 text-4xl font-medium tracking-tight text-ink tabular-nums md:text-5xl">
+              <p className="mt-1 text-5xl font-extrabold tracking-tight text-[#1d1b18] tabular-nums md:text-6xl">
                 {formatCount(activity.total)}
               </p>
             </div>
-            <p className="mt-3 max-w-sm text-sm leading-relaxed text-ink/60 lg:mt-0 lg:text-right">
+            <p className="max-w-sm text-xs leading-relaxed text-[#706a5e] md:text-right md:text-sm">
               Visualizações, recomendações, estantes, comentários e avaliações.
             </p>
           </article>
-          {METRICS.map((metric) => {
-            const Icon = metric.icon;
-            const value = activity[metric.key];
-            return (
-              <article
-                key={metric.key}
-                className={cn(
-                  "rounded-3xl border border-white/60 bg-white/75 p-4 shadow-sm shadow-black/5",
-                  metric.key === "ratings" && "col-span-2 lg:col-span-1",
-                )}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <Icon className="size-4 text-ink/45" strokeWidth={1.6} />
-                  <ValueHelp label={metric.label} text={metric.help} />
-                </div>
-                <p className="mt-4 text-2xl font-medium tracking-tight text-ink tabular-nums">
-                  {formatCount(value)}
-                </p>
-                <p className="mt-1 text-xs text-ink/55">{metric.label}</p>
-              </article>
-            );
-          })}
-        </div>
-      </section>
-
-      <section aria-labelledby="painel-comentarios">
-        <div className="flex items-end justify-between gap-4">
-          <h2 id="painel-comentarios" className="text-xl font-medium tracking-tight text-ink">
-            Comentários
-          </h2>
-          <p className="text-xs text-ink/45 tabular-nums">{formatCount(comments.length)}</p>
-        </div>
-        <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink/65">
-          Tudo o que escreveram sobre os trechos que você disponibilizou.
-        </p>
-
-        {comments.length === 0 ? (
-          <div className="mt-4 rounded-[28px] border border-white/60 bg-white/75 px-5 py-8 shadow-sm shadow-black/5">
-            <p className="text-sm font-medium text-ink">Nenhum comentário ainda</p>
-            <p className="mt-1 text-sm leading-relaxed text-ink/60">
-              Quando alguém comentar um texto em degustação, a nota aparece aqui.
-            </p>
-          </div>
-        ) : (
-          <ul className="mt-4 overflow-hidden rounded-[28px] border border-white/60 bg-white/75 shadow-sm shadow-black/5">
-            {comments.map((comment, index) => (
-              <li
-                key={comment.id}
-                className={cn("px-4 py-4 sm:px-5", index > 0 && "border-t border-ink/10")}
-              >
-                <div className="flex items-start gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-3">
-                      <ProfileLink
-                        userId={comment.readerId}
-                        name={comment.readerName}
-                        image={comment.readerImage}
-                        author={comment.author}
-                      />
-                      <time
-                        dateTime={comment.createdAt}
-                        className="shrink-0 text-[11px] text-ink/40"
-                      >
-                        {formatWhen(comment.createdAt)}
-                      </time>
-                    </div>
-                    <p className="mt-0.5 truncate text-xs text-ink/50">
-                      {comment.bookTitle} · {comment.chapterTitle}
-                    </p>
-                    {comment.quote ? (
-                      <p className="mt-3 border-l border-ink/15 pl-3 text-sm leading-relaxed text-ink/55">
-                        {comment.quote}
-                      </p>
-                    ) : null}
-                    <p className="mt-2 max-w-3xl text-sm leading-relaxed whitespace-pre-wrap text-ink">
-                      {comment.body}
-                    </p>
+          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
+            {METRICS.map((metric) => {
+              const Icon = metric.icon;
+              const value = activity[metric.key];
+              return (
+                <article
+                  key={metric.key}
+                  className={cn(
+                    "flex flex-col justify-between rounded-2xl border border-[#ebe7dc] bg-white p-5 shadow-sm transition hover:border-[#ded7c4]",
+                    metric.key === "ratings" && "col-span-2 sm:col-span-1",
+                  )}
+                >
+                  <div className="mb-3 flex items-center justify-between text-[#8b8475]">
+                    <Icon className="size-4" strokeWidth={1.6} />
+                    <ValueHelp label={metric.label} text={metric.help} />
                   </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+                  <div>
+                    <p className="text-2xl font-bold text-[#1b1917] tabular-nums">
+                      {formatCount(value)}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-medium text-[#797365]">{metric.label}</p>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      </PanelSection>
+
+      <div className="rounded-3xl border border-[#e8e4d8] bg-white p-6 shadow-sm md:p-8">
+        <PanelSection
+          title="Leitores Beta"
+          titleId="painel-leitores"
+          meta={`${formatCount(betaDesk.betas.length)} ${betaDesk.betas.length === 1 ? "ativo" : "ativos"}`}
+          embedded
+          open={sections.leitores}
+          onToggle={() => toggleSection("leitores")}
+        >
+          <BetaReaderDesk desk={betaDesk} />
+        </PanelSection>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <PanelSection
+            title="Comentários"
+            titleId="painel-comentarios"
+            meta={`${formatCount(visibleComments.length)} ${visibleComments.length === 1 ? "comentário" : "comentários"}`}
+            open={sections.comentarios}
+            onToggle={() => toggleSection("comentarios")}
+          >
+            <p className="text-xs text-[#706b5f]">
+              {selected
+                ? `O que escreveram em ${textLabel(selected)}.`
+                : "Tudo o que escreveram sobre os trechos que você disponibilizou."}
+            </p>
+            {visibleComments.length === 0 ? (
+              <EmptyNote
+                title="Nenhum comentário ainda"
+                body={
+                  selected
+                    ? "Este texto ainda não recebeu comentários."
+                    : "Quando alguém comentar um texto em degustação, a nota aparece aqui."
+                }
+              />
+            ) : (
+              <ul className="mt-4 flex flex-col gap-3.5">
+                {visibleComments.map((comment) => (
+                  <li key={comment.id}>
+                    <article className="space-y-3 rounded-2xl border border-[#ebe6dc] bg-white p-5 shadow-sm">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                          <ProfileLink
+                            userId={comment.readerId}
+                            name={comment.readerName}
+                            image={comment.readerImage}
+                            author={comment.author}
+                          />
+                          <CommentReaction score={comment.reaction} />
+                        </div>
+                        <time
+                          dateTime={comment.createdAt}
+                          className="shrink-0 text-[11px] text-[#938d81]"
+                        >
+                          {formatWhen(comment.createdAt)}
+                        </time>
+                      </div>
+                      <p className="text-[11px] font-medium text-[#7d776a]">
+                        {comment.bookTitle} · {comment.chapterTitle}
+                      </p>
+                      {comment.quote ? (
+                        <p className="rounded-r-lg border-l-2 border-[#d5cfbe] bg-[#fbfaf7] py-1 pl-3.5 text-xs text-[#6e685a] italic">
+                          “{comment.quote}”
+                        </p>
+                      ) : null}
+                      <p className="text-xs font-medium whitespace-pre-wrap text-[#292723]">
+                        {comment.body}
+                      </p>
+                    </article>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </PanelSection>
+        </div>
+
+        <PanelSection
+          title="Textos"
+          titleId="painel-textos"
+          meta={`${formatCount(catalog.length)} ${catalog.length === 1 ? "texto" : "textos"}`}
+          open={sections.textos}
+          onToggle={() => toggleSection("textos")}
+        >
+          <p className="text-xs text-[#706b5f]">
+            {selected
+              ? `Comentários filtrados por ${textLabel(selected)}. Toque de novo para ver todos.`
+              : "Obras em degustação. Toque em um texto para filtrar os comentários e use o status para mantê-lo ativo ou em revisão."}
+          </p>
+          {catalog.length === 0 ? (
+            <EmptyNote
+              title="Nenhum texto em degustação"
+              body="Quando você disponibilizar um trecho, ele aparece aqui."
+            />
+          ) : (
+            <div role="group" aria-label="Textos em degustação" className="mt-4 flex flex-col gap-3">
+              {catalog.map((text) => {
+                const pressed = text.chapterId === selected?.chapterId;
+                return (
+                  <article
+                    key={text.chapterId}
+                    className={cn(
+                      "rounded-2xl border-2 p-4 shadow-sm transition",
+                      pressed
+                        ? "border-[#1c1b1a] bg-[#f3eee2] shadow-[0_10px_28px_rgba(28,27,26,0.1)]"
+                        : "border-[#ebe6dc] bg-white hover:border-[#ded6c2]",
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <button
+                        type="button"
+                        aria-pressed={pressed}
+                        onClick={() => selectText(text.chapterId)}
+                        className="min-w-0 flex-1 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-ink/20 focus-visible:outline-none"
+                      >
+                        <span className="flex items-center gap-2">
+                          <span className="text-[10px] font-bold tracking-wider text-[#8f887b] uppercase">
+                            {text.formLabel}
+                          </span>
+                          {pressed ? (
+                            <span className="rounded-full bg-[#1c1b1a] px-2 py-0.5 text-[10px] font-semibold text-white">
+                              Selecionado
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="mt-0.5 block truncate text-xs font-bold text-[#23211e]">
+                          {text.bookTitle}
+                        </span>
+                        {text.chapterTitle !== text.bookTitle ? (
+                          <span className="mt-0.5 block truncate text-[11px] text-[#7a7467]">
+                            {text.chapterTitle}
+                          </span>
+                        ) : null}
+                        <span className="mt-3 flex items-center gap-3 border-t border-[#f4f1e8] pt-3 text-[11px] text-[#868072]">
+                          <span className="inline-flex items-center gap-1">
+                            <Eye className="size-3" strokeWidth={1.6} aria-hidden />
+                            {formatCount(text.views)}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <MessageCircle className="size-3" strokeWidth={1.6} aria-hidden />
+                            {formatCount(text.comments)}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Smile className="size-3" strokeWidth={1.6} aria-hidden />
+                            {formatCount(text.ratings)}
+                          </span>
+                        </span>
+                      </button>
+                      <TastingStatusControl
+                        label={text.bookTitle}
+                        status={text.status}
+                        busy={busyChapterId === text.chapterId}
+                        onChange={(status) => changeStatus(text.chapterId, status)}
+                      />
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+          {statusError ? <p className="mt-3 text-xs text-[#a63b2c]">{statusError}</p> : null}
+        </PanelSection>
+      </div>
     </div>
   );
+}
+
+function TastingStatusControl({
+  label,
+  status,
+  busy,
+  onChange,
+}: {
+  label: string;
+  status: TastingCirculationStatus;
+  busy: boolean;
+  onChange: (status: TastingCirculationStatus) => void;
+}) {
+  return (
+    <label className="inline-flex shrink-0 items-center gap-1.5">
+      <span
+        className={cn(
+          "size-2.5 rounded-full",
+          status === "active" ? "bg-emerald-500" : "bg-amber-400",
+        )}
+        aria-hidden
+      />
+      <select
+        value={status}
+        disabled={busy}
+        aria-label={`Status de ${label}`}
+        onChange={(event) => {
+          if (isTastingCirculationStatus(event.target.value)) {
+            onChange(event.target.value);
+          }
+        }}
+        className="max-w-[9.5rem] rounded-full border border-[#ded8c9] bg-white py-1 pr-6 pl-2.5 text-[11px] font-semibold text-[#454139] disabled:opacity-60"
+      >
+        {TASTING_CIRCULATION_OPTIONS.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+const REACTION_TONE: Record<number, string> = {
+  0: "bg-[#fcedeb] text-[#a63b2c]",
+  1: "bg-[#f4f1e9] text-[#696356]",
+  2: "bg-[#e8f6ec] text-[#1b7f36]",
+};
+
+function CommentReaction({ score }: { score: AuthorPanelComment["reaction"] }) {
+  if (score == null) return null;
+  const estado = estadoPorValor(score);
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+        REACTION_TONE[score],
+      )}
+    >
+      <RostinhoMini estado={score} />
+      Reação: {estado.label}
+    </span>
+  );
+}
+
+function PanelSection({
+  title,
+  titleId,
+  kicker,
+  meta,
+  open,
+  onToggle,
+  heading = "h2",
+  header,
+  embedded = false,
+  children,
+}: {
+  title: string;
+  titleId: string;
+  kicker?: string;
+  meta?: string;
+  open: boolean;
+  onToggle: () => void;
+  heading?: "h1" | "h2";
+  header?: "page" | "inline" | "title";
+  embedded?: boolean;
+  children: ReactNode;
+}) {
+  const Heading = heading;
+  const panelId = `${titleId}-painel`;
+  const layout = header ?? (heading === "h1" ? "page" : "title");
+  const chevron = (
+    <ChevronDown
+      className={cn(
+        "size-3.5 shrink-0 text-[#968f82] transition-transform",
+        open && "rotate-180",
+      )}
+      strokeWidth={2}
+      aria-hidden
+    />
+  );
+  const toggleClass =
+    "inline-flex min-h-11 items-center gap-2 rounded-2xl text-left focus-visible:ring-2 focus-visible:ring-ink/20 focus-visible:outline-none";
+
+  return (
+    <section aria-labelledby={titleId}>
+      {layout === "page" ? (
+        <div>
+          {kicker ? (
+            <span className="mb-1 block text-[11px] font-bold tracking-widest text-[#948d7f] uppercase">
+              {kicker}
+            </span>
+          ) : null}
+          <Heading
+            id={titleId}
+            className="text-2xl font-extrabold tracking-tight text-[#1a1917] md:text-3xl"
+          >
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={panelId}
+              onClick={onToggle}
+              className={toggleClass}
+            >
+              {title}
+              {chevron}
+            </button>
+          </Heading>
+        </div>
+      ) : layout === "inline" ? (
+        <div className="flex items-center justify-between gap-3">
+          <Heading id={titleId} className="min-w-0">
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={panelId}
+              onClick={onToggle}
+              className={toggleClass}
+            >
+              {kicker ? (
+                <span className="text-[11px] font-bold tracking-wider text-[#918a7c] uppercase">
+                  {kicker}
+                </span>
+              ) : null}
+              <span className="text-sm font-bold text-[#1f1d19]">{title}</span>
+              {chevron}
+            </button>
+          </Heading>
+          {meta ? (
+            <span className="shrink-0 rounded-full bg-[#eeebe3] px-2.5 py-1 text-xs font-medium text-[#8f897d]">
+              {meta}
+            </span>
+          ) : null}
+        </div>
+      ) : (
+        <div
+          className={cn(
+            "flex items-center justify-between gap-3",
+            embedded && open && "border-b border-[#f0ece1] pb-4",
+          )}
+        >
+          <Heading id={titleId} className="min-w-0 text-lg font-bold text-[#1d1b18]">
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={panelId}
+              onClick={onToggle}
+              className={toggleClass}
+            >
+              {title}
+              {chevron}
+              {embedded && meta ? (
+                <span className="ml-1 rounded-full bg-[#f4f1e9] px-2 py-0.5 text-xs font-semibold text-[#696356]">
+                  {meta}
+                </span>
+              ) : null}
+            </button>
+          </Heading>
+          {!embedded && meta ? (
+            <span className="shrink-0 text-xs font-bold text-[#807a6d]">{meta}</span>
+          ) : null}
+        </div>
+      )}
+      {open ? (
+        <div id={panelId} className={cn(layout === "page" ? "mt-1" : embedded ? "mt-6" : "mt-4")}>
+          {children}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function EmptyNote({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="mt-4 rounded-2xl border border-[#eeebe2] bg-[#fcfbfa] px-4 py-6">
+      <p className="text-xs font-bold text-[#454139]">{title}</p>
+      <p className="mt-1 text-xs leading-relaxed text-[#8c8678]">{body}</p>
+    </div>
+  );
+}
+
+function textLabel(text: AuthorPanelText) {
+  if (text.chapterTitle === text.bookTitle) return text.chapterTitle;
+  return `${text.chapterTitle} · ${text.bookTitle}`;
 }
 
 function formatCount(value: number) {

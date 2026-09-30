@@ -1,0 +1,1 @@
+ALTER TABLE "tastingChapters" ADD COLUMN "status" varchar(16) DEFAULT 'active' NOT NULL;

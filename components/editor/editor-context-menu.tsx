@@ -146,7 +146,7 @@ export function EditorContextMenu({
             setMenu(null);
           }}
         >
-          {inVocabulary ? "No vocabulário desta sessão" : "Acrescentar ao vocabulário"}
+          {inVocabulary ? "No vocabulário" : "Acrescentar ao vocabulário"}
         </MenuItem>
       ) : null}
       <MenuDivider />
