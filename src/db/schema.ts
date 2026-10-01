@@ -245,6 +245,12 @@ export const tastingChapters = pgTable(
   (table) => [
     index("tastingChapters_manuscriptId_idx").on(table.manuscriptId),
     index("tastingChapters_updatedAt_idx").on(table.updatedAt),
+    index("tastingChapters_status_updatedAt_idx").on(table.status, table.updatedAt),
+    index("tastingChapters_authorId_status_updatedAt_idx").on(
+      table.authorId,
+      table.status,
+      table.updatedAt,
+    ),
   ],
 );
 
@@ -396,6 +402,7 @@ export const clubPosts = pgTable(
   },
   (table) => [
     index("clubPosts_authorId_createdAt_idx").on(table.authorId, table.createdAt),
+    index("clubPosts_createdAt_idx").on(table.createdAt),
   ],
 );
 
@@ -563,6 +570,7 @@ export const authorShopBooks = pgTable(
   },
   (table) => [
     index("authorShopBooks_userId_updatedAt_idx").on(table.userId, table.updatedAt),
+    index("authorShopBooks_updatedAt_idx").on(table.updatedAt),
   ],
 );
 

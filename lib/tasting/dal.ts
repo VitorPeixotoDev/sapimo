@@ -1,6 +1,6 @@
 import { cache } from "react";
 import type { JSONContent } from "@tiptap/react";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { avatarSrc } from "@/lib/avatar/constants";
@@ -128,26 +128,111 @@ const tastingListSelect = {
   authorFavoriteAuthors: userPreferences.favoriteAuthors,
   authorFavoriteGenres: userPreferences.favoriteGenres,
   authorOnboardingCompleted: userPreferences.onboardingCompleted,
-  saveCount: sql<number>`(select count(*)::int from "librarySaves" where "chapterId" = ${tastingChapters.chapterId})`.as(
-    "saveCount",
-  ),
-  viewCount: sql<number>`(select count(*)::int from "tastingViews" where "chapterId" = ${tastingChapters.chapterId})`.as(
-    "viewCount",
-  ),
-  commentCount: sql<number>`(select count(*)::int from "tastingComments" where "chapterId" = ${tastingChapters.chapterId})`.as(
-    "commentCount",
-  ),
-  shareCount: sql<number>`(select count(*)::int from "tastingShares" where "chapterId" = ${tastingChapters.chapterId})`.as(
-    "shareCount",
-  ),
-  satisfaction: sql<number | null>`(
-    select "score" from "tastingRatings"
-    where "chapterId" = ${tastingChapters.chapterId}
-    group by "score"
-    order by count(*) desc, "score" desc
-    limit 1
-  )`.as("satisfaction"),
 };
+
+function tastingMetrics() {
+  const saveCounts = db
+    .select({
+      chapterId: librarySaves.chapterId,
+      saveCount: sql<number>`count(*)::int`.as("saveCount"),
+    })
+    .from(librarySaves)
+    .groupBy(librarySaves.chapterId)
+    .as("saveCounts");
+
+  const viewCounts = db
+    .select({
+      chapterId: tastingViews.chapterId,
+      viewCount: sql<number>`count(*)::int`.as("viewCount"),
+    })
+    .from(tastingViews)
+    .groupBy(tastingViews.chapterId)
+    .as("viewCounts");
+
+  const commentCounts = db
+    .select({
+      chapterId: tastingComments.chapterId,
+      commentCount: sql<number>`count(*)::int`.as("commentCount"),
+    })
+    .from(tastingComments)
+    .groupBy(tastingComments.chapterId)
+    .as("commentCounts");
+
+  const shareCounts = db
+    .select({
+      chapterId: tastingShares.chapterId,
+      shareCount: sql<number>`count(*)::int`.as("shareCount"),
+    })
+    .from(tastingShares)
+    .groupBy(tastingShares.chapterId)
+    .as("shareCounts");
+
+  const ratingTallies = db
+    .select({
+      chapterId: tastingRatings.chapterId,
+      score: tastingRatings.score,
+      tally: sql<number>`count(*)::int`.as("tally"),
+    })
+    .from(tastingRatings)
+    .groupBy(tastingRatings.chapterId, tastingRatings.score)
+    .as("ratingTallies");
+
+  const satisfactionScores = db
+    .selectDistinctOn([ratingTallies.chapterId], {
+      chapterId: ratingTallies.chapterId,
+      score: ratingTallies.score,
+    })
+    .from(ratingTallies)
+    .orderBy(
+      asc(ratingTallies.chapterId),
+      desc(ratingTallies.tally),
+      desc(ratingTallies.score),
+    )
+    .as("satisfactionScores");
+
+  return { saveCounts, viewCounts, commentCounts, shareCounts, satisfactionScores };
+}
+
+function tastingCountSelect(metrics: ReturnType<typeof tastingMetrics>) {
+  return {
+    saveCount: metrics.saveCounts.saveCount,
+    viewCount: metrics.viewCounts.viewCount,
+    commentCount: metrics.commentCounts.commentCount,
+    shareCount: metrics.shareCounts.shareCount,
+    satisfaction: metrics.satisfactionScores.score,
+  };
+}
+
+type MetricJoin = {
+  leftJoin: (table: unknown, on: unknown) => MetricJoin;
+};
+
+function joinTastingMetrics<Q>(
+  query: Q,
+  metrics: ReturnType<typeof tastingMetrics>,
+): Q {
+  return (query as MetricJoin)
+    .leftJoin(
+      metrics.saveCounts,
+      eq(metrics.saveCounts.chapterId, tastingChapters.chapterId),
+    )
+    .leftJoin(
+      metrics.viewCounts,
+      eq(metrics.viewCounts.chapterId, tastingChapters.chapterId),
+    )
+    .leftJoin(
+      metrics.commentCounts,
+      eq(metrics.commentCounts.chapterId, tastingChapters.chapterId),
+    )
+    .leftJoin(
+      metrics.shareCounts,
+      eq(metrics.shareCounts.chapterId, tastingChapters.chapterId),
+    )
+    .leftJoin(
+      metrics.satisfactionScores,
+      eq(metrics.satisfactionScores.chapterId, tastingChapters.chapterId),
+    ) as Q;
+}
 
 function mapTastingListItem(
   row: {
@@ -244,15 +329,19 @@ export const listPublicTastingChapters = cache(
   async (): Promise<TastingListItem[]> => {
     const userId = await requireUserId();
     const joins = tastingJoins(userId);
+    const metrics = tastingMetrics();
 
-    const rows = await db
-      .select(tastingListSelect)
-      .from(tastingChapters)
-      .innerJoin(users, joins.users)
-      .innerJoin(documents, joins.manuscripts)
-      .leftJoin(userAvatars, joins.avatars)
-      .leftJoin(userPreferences, joins.authorPrefs)
-      .leftJoin(librarySaves, joins.saves)
+    const rows = await joinTastingMetrics(
+      db
+        .select({ ...tastingListSelect, ...tastingCountSelect(metrics) })
+        .from(tastingChapters)
+        .innerJoin(users, joins.users)
+        .innerJoin(documents, joins.manuscripts)
+        .leftJoin(userAvatars, joins.avatars)
+        .leftJoin(userPreferences, joins.authorPrefs)
+        .leftJoin(librarySaves, joins.saves),
+      metrics,
+    )
       .where(eq(tastingChapters.status, "active"))
       .orderBy(desc(tastingChapters.updatedAt));
 
@@ -265,15 +354,19 @@ export const listAuthorTastingChapters = cache(
     const userId = await requireUserId();
     if (!authorId) return [];
     const joins = tastingJoins(userId);
+    const metrics = tastingMetrics();
 
-    const rows = await db
-      .select(tastingListSelect)
-      .from(tastingChapters)
-      .innerJoin(users, joins.users)
-      .innerJoin(documents, joins.manuscripts)
-      .leftJoin(userAvatars, joins.avatars)
-      .leftJoin(userPreferences, joins.authorPrefs)
-      .leftJoin(librarySaves, joins.saves)
+    const rows = await joinTastingMetrics(
+      db
+        .select({ ...tastingListSelect, ...tastingCountSelect(metrics) })
+        .from(tastingChapters)
+        .innerJoin(users, joins.users)
+        .innerJoin(documents, joins.manuscripts)
+        .leftJoin(userAvatars, joins.avatars)
+        .leftJoin(userPreferences, joins.authorPrefs)
+        .leftJoin(librarySaves, joins.saves),
+      metrics,
+    )
       .where(
         and(
           eq(tastingChapters.authorId, authorId),
@@ -290,18 +383,22 @@ export const listSavedTastingChapters = cache(
   async (): Promise<TastingListItem[]> => {
     const userId = await requireUserId();
     const joins = tastingJoins(userId);
+    const metrics = tastingMetrics();
 
-    const rows = await db
-      .select(tastingListSelect)
-      .from(librarySaves)
-      .innerJoin(
-        tastingChapters,
-        eq(tastingChapters.chapterId, librarySaves.chapterId),
-      )
-      .innerJoin(users, joins.users)
-      .innerJoin(documents, joins.manuscripts)
-      .leftJoin(userAvatars, joins.avatars)
-      .leftJoin(userPreferences, joins.authorPrefs)
+    const rows = await joinTastingMetrics(
+      db
+        .select({ ...tastingListSelect, ...tastingCountSelect(metrics) })
+        .from(librarySaves)
+        .innerJoin(
+          tastingChapters,
+          eq(tastingChapters.chapterId, librarySaves.chapterId),
+        )
+        .innerJoin(users, joins.users)
+        .innerJoin(documents, joins.manuscripts)
+        .leftJoin(userAvatars, joins.avatars)
+        .leftJoin(userPreferences, joins.authorPrefs),
+      metrics,
+    )
       .where(
         and(
           eq(librarySaves.userId, userId),
@@ -320,33 +417,40 @@ export async function getPublicTastingChapter(
   const userId = await requireUserId();
   if (!chapterId) return null;
   const joins = tastingJoins(userId);
+  const metrics = tastingMetrics();
 
-  const [row] = await db
-    .select({
-      ...tastingListSelect,
-      content: tastingChapters.content,
-    })
-    .from(tastingChapters)
-    .innerJoin(users, joins.users)
-    .innerJoin(documents, joins.manuscripts)
-    .leftJoin(userAvatars, joins.avatars)
-    .leftJoin(userPreferences, joins.authorPrefs)
-    .leftJoin(librarySaves, joins.saves)
-    .where(
-      and(
-        eq(tastingChapters.chapterId, chapterId),
-        eq(tastingChapters.status, "active"),
-      ),
+  const [[row], comments, rating] = await Promise.all([
+    joinTastingMetrics(
+      db
+        .select({
+          ...tastingListSelect,
+          ...tastingCountSelect(metrics),
+          content: tastingChapters.content,
+        })
+        .from(tastingChapters)
+        .innerJoin(users, joins.users)
+        .innerJoin(documents, joins.manuscripts)
+        .leftJoin(userAvatars, joins.avatars)
+        .leftJoin(userPreferences, joins.authorPrefs)
+        .leftJoin(librarySaves, joins.saves),
+      metrics,
     )
-    .limit(1);
+      .where(
+        and(
+          eq(tastingChapters.chapterId, chapterId),
+          eq(tastingChapters.status, "active"),
+        ),
+      )
+      .limit(1),
+    listTastingComments(chapterId, userId),
+    getTastingRating(chapterId, userId),
+  ]);
 
   if (!row) return null;
 
   const content = asJSONContent(row.content) ?? EMPTY_DOCUMENT_CONTENT;
   const paragraphs = contentToParagraphs(content);
   const item = mapTastingListItem(row, userId);
-  const comments = await listTastingComments(chapterId, userId);
-  const rating = await getTastingRating(chapterId, userId);
 
   return {
     ...item,

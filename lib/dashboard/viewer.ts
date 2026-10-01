@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { resolveUserImage } from "@/lib/avatar/dal";
 import type { AuthUser } from "@/lib/auth/types";
+import { countUnseenAuthorComments } from "@/lib/dashboard/author-panel";
 import {
   BIBLIOTECA_HREF,
   prefersAuthorLayout,
@@ -26,6 +27,10 @@ export async function requireDashboardViewer(): Promise<DashboardViewer> {
 
   if (!preferences) {
     redirect("/onboarding");
+  }
+
+  if (prefersAuthorLayout(preferences.primaryRole)) {
+    void countUnseenAuthorComments(session.user.id).catch(() => undefined);
   }
 
   const image = await resolveUserImage(session.user.id, session.user.image);

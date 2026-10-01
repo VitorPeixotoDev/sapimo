@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import {
   SITE_IMAGE_MIME_JPEG,
   SITE_IMAGE_MIME_WEBP,
@@ -75,23 +75,26 @@ export async function listCatalogShopBooks(): Promise<CatalogShopBook[]> {
       updatedAt: authorShopBooks.updatedAt,
       authorId: authorShopBooks.userId,
       authorName: users.name,
+      channelKind: authorShopChannels.kind,
+      channelUrl: authorShopChannels.url,
+      channelWhatsapp: authorShopChannels.whatsapp,
+      channelPriceCents: authorShopChannels.priceCents,
     })
     .from(authorShopBooks)
     .innerJoin(users, eq(users.id, authorShopBooks.userId))
-    .orderBy(desc(authorShopBooks.updatedAt));
+    .leftJoin(authorShopChannels, eq(authorShopChannels.bookId, authorShopBooks.id))
+    .orderBy(
+      desc(authorShopBooks.updatedAt),
+      asc(authorShopBooks.id),
+      asc(authorShopChannels.position),
+    );
 
-  if (rows.length === 0) return [];
-  const channels = await loadChannels(rows.map((row) => row.id));
-  return rows.map((row) => ({
-    ...toBook(row, channels.get(row.id) ?? []),
-    authorId: row.authorId,
-    authorName: row.authorName?.trim() || "Autor",
-  }));
+  return groupCatalogBooks(rows);
 }
 
 export async function getPublicShopBook(bookId: string) {
   if (!BOOK_ID_RE.test(bookId)) return null;
-  const [row] = await db
+  const rows = await db
     .select({
       id: authorShopBooks.id,
       title: authorShopBooks.title,
@@ -103,17 +106,31 @@ export async function getPublicShopBook(bookId: string) {
       hasCover: authorShopBooks.hasCover,
       updatedAt: authorShopBooks.updatedAt,
       authorName: users.name,
+      authorId: authorShopBooks.userId,
+      channelKind: authorShopChannels.kind,
+      channelUrl: authorShopChannels.url,
+      channelWhatsapp: authorShopChannels.whatsapp,
+      channelPriceCents: authorShopChannels.priceCents,
     })
     .from(authorShopBooks)
     .innerJoin(users, eq(users.id, authorShopBooks.userId))
+    .leftJoin(authorShopChannels, eq(authorShopChannels.bookId, authorShopBooks.id))
     .where(eq(authorShopBooks.id, bookId))
-    .limit(1);
-  if (!row) return null;
-
-  const channels = await loadChannels([row.id]);
+    .orderBy(asc(authorShopChannels.position));
+  const [book] = groupCatalogBooks(rows);
+  if (!book) return null;
   return {
-    ...toBook(row, channels.get(row.id) ?? []),
-    authorName: row.authorName?.trim() || "Autor",
+    id: book.id,
+    title: book.title,
+    subtitle: book.subtitle,
+    synopsis: book.synopsis,
+    pageCount: book.pageCount,
+    isbn: book.isbn,
+    priceCents: book.priceCents,
+    hasCover: book.hasCover,
+    updatedAt: book.updatedAt,
+    channels: book.channels,
+    authorName: book.authorName,
   };
 }
 
@@ -144,42 +161,21 @@ async function loadShopBooks(userId: string): Promise<ShopBook[]> {
       priceCents: authorShopBooks.priceCents,
       hasCover: authorShopBooks.hasCover,
       updatedAt: authorShopBooks.updatedAt,
+      channelKind: authorShopChannels.kind,
+      channelUrl: authorShopChannels.url,
+      channelWhatsapp: authorShopChannels.whatsapp,
+      channelPriceCents: authorShopChannels.priceCents,
     })
     .from(authorShopBooks)
+    .leftJoin(authorShopChannels, eq(authorShopChannels.bookId, authorShopBooks.id))
     .where(eq(authorShopBooks.userId, userId))
-    .orderBy(desc(authorShopBooks.updatedAt));
+    .orderBy(
+      desc(authorShopBooks.updatedAt),
+      asc(authorShopBooks.id),
+      asc(authorShopChannels.position),
+    );
 
-  if (rows.length === 0) return [];
-  const channels = await loadChannels(rows.map((row) => row.id));
-  return rows.map((row) => toBook(row, channels.get(row.id) ?? []));
-}
-
-async function loadChannels(bookIds: string[]) {
-  const byBook = new Map<string, ShopChannel[]>();
-  if (bookIds.length === 0) return byBook;
-
-  const channels = await db
-    .select({
-      bookId: authorShopChannels.bookId,
-      kind: authorShopChannels.kind,
-      url: authorShopChannels.url,
-      whatsapp: authorShopChannels.whatsapp,
-      priceCents: authorShopChannels.priceCents,
-      position: authorShopChannels.position,
-    })
-    .from(authorShopChannels)
-    .where(inArray(authorShopChannels.bookId, bookIds))
-    .orderBy(asc(authorShopChannels.position));
-
-  for (const channel of channels) {
-    const mapped = toChannel(channel);
-    if (!mapped) continue;
-    const list = byBook.get(channel.bookId) ?? [];
-    list.push(mapped);
-    byBook.set(channel.bookId, list);
-  }
-
-  return byBook;
+  return groupShopBooks(rows);
 }
 
 export async function saveOwnedShopBook(
@@ -531,6 +527,73 @@ async function readOwnedBook(bookId: string, userId: string): Promise<ShopBook |
       return mapped ? [mapped] : [];
     }),
   );
+}
+
+type ShopBookRow = {
+  id: string;
+  title: string;
+  subtitle: string | null;
+  synopsis: string;
+  pageCount: number | null;
+  isbn: string | null;
+  priceCents: number | null;
+  hasCover: boolean;
+  updatedAt: Date;
+  channelKind: ShopChannel["kind"] | null;
+  channelUrl: string | null;
+  channelWhatsapp: string | null;
+  channelPriceCents: number | null;
+};
+
+function groupShopBooks(rows: ShopBookRow[]): ShopBook[] {
+  const books: ShopBook[] = [];
+  const index = new Map<string, ShopBook>();
+
+  for (const row of rows) {
+    let book = index.get(row.id);
+    if (!book) {
+      book = toBook(row, []);
+      index.set(row.id, book);
+      books.push(book);
+    }
+    appendChannel(book.channels, row);
+  }
+
+  return books;
+}
+
+function groupCatalogBooks(
+  rows: (ShopBookRow & { authorId: string; authorName: string | null })[],
+): CatalogShopBook[] {
+  const books: CatalogShopBook[] = [];
+  const index = new Map<string, CatalogShopBook>();
+
+  for (const row of rows) {
+    let book = index.get(row.id);
+    if (!book) {
+      book = {
+        ...toBook(row, []),
+        authorId: row.authorId,
+        authorName: row.authorName?.trim() || "Autor",
+      };
+      index.set(row.id, book);
+      books.push(book);
+    }
+    appendChannel(book.channels, row);
+  }
+
+  return books;
+}
+
+function appendChannel(channels: ShopChannel[], row: ShopBookRow) {
+  if (!row.channelKind) return;
+  const mapped = toChannel({
+    kind: row.channelKind,
+    url: row.channelUrl,
+    whatsapp: row.channelWhatsapp,
+    priceCents: row.channelPriceCents,
+  });
+  if (mapped) channels.push(mapped);
 }
 
 function toBook(

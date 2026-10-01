@@ -124,8 +124,14 @@ export function ProfileEditor({
 
         {compact ? null : (
           <span className="min-w-0 pt-0.5">
-            <span className="block text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
-              SAPIMO
+            <span className="flex h-6 w-full max-w-32 items-center overflow-hidden md:h-[18px] md:max-w-[96px]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/Sapimo._logo_header.png"
+                alt=""
+                draggable={false}
+                className="h-auto w-full"
+              />
             </span>
             <span className="mt-1 block truncate text-base font-medium tracking-tight text-ink">
               {label}

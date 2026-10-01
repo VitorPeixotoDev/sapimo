@@ -1,4 +1,5 @@
-import { and, asc, count, desc, eq, gt, sql, type AnyColumn } from "drizzle-orm";
+import { cache } from "react";
+import { and, asc, count, desc, eq, sql, type AnyColumn } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { auth } from "@/auth";
 import { avatarSrc } from "@/lib/avatar/constants";
@@ -262,24 +263,24 @@ function readerImage(
   return avatarUpdatedAt ? avatarSrc(userId, avatarUpdatedAt) : oauthImage;
 }
 
-export async function countUnseenAuthorComments(authorId: string) {
-  const [prefs] = await db
-    .select({ seenAt: userPreferences.authorPanelSeenAt })
-    .from(userPreferences)
-    .where(eq(userPreferences.userId, authorId))
-    .limit(1);
-
-  const filters = [eq(tastingChapters.authorId, authorId)];
-  if (prefs?.seenAt) filters.push(gt(tastingComments.createdAt, prefs.seenAt));
-
+export const countUnseenAuthorComments = cache(async (authorId: string) => {
   const [row] = await db
     .select({ value: sql<number>`count(*)::int` })
     .from(tastingComments)
     .innerJoin(tastingChapters, eq(tastingChapters.chapterId, tastingComments.chapterId))
-    .where(and(...filters));
+    .leftJoin(userPreferences, eq(userPreferences.userId, authorId))
+    .where(
+      and(
+        eq(tastingChapters.authorId, authorId),
+        sql`(
+          ${userPreferences.authorPanelSeenAt} is null
+          or ${tastingComments.createdAt} > ${userPreferences.authorPanelSeenAt}
+        )`,
+      ),
+    );
 
   return asCount(row?.value);
-}
+});
 
 export async function markAuthorPanelSeen(authorId: string) {
   await db

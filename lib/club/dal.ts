@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { and, asc, desc, eq, inArray, lt, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, lt, ne, not, sql } from "drizzle-orm";
 import { avatarSrc } from "@/lib/avatar/constants";
 import {
   CLUB_COVER_DATA_URL_MAX,
@@ -170,14 +170,23 @@ async function listScopedClubPosts(
 ) {
   if (!isUserId(viewerId)) return { posts: [] as DiscoveryClubPost[], hasMore: false };
 
-  const followedIds = await followedAuthorIds(viewerId);
+  const followed = exists(
+    db
+      .select({ authorId: clubFollows.authorId })
+      .from(clubFollows)
+      .where(
+        and(
+          eq(clubFollows.userId, viewerId),
+          eq(clubFollows.authorId, clubPosts.authorId),
+        ),
+      ),
+  );
   const filters = [];
   if (scope === "following") {
-    if (followedIds.length === 0) return { posts: [] as DiscoveryClubPost[], hasMore: false };
-    filters.push(inArray(clubPosts.authorId, followedIds));
+    filters.push(followed);
   } else {
     filters.push(ne(clubPosts.authorId, viewerId));
-    if (followedIds.length > 0) filters.push(notInArray(clubPosts.authorId, followedIds));
+    filters.push(not(followed));
   }
   if (before) filters.push(lt(clubPosts.createdAt, before));
 
@@ -653,14 +662,6 @@ function toDiscoveryPost(
   };
 }
 
-async function followedAuthorIds(viewerId: string) {
-  const rows = await db
-    .select({ authorId: clubFollows.authorId })
-    .from(clubFollows)
-    .where(eq(clubFollows.userId, viewerId));
-  return rows.map((row) => row.authorId);
-}
-
 async function loadTimeline(viewerId: string, authorId: string, before: Date | null) {
   const filters = [eq(clubPosts.authorId, authorId)];
   if (before) filters.push(lt(clubPosts.createdAt, before));
@@ -696,7 +697,7 @@ async function hydratePosts(
   if (rows.length === 0) return [];
   const postIds = rows.map((row) => row.id);
 
-  const [likeCounts, shareCounts, viewerLikes, commentRows, authorLikes] = await Promise.all([
+  const [likeCounts, shareCounts, viewerLikes, commentRows, authorLikes] = await db.batch([
     db
       .select({
         postId: clubPostLikes.postId,
