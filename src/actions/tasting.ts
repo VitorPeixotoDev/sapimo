@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { authorProfileHref } from "@/lib/authors/paths";
 import { PAINEL_HREF } from "@/lib/dashboard/section";
 import type { TastingCirculationStatus } from "@/lib/tasting/circulation";
@@ -73,10 +74,8 @@ export async function setSectionTasting(
 }
 
 export async function getTastingChapter(chapterId: string) {
-  const [chapter] = await Promise.all([
-    getPublicTastingChapter(chapterId),
-    recordTastingView(chapterId).catch(() => undefined),
-  ]);
+  const chapter = await getPublicTastingChapter(chapterId);
+  after(() => recordTastingView(chapterId).catch(() => undefined));
   return { chapter };
 }
 
