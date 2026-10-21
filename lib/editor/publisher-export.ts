@@ -1,6 +1,9 @@
 import type { JSONContent } from "@tiptap/react";
 import { pageDimensions, type PageSetup } from "@/lib/editor/page-setup";
-import { SAPIENTE_NODE_NAME } from "@/lib/sapiente/constants";
+import {
+  SAPIENTE_NODE_NAME,
+  STRUCTURE_SKELETON_NODE,
+} from "@/lib/sapiente/constants";
 
 export type PublisherChapterSource = {
   title: string;
@@ -304,7 +307,9 @@ function blocksFromContent(content: JSONContent) {
 
 function walkNode(node: JSONContent | undefined): ExportBlock[] {
   if (!node) return [];
-  if (node.type === SAPIENTE_NODE_NAME) return [];
+  if (node.type === SAPIENTE_NODE_NAME || node.type === STRUCTURE_SKELETON_NODE) {
+    return [];
+  }
   if (node.type === "doc") return walkNodes(node.content);
   if (node.type === "paragraph") return [paragraphFromNode(node)];
   if (node.type === "heading") {
@@ -410,7 +415,9 @@ function inlineRuns(nodes: JSONContent[] | undefined): TextRun[] {
       runs.push({ ...EMPTY_RUN, text: node.text, ...readMarks(node) });
       continue;
     }
-    if (node.type === SAPIENTE_NODE_NAME) continue;
+    if (node.type === SAPIENTE_NODE_NAME || node.type === STRUCTURE_SKELETON_NODE) {
+      continue;
+    }
     if (node.content?.length) runs.push(...inlineRuns(node.content));
   }
   return runs;

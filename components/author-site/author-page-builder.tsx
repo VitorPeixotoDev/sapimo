@@ -11,6 +11,7 @@ import {
   Loader2,
   Pencil,
 } from "lucide-react";
+import { AuthorShareButton } from "@/components/author-site/author-share-button";
 import { AuthorSiteTemplatePicker } from "@/components/author-site/template-picker";
 import { AuthorSiteView } from "@/components/author-site/author-site-view";
 import {
@@ -28,6 +29,8 @@ import {
   selectAuthorSiteTemplate,
 } from "@/lib/author-site/draft";
 import { authorSiteHref } from "@/lib/author-site/paths";
+import type { ReaderComment } from "@/lib/author-site/reader-comments";
+import { authorSiteDisplayName } from "@/lib/author-site/portrait";
 import { compressAuthorPageImages } from "@/lib/author-site/compress-site-image";
 import { ORIGINAIS_HREF } from "@/lib/dashboard/section";
 import { publishAuthorSite } from "@/src/actions/author-site";
@@ -39,12 +42,14 @@ export function AuthorPageBuilder({
   authorImage,
   publishedSlug,
   publishedPage,
+  comments,
 }: {
   userId: string;
   authorName: string;
   authorImage: string | null;
   publishedSlug: string | null;
   publishedPage: AuthorPageData | null;
+  comments: ReaderComment[];
 }) {
   const [pageData, setPageData] = useState<AuthorPageData | null>(null);
   const [view, setView] = useState<"picker" | "editor">("picker");
@@ -137,6 +142,7 @@ export function AuthorPageBuilder({
       <AuthorSiteTemplatePicker
         selectedId={pageData.templateId}
         onSelect={handleSelectTemplate}
+        onBack={() => setView("editor")}
       />
     );
   }
@@ -150,6 +156,7 @@ export function AuthorPageBuilder({
         saving={saving}
         saved={saved}
         publicHref={publicHref}
+        authorName={authorSiteDisplayName(pageData)}
         error={error}
         onToggleEditing={() => setIsEditing((value) => !value)}
         onPublish={() => void handlePublish()}
@@ -160,6 +167,7 @@ export function AuthorPageBuilder({
           data={pageData}
           isEditing={isEditing}
           onChange={update}
+          comments={comments}
         />
       </div>
       {isEditing ? (
@@ -189,6 +197,7 @@ function AuthorToolbar({
   saving,
   saved,
   publicHref,
+  authorName,
   error,
   onToggleEditing,
   onPublish,
@@ -198,6 +207,7 @@ function AuthorToolbar({
   saving: boolean;
   saved: boolean;
   publicHref: string | null;
+  authorName: string;
   error: string | null;
   onToggleEditing: () => void;
   onPublish: () => void;
@@ -234,6 +244,11 @@ function AuthorToolbar({
         </p>
       ) : null}
       <div className="ml-auto flex items-center gap-2">
+        <AuthorShareButton
+          href={publicHref}
+          name={authorName}
+          className="border-white/50 bg-white/50 text-ink hover:bg-white"
+        />
         <button
           type="button"
           onClick={onChangeTemplate}

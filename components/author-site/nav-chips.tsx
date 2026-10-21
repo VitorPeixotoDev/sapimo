@@ -8,6 +8,7 @@ export function NavChips({
   links,
   isEditing,
   onRemove,
+  isItemVisible,
   className,
   itemClassName,
   deleteClassName,
@@ -15,13 +16,16 @@ export function NavChips({
   links: string[];
   isEditing: boolean;
   onRemove: (index: number) => void;
+  isItemVisible?: (label: string) => boolean;
   className?: string;
   itemClassName?: string;
   deleteClassName?: string;
 }) {
   return (
     <ul className={className}>
-      {links.map((link, index) => (
+      {links.map((link, index) => {
+        if (!isEditing && isItemVisible && !isItemVisible(link)) return null;
+        return (
         <li key={`${link}-${index}`} className="flex items-center gap-1">
           <a
             href={authorSiteChipHref(link)}
@@ -40,7 +44,8 @@ export function NavChips({
             </button>
           ) : null}
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }

@@ -24,7 +24,7 @@ import {
 } from "@/lib/tasting/circulation";
 import { estadoPorValor } from "@/lib/tasting/rating";
 import { cn } from "@/lib/utils";
-import { updateAuthorPanelSections } from "@/src/actions/author-panel";
+import { featureAuthorComment, updateAuthorPanelSections } from "@/src/actions/author-panel";
 import { setTastingCirculation } from "@/src/actions/tasting";
 
 const METRICS = [
@@ -79,6 +79,10 @@ export function AuthorPanel({
   const [sections, setSections] = useState(initialSections);
   const [catalog, setCatalog] = useState(texts);
   const [seenTexts, setSeenTexts] = useState(texts);
+  const [notes, setNotes] = useState(comments);
+  const [seenComments, setSeenComments] = useState(comments);
+  const [featureError, setFeatureError] = useState<string>();
+  const [busyCommentId, setBusyCommentId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string>();
   const [busyChapterId, setBusyChapterId] = useState<string | null>(null);
@@ -89,11 +93,38 @@ export function AuthorPanel({
     setSeenTexts(texts);
     setCatalog(texts);
   }
+  if (comments !== seenComments) {
+    setSeenComments(comments);
+    setNotes(comments);
+  }
   const selected = catalog.find((text) => text.chapterId === selectedId) ?? null;
   const circulating = catalog.filter((text) => text.status === "active").length;
   const visibleComments = selected
-    ? comments.filter((comment) => comment.chapterId === selected.chapterId)
-    : comments;
+    ? notes.filter((comment) => comment.chapterId === selected.chapterId)
+    : notes;
+
+  function toggleFeatured(comment: AuthorPanelComment) {
+    const next = !comment.featured;
+    setFeatureError(undefined);
+    setBusyCommentId(comment.id);
+    setNotes((current) =>
+      current.map((item) => (item.id === comment.id ? { ...item, featured: next } : item)),
+    );
+    startTransition(async () => {
+      const result = await featureAuthorComment(comment.id, next);
+      setBusyCommentId(null);
+      if (!result.ok) {
+        setNotes((current) =>
+          current.map((item) =>
+            item.id === comment.id ? { ...item, featured: comment.featured } : item,
+          ),
+        );
+        setFeatureError(result.error);
+        return;
+      }
+      router.refresh();
+    });
+  }
 
   function toggleSection(id: AuthorPanelSectionId) {
     const previous = sectionsRef.current;
@@ -239,8 +270,8 @@ export function AuthorPanel({
           >
             <p className="text-xs text-[#706b5f]">
               {selected
-                ? `O que escreveram em ${textLabel(selected)}.`
-                : "Tudo o que escreveram sobre os trechos que você disponibilizou."}
+                ? `O que escreveram em ${textLabel(selected)}. Marque os que devem aparecer na sua página.`
+                : "Tudo o que escreveram sobre os trechos que você disponibilizou. Marque os que devem aparecer na sua página."}
             </p>
             {visibleComments.length === 0 ? (
               <EmptyNote
@@ -284,11 +315,26 @@ export function AuthorPanel({
                       <p className="text-xs font-medium whitespace-pre-wrap text-[#292723]">
                         {comment.body}
                       </p>
+                      <button
+                        type="button"
+                        aria-pressed={comment.featured}
+                        disabled={busyCommentId === comment.id}
+                        onClick={() => toggleFeatured(comment)}
+                        className={cn(
+                          "inline-flex h-8 items-center rounded-full px-3 text-[11px] font-semibold disabled:opacity-50",
+                          comment.featured
+                            ? "bg-[#1c1b1a] text-white"
+                            : "border border-[#ded8c9] bg-white text-[#454139]",
+                        )}
+                      >
+                        {comment.featured ? "Na página" : "Exibir na página"}
+                      </button>
                     </article>
                   </li>
                 ))}
               </ul>
             )}
+            {featureError ? <p className="mt-3 text-xs text-[#a63b2c]">{featureError}</p> : null}
           </PanelSection>
         </div>
 

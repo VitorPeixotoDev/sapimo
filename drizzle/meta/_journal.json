@@ -183,6 +183,27 @@
       "when": 1790828378039,
       "tag": "0025_feed_load_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1792536577851,
+      "tag": "0026_dashboard_nav_sections",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1792623088422,
+      "tag": "0027_author_club_cover",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1792624364919,
+      "tag": "0028_featured_reader_comments",
+      "breakpoints": true
     }
   ]
 }

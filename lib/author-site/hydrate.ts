@@ -1,4 +1,5 @@
 import {
+  AUTHOR_SITE_SECTION_IDS,
   AUTHOR_SITE_THEMES,
   createDefaultAuthorPage,
   isAuthorSiteTemplateId,
@@ -7,9 +8,15 @@ import {
   type AuthorPageData,
   type AuthorSiteBook,
   type AuthorSiteGridBook,
+  type AuthorSiteSections,
   type AuthorSiteShopBook,
   type AuthorSiteStat,
 } from "@/lib/author-site/page-data";
+import {
+  isAuthorSitePressKind,
+  type AuthorSitePressItem,
+} from "@/lib/author-site/press";
+import { hydrateAuthorSiteLinks } from "@/lib/author-site/site-links";
 
 export function parseAuthorPageData(value: unknown): AuthorPageData | null {
   if (!value || typeof value !== "object") return null;
@@ -59,6 +66,12 @@ export function hydrateAuthorPageData(
     textColorId: isAuthorSiteTextColorId(String(data.textColorId ?? ""))
       ? (data.textColorId as AuthorPageData["textColorId"])
       : fallback.textColorId,
+    sections: hydrateSections(data.sections, fallback.sections),
+    links: hydrateAuthorSiteLinks(
+      data.links,
+      data.hero?.socialLinks,
+      fallback.links,
+    ),
     navbar: {
       brand: stringField(data.navbar?.brand, fallback.navbar.brand),
       links: stringList(data.navbar?.links, fallback.navbar.links),
@@ -233,6 +246,7 @@ export function hydrateAuthorPageData(
       quote: stringField(data.press?.quote, fallback.press.quote),
       author: stringField(data.press?.author, fallback.press.author),
       vehicle: stringField(data.press?.vehicle, fallback.press.vehicle),
+      items: hydratePressItems(data.press?.items),
     },
   };
 }
@@ -318,10 +332,44 @@ function hydrateStats(
   return stats.length > 0 ? stats : fallback;
 }
 
+function hydrateSections(
+  value: unknown,
+  fallback: AuthorSiteSections,
+): AuthorSiteSections {
+  const next = { ...fallback };
+  if (!value || typeof value !== "object") return next;
+  const record = value as Record<string, unknown>;
+  for (const id of AUTHOR_SITE_SECTION_IDS) {
+    if (typeof record[id] === "boolean") next[id] = record[id];
+  }
+  return next;
+}
+
 function stringList(value: unknown, fallback: string[]) {
   if (!Array.isArray(value)) return fallback;
   const items = value.filter((item): item is string => typeof item === "string");
   return items.length > 0 ? items : fallback;
+}
+
+function hydratePressItems(value: unknown): AuthorSitePressItem[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry, index) => {
+    if (!entry || typeof entry !== "object") return [];
+    const item = entry as Partial<AuthorSitePressItem>;
+    const rawKind = String(item.kind ?? "");
+    const kind = isAuthorSitePressKind(rawKind) ? rawKind : "materia";
+    return [
+      {
+        id: typeof item.id === "string" && item.id.trim() ? item.id : `press-${index}`,
+        kind,
+        title: stringField(item.title, ""),
+        source: stringField(item.source, ""),
+        href: stringField(item.href, ""),
+        image: stringField(item.image, ""),
+        text: stringField(item.text, ""),
+      },
+    ];
+  });
 }
 
 function stringField(value: unknown, fallback: string) {

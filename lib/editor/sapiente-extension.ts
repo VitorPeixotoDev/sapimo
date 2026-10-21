@@ -48,7 +48,10 @@ export const SapienteBriefing = Node.create({
       dom.className = "sapiente-briefing";
       dom.setAttribute("data-type", SAPIENTE_HTML_TYPE);
       dom.setAttribute("aria-hidden", "true");
-      dom.contentEditable = "false";
+      // Um nó oculto com contenteditable=false faz o Firefox trocar o cursor
+      // do capítulo inteiro para a seta e ignorar a seleção.
+      dom.setAttribute("contenteditable", "true");
+      dom.setAttribute("data-text-inert", "");
       return {
         dom,
         ignoreMutation: () => true,

@@ -8,18 +8,28 @@ import {
   updateChapterContent as updateChapterContentRecord,
   updateManuscriptStructure as updateManuscriptStructureRecord,
 } from "@/lib/documents/dal";
-import { collectDocumentIds } from "@/lib/manuscript";
+import {
+  collectDocumentIds,
+  collectDocumentTitles,
+  displayFolderTitle,
+  findParentFolder,
+} from "@/lib/manuscript";
 import { getLiteraryPreferences } from "@/lib/onboarding";
 import { GENRE_OPTIONS, PROSE_OPTIONS, ROLE_OPTIONS } from "@/lib/onboarding/options";
+import { isPlotCardNode } from "@/lib/plot/types";
 import {
+  chapterStoryContext,
   hasCompleteSapienteLinks,
   sanitizeSapientePlotInput,
   type SapientePlotCard,
   type SapientePlotLink,
 } from "@/lib/plot/sapiente";
+import { briefingStyleDirectives, sanitizeBriefingStyle } from "@/lib/sapiente/briefing-style";
 import { SAPIENTE_LABEL } from "@/lib/sapiente/constants";
 import {
+  findSapienteBriefing,
   sapienteBriefingNode,
+  textFromSapienteNode,
   upsertSapienteBriefing,
   type SapienteBriefingResult,
 } from "@/lib/sapiente/content";
@@ -45,31 +55,53 @@ export type SapienteChapterBriefingResult =
   | { success: true }
   | { success: false; error: string };
 
+function sanitizeReferenceAuthors(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (const item of value.slice(0, 5)) {
+    if (typeof item !== "string") continue;
+    const name = item.trim().replace(/\s+/g, " ").slice(0, 80);
+    const key = name.toLowerCase();
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    names.push(name);
+  }
+  return names;
+}
+
 function preferenceContext(
   prefs: Awaited<ReturnType<typeof getLiteraryPreferences>>,
+  referenceAuthors?: string[],
 ) {
-  if (!prefs) return "";
+  if (!prefs && (!referenceAuthors || referenceAuthors.length === 0)) return "";
 
   const role =
-    ROLE_OPTIONS.find((option) => option.value === prefs.primaryRole)?.title ??
-    prefs.primaryRole;
+    ROLE_OPTIONS.find((option) => option.value === prefs?.primaryRole)?.title ??
+    prefs?.primaryRole;
   const prose =
-    PROSE_OPTIONS.find((option) => option.value === prefs.proseStyle)?.title ??
-    prefs.proseStyle;
-  const genres = prefs.favoriteGenres
+    PROSE_OPTIONS.find((option) => option.value === prefs?.proseStyle)?.title ??
+    prefs?.proseStyle;
+  const genres = (prefs?.favoriteGenres ?? [])
     .map(
       (genre) =>
         GENRE_OPTIONS.find((option) => option.value === genre)?.label ?? genre,
     )
     .join(", ");
-  const authors = prefs.favoriteAuthors.join(", ");
+  const savedAuthors = prefs?.favoriteAuthors ?? [];
+  const authors = referenceAuthors?.length ? referenceAuthors : savedAuthors;
+  const authorLine = referenceAuthors?.length
+    ? `- Autores de referência deste briefing: ${authors.join(", ")}. Considere o estilo literário deles — voz, ritmo, construção de cena e tom — sem copiar enredos.`
+    : authors.length
+      ? `- Autores de referência: ${authors.join(", ")}`
+      : "";
 
   return [
     "Leve em conta as preferências literárias deste autor:",
-    `- Perfil: ${role}`,
-    `- Prosa: ${prose}`,
+    role ? `- Perfil: ${role}` : "",
+    prose ? `- Prosa: ${prose}` : "",
     genres ? `- Gêneros: ${genres}` : "",
-    authors ? `- Autores de referência: ${authors}` : "",
+    authorLine,
   ]
     .filter(Boolean)
     .join("\n");
@@ -312,6 +344,11 @@ export async function generateSapienteChapterBriefing(input: {
   chapterTitle: string;
   cards: SapientePlotCard[];
   links: SapientePlotLink[];
+  storyContext?: string;
+  freeStory?: boolean;
+  referenceAuthors?: string[];
+  genre?: string;
+  tones?: string[];
 }): Promise<SapienteChapterBriefingResult> {
   const session = await auth();
   if (!session?.user?.id) {
@@ -347,14 +384,58 @@ export async function generateSapienteChapterBriefing(input: {
 
   const chapterTitle =
     asNonEmptyString(input.chapterTitle).slice(0, 180) || "Capítulo";
+  const storyContext = (
+    asNonEmptyString(input.storyContext) ||
+    chapterStoryContext(document.plot, chapterId)
+  ).slice(0, 2000);
+  const act = findParentFolder(document.structure.nodes, chapterId);
+  const actLabel = act ? displayFolderTitle(act) : "";
+
+  if (!storyContext) {
+    return {
+      success: false,
+      error: "O contexto é obrigatório para o briefing.",
+    };
+  }
 
   try {
     const prefs = await getLiteraryPreferences(session.user.id);
-    const context = preferenceContext(prefs);
+    const referenceAuthors = sanitizeReferenceAuthors(input.referenceAuthors);
+    const style = sanitizeBriefingStyle({
+      genre: input.genre,
+      tones: input.tones,
+    });
+    if (!style) {
+      return {
+        success: false,
+        error: "Escolha um gênero e de um a três tons.",
+      };
+    }
+    const styleDirectives = briefingStyleDirectives(style.genre, style.tones);
+    const context = preferenceContext(
+      prefs,
+      referenceAuthors.length > 0 ? referenceAuthors : undefined,
+    );
     const userPrompt = [
       `Analise as ligações e os contextos da trama do capítulo "${chapterTitle}".`,
       "Escreva um briefing do que deve acontecer neste capítulo, usando só o que os cartões e as ligações sustentam.",
       "Com base nas predileções literárias do autor, sugira tom, ritmo e no mínimo duas possibilidades distintas de continuidade para o texto.",
+      ...(referenceAuthors.length > 0
+        ? [
+            `Para o estilo deste briefing, use como referência: ${referenceAuthors.join(", ")}.`,
+            "Traga o que esses estilos sugerem de voz, ritmo e construção, sem reproduzir histórias deles.",
+          ]
+        : []),
+      "",
+      actLabel
+        ? `Contexto dado pelo autor para esta etapa de ${actLabel}:`
+        : "Contexto dado pelo autor para esta etapa:",
+      storyContext,
+      actLabel
+        ? "Use esse contexto como eixo do briefing desta etapa. Ele vale só para este ato: não o estenda a outros atos."
+        : "Use esse contexto como eixo do briefing desta etapa. Ele vale só para esta fase.",
+      "",
+      styleDirectives,
       "",
       "Cartões:",
       plot.cards.map(cardLabel).join("\n"),
@@ -371,9 +452,14 @@ export async function generateSapienteChapterBriefing(input: {
       messages: [
         {
           role: "system",
-          content: context
-            ? `${SYSTEM_PROMPT}\n\n${context}\n\nResponda somente JSON.`
-            : `${SYSTEM_PROMPT}\n\nResponda somente JSON.`,
+          content: [
+            "Você é o Sapo, auxiliar de escrita da plataforma Sapimo. Ofereça apontamentos literários densos, concretos e elegantes, em português.",
+            context,
+            styleDirectives,
+            "Responda somente JSON.",
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
         },
         {
           role: "user",
@@ -411,7 +497,7 @@ export async function generateSapienteChapterBriefing(input: {
     if (!parsed) {
       return {
         success: false,
-        error: "O Sapiente não devolveu um briefing utilizável.",
+        error: "O Sapo não devolveu um briefing utilizável.",
       };
     }
 
@@ -439,7 +525,200 @@ export async function generateSapienteChapterBriefing(input: {
     console.error("Erro no Sapiente:", error);
     return {
       success: false,
-      error: "O Sapiente não conseguiu analisar este capítulo agora.",
+      error: "O Sapo não conseguiu analisar este capítulo agora.",
+    };
+  }
+}
+
+export type StructureSkeletonResult =
+  | { success: true; suggestions: Record<string, string> }
+  | { success: false; error: string };
+
+function parseSkeletonPayload(raw: string, allowed: Set<string>) {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const source = fenced?.[1]?.trim() ?? trimmed;
+  try {
+    const parsed = JSON.parse(source) as { stages?: unknown };
+    if (!Array.isArray(parsed.stages)) return null;
+    const suggestions: Record<string, string> = {};
+    for (const item of parsed.stages) {
+      if (!item || typeof item !== "object") continue;
+      const record = item as { id?: unknown; suggestion?: unknown };
+      const id = asNonEmptyString(record.id);
+      const suggestion = asNonEmptyString(record.suggestion)
+        .replaceAll("\u0000", "")
+        .replace(/\s+/g, " ")
+        .slice(0, 700);
+      if (!allowed.has(id) || !suggestion || suggestions[id]) continue;
+      suggestions[id] = suggestion;
+    }
+    return Object.keys(suggestions).length > 0 ? suggestions : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fillStructureFromBriefingPath(input: {
+  documentId: string;
+  chapterId: string;
+  path: string;
+}): Promise<StructureSkeletonResult> {
+  const session = await auth();
+  if (!session?.user?.id) {
+    throw new Error("Não autorizado.");
+  }
+
+  const documentId = input.documentId?.trim();
+  const chapterId = input.chapterId?.trim();
+  const path = asNonEmptyString(input.path).replace(/\s+/g, " ").slice(0, 1000);
+  if (!documentId || !chapterId || !path) {
+    return { success: false, error: "Escolha um caminho do briefing." };
+  }
+
+  const document = await getOwnedDocument(documentId);
+  if (!document) {
+    return { success: false, error: "Original não encontrado." };
+  }
+
+  const titles = collectDocumentTitles(document.structure.nodes);
+  if (!titles.has(chapterId)) {
+    return { success: false, error: "Capítulo inválido." };
+  }
+
+  const sourceAct = findParentFolder(document.structure.nodes, chapterId);
+  const stages = collectDocumentIds(document.structure.nodes)
+    .filter((id) => {
+      const parent = findParentFolder(document.structure.nodes, id);
+      if (sourceAct) return parent?.id === sourceAct.id;
+      return id === chapterId;
+    })
+    .map((id) => ({
+      id,
+      title: titles.get(id)?.trim() || "Etapa",
+      act: sourceAct ? displayFolderTitle(sourceAct) : "",
+      context: chapterStoryContext(document.plot, id).slice(0, 700),
+    }));
+  if (stages.length === 0) {
+    return { success: false, error: "A estrutura ainda não tem etapas." };
+  }
+
+  const source = await getOwnedChapterContent(chapterId);
+  const briefing = textFromSapienteNode(findSapienteBriefing(source))
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 4000);
+  const stageIds = new Set(stages.map((stage) => stage.id));
+  const cardsByStage = new Map<string, string[]>();
+  for (const card of (document.plot?.nodes ?? []).filter(isPlotCardNode)) {
+    const owner = card.data.chapterId;
+    if (!owner || !stageIds.has(owner)) continue;
+    const body = card.data.description
+      ? `${card.data.title}: ${card.data.description}`
+      : card.data.title;
+    const line = `- [${card.data.type}] ${body}`
+      .replace(/\s+/g, " ")
+      .slice(0, 240);
+    const list = cardsByStage.get(owner) ?? [];
+    if (list.length >= 8) continue;
+    list.push(line);
+    cardsByStage.set(owner, list);
+  }
+
+  try {
+    const completion = await createGroqChatCompletion({
+      messages: [
+        {
+          role: "system",
+          content: [
+            "Você é o Sapo, auxiliar de escrita da plataforma Sapimo.",
+            "O autor escolheu um caminho do briefing. Escreva um esqueleto de abertura só para as etapas deste ato.",
+            "Cada sugestão tem de 2 a 4 frases, em português, e indica o que pode acontecer no começo daquela etapa.",
+            "O contexto de uma etapa vale só para ela, dentro deste ato. Não use o contexto de uma etapa na sugestão de outra, nem fora deste ato.",
+            "Mantenha o caminho escolhido como eixo. Não repita o mesmo texto em etapas diferentes. Não escreva a cena pronta.",
+            "Responda somente JSON.",
+          ].join("\n"),
+        },
+        {
+          role: "user",
+          content: [
+            `Caminho escolhido: ${path}`,
+            sourceAct
+              ? `Ato: ${displayFolderTitle(sourceAct)}. As sugestões ficam só neste ato.`
+              : "Esta fase não pertence a um ato. A sugestão fica só nela.",
+            briefing ? `Briefing de origem, válido só neste ato: ${briefing}` : "",
+            "Etapas, nesta ordem:",
+            stages
+              .map((stage, index) => {
+                const cards = cardsByStage.get(stage.id) ?? [];
+                return [
+                  `${index + 1}. id=${stage.id} | título=${stage.title}`,
+                  stage.context
+                    ? `Contexto desta etapa: ${stage.context}`
+                    : "Contexto desta etapa: (não informado)",
+                  cards.length > 0
+                    ? `Cartões desta etapa:\n${cards.join("\n")}`
+                    : "",
+                ]
+                  .filter(Boolean)
+                  .join("\n");
+              })
+              .join("\n\n"),
+            'Responda {"stages":[{"id":"string","suggestion":"string"}]} com uma entrada para cada etapa.',
+          ]
+            .filter(Boolean)
+            .join("\n\n")
+            .slice(0, MAX_PROMPT_LENGTH),
+        },
+      ],
+      temperature: 0.7,
+      max_completion_tokens: 4096,
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "structure_skeleton",
+          strict: true,
+          schema: {
+            type: "object",
+            properties: {
+              stages: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    id: { type: "string" },
+                    suggestion: { type: "string" },
+                  },
+                  required: ["id", "suggestion"],
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ["stages"],
+            additionalProperties: false,
+          },
+        },
+      },
+    });
+
+    const suggestions = parseSkeletonPayload(
+      completion.choices[0]?.message?.content || "",
+      new Set(stages.map((stage) => stage.id)),
+    );
+    if (!suggestions) {
+      return {
+        success: false,
+        error: "O Sapo não devolveu sugestões para as etapas.",
+      };
+    }
+
+    return { success: true, suggestions };
+  } catch (error) {
+    console.error("Erro no Sapiente:", error);
+    return {
+      success: false,
+      error: "O Sapo não conseguiu preencher as etapas agora.",
     };
   }
 }

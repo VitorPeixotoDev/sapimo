@@ -6,9 +6,17 @@ import {
   ImageSlot,
   InlineText,
 } from "@/components/author-site/inline-edit";
+import { AuthorLinks } from "@/components/author-site/author-links";
+import {
+  bookShelfClassName,
+  bookShelfItemClassName,
+} from "@/components/author-site/book-shelf";
+import { AuthorPressSection } from "@/components/author-site/author-press-section";
 import { NavChips } from "@/components/author-site/nav-chips";
+import { SectionGate } from "@/components/author-site/section-gate";
 import {
   emptyAuthorSiteBook,
+  isAuthorNavLinkVisible,
   isDarkAuthorTheme,
   authorSiteInkHex,
   type AuthorPageData,
@@ -56,6 +64,7 @@ export function TemplateEditorialClassico({
         <NavChips
           links={data.header.navLinks}
           isEditing={isEditing}
+          isItemVisible={(label) => isAuthorNavLinkVisible(data, label)}
           onRemove={(index) =>
             onChange((current) => {
               const navLinks = current.header.navLinks.filter(
@@ -105,6 +114,23 @@ export function TemplateEditorialClassico({
         />
       </header>
 
+      <SectionGate
+        section="links"
+        label="Links"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
+      >
+        <AuthorLinks data={data} isEditing={isEditing} onChange={onChange} />
+      </SectionGate>
+
+      <SectionGate
+        section="destaque"
+        label="Destaque"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
+      >
       <section
         id="destaque"
         className="relative mt-6 flex w-full scroll-mt-20 flex-col items-center md:mt-10"
@@ -193,7 +219,15 @@ export function TemplateEditorialClassico({
           </div>
         </div>
       </section>
+      </SectionGate>
 
+      <SectionGate
+        section="historia"
+        label="História"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
+      >
       <section
         id="historia"
         className="mx-auto mt-28 flex max-w-6xl scroll-mt-20 flex-col md:mt-32 md:flex-row md:items-stretch"
@@ -252,7 +286,15 @@ export function TemplateEditorialClassico({
           />
         </div>
       </section>
+      </SectionGate>
 
+      <SectionGate
+        section="livros"
+        label="Livros"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
+      >
       <section id="livros" className="mx-auto mt-24 max-w-5xl scroll-mt-20 px-4 text-center">
         <h3
           className={cn(
@@ -262,9 +304,9 @@ export function TemplateEditorialClassico({
         >
           Meus Livros
         </h3>
-        <div className="grid grid-cols-1 gap-12 md:grid-cols-3">
+        <div className={bookShelfClassName()}>
           {data.books.map((book, index) => (
-            <div key={`${book.title}-${index}`} className="relative flex flex-col items-center">
+            <div key={`${book.title}-${index}`} className={bookShelfItemClassName(data.books.length)}>
               {isEditing && data.books.length > 1 ? (
                 <button
                   type="button"
@@ -346,74 +388,9 @@ export function TemplateEditorialClassico({
           </button>
         ) : null}
       </section>
+      </SectionGate>
 
-      <section
-        id="imprensa"
-        data-ink="dark"
-        className={cn(
-          "relative mt-24 scroll-mt-20 overflow-hidden px-4 py-24 text-white",
-          data.theme.darkColor,
-          MOBILE_ON_DARK,
-        )}
-      >
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 opacity-30"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 1px 1px, rgba(255,255,255,0.28) 1px, transparent 0)",
-            backgroundSize: "22px 22px",
-          }}
-        />
-        <div className="relative mx-auto max-w-4xl text-center">
-          <h3 className="mb-12 text-xl font-bold tracking-widest uppercase">
-            Na Imprensa
-          </h3>
-          <div className="relative border border-white/30 p-12 md:p-16">
-            <InlineText
-              as="p"
-              value={data.press.quote}
-              isEditing={isEditing}
-              hoverClass={darkHover}
-              className="mb-8 text-xl leading-relaxed italic md:text-2xl"
-              onChange={(quote) =>
-                onChange((current) => ({
-                  ...current,
-                  press: { ...current.press, quote },
-                }))
-              }
-            />
-            <InlineText
-              as="p"
-              value={data.press.author}
-              isEditing={isEditing}
-              singleLine
-              hoverClass={darkHover}
-              className="text-sm font-bold tracking-widest uppercase"
-              onChange={(author) =>
-                onChange((current) => ({
-                  ...current,
-                  press: { ...current.press, author },
-                }))
-              }
-            />
-            <InlineText
-              as="p"
-              value={data.press.vehicle}
-              isEditing={isEditing}
-              singleLine
-              hoverClass={darkHover}
-              className="text-xs opacity-70"
-              onChange={(vehicle) =>
-                onChange((current) => ({
-                  ...current,
-                  press: { ...current.press, vehicle },
-                }))
-              }
-            />
-          </div>
-        </div>
-      </section>
+      <AuthorPressSection data={data} isEditing={isEditing} onChange={onChange} />
     </div>
   );
 }

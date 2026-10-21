@@ -8,9 +8,11 @@ export const WORD_PAGE_CLASS = "word-with-pages";
 function markLayoutOnly(node: HTMLElement) {
   // These nodes only hold the page geometry. Leaving them editable to the
   // browser (user-select and pointer-events are off in CSS) lets a drag
-  // cross the gap. contenteditable=false turns each float into a wall.
+  // cross the gap. contenteditable=false turns each float into a wall:
+  // Firefox then shows the arrow cursor and ignores selection until scroll.
   node.draggable = false;
   node.setAttribute("aria-hidden", "true");
+  node.setAttribute("contenteditable", "true");
 }
 
 export function createWordPageBreak(

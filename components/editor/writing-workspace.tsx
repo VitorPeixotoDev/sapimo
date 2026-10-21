@@ -50,9 +50,10 @@ import {
 } from "@/lib/editor/annotation";
 import { useChapterCloudSave } from "@/lib/documents/chapter-autosave";
 import {
+  chapterHasLocalEdits,
+  persistChapterContent,
   recalledChapterContent,
   rememberChapterContent,
-  chapterHasLocalEdits,
 } from "@/lib/documents/chapter-cache";
 import { readLocalDraft } from "@/lib/documents/draft-storage";
 import {
@@ -75,6 +76,9 @@ import {
 } from "@/lib/editor/find-replace";
 import type { ZoomValue } from "@/lib/editor/zoom";
 import { SapienteBriefing } from "@/lib/editor/sapiente-extension";
+import { StructureSkeleton } from "@/lib/editor/structure-skeleton-extension";
+import { TextCursor } from "@/lib/editor/text-cursor";
+import { SuggestionDock } from "@/components/editor/suggestion-dock";
 import { Annotation } from "@/lib/editor/annotation-extension";
 import { PinnedSelection } from "@/lib/editor/pinned-selection";
 import { BlockStyle, LetterSpacing } from "@/lib/editor/selection-formatting";
@@ -91,8 +95,12 @@ import {
   applySapienteCollapsed,
   findSapienteBriefing,
   sapienteBriefingCollapsed,
+  upsertSapienteBriefing,
 } from "@/lib/sapiente/content";
 import { setSapienteCollapsed } from "@/lib/sapiente/prefs";
+import { insertStructureSkeleton } from "@/lib/sapiente/skeleton";
+import { findDocumentNode } from "@/lib/manuscript";
+import { fillStructureFromBriefingPath } from "@/src/actions/ai";
 import {
   getDocumentWorkspace,
   patchDocumentWorkspace,
@@ -108,7 +116,13 @@ function passageAround(editor: Editor, from: number, to: number) {
   return doc.textBetween(start, end, " ").replace(/\s+/g, " ").trim().slice(0, 480);
 }
 
-export function WritingWorkspace({ document }: { document: OwnedDocument }) {
+export function WritingWorkspace({
+  document,
+  openBriefing = false,
+}: {
+  document: OwnedDocument;
+  openBriefing?: boolean;
+}) {
   const docId = document.id;
   const { annotationsOpen, setAnnotationsOpen, setAnnotationsApi, setWriterChrome } =
     useEditorChrome();
@@ -118,6 +132,7 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
     activeDocument,
     documentTitle,
     saveActiveContent,
+    applyChapterContents,
     registerContentSource,
     registerCancelSave,
     tastingPick,
@@ -138,7 +153,7 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
     to: number;
     context: string;
   } | null>(null);
-  const [sapienteOpen, setSapienteOpen] = useState(false);
+  const [sapienteOpen, setSapienteOpen] = useState(openBriefing);
   const [saveState, setSaveState] = useState<SaveState>("synced");
   const { queueChapterSave, scheduleCloudSave, flushChapterSave } =
     useChapterCloudSave(setSaveState, activeNodeId);
@@ -213,11 +228,13 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
         FormatPainter,
         FindReplace,
         SapienteBriefing,
+        StructureSkeleton,
         Literary,
         Spellcheck,
         Annotation,
         PinnedSelection,
         WordPagination,
+        TextCursor,
       ],
       content: activeDocument?.content ?? EMPTY_DOCUMENT_CONTENT,
       editorProps: {
@@ -403,6 +420,10 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
     }
 
     function withStoredCollapsed(content: JSONContent) {
+      if (openBriefing) {
+        setSapienteCollapsed(docId, activeNodeId, false);
+        return applySapienteCollapsed(content, false);
+      }
       const stored =
         getDocumentWorkspace(docId).sapienteCollapsed[activeNodeId] === true;
       const inDoc = sapienteBriefingCollapsed(content);
@@ -418,7 +439,14 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
     const draft = readLocalDraft(activeNodeId);
     const cached = recalledChapterContent(activeNodeId);
     const dirty = Boolean(draft) || chapterHasLocalEdits(activeNodeId);
-    applyContent(withStoredCollapsed(draft?.content ?? cached ?? activeContent), dirty);
+    const source = draft?.content ?? cached ?? activeContent;
+    const serverBriefing = openBriefing
+      ? findSapienteBriefing(activeContent)
+      : null;
+    const revealed = serverBriefing
+      ? upsertSapienteBriefing(source, serverBriefing)
+      : source;
+    applyContent(withStoredCollapsed(revealed), dirty);
     if (draft) {
       setSaveState("local");
       scheduleCloudSaveRef.current(activeNodeId, draft.content);
@@ -431,7 +459,7 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
     return () => {
       cancelled = true;
     };
-  }, [activeContent, activeNodeId, docId, editor]);
+  }, [activeContent, activeNodeId, docId, editor, openBriefing]);
 
   useEffect(() => {
     if (!editor) return;
@@ -718,7 +746,9 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
           onForceShow={() => setForceBubble(true)}
           onToggleAnnotations={() => setAnnotationsOpen((open) => !open)}
           onToggleSapiente={() => setSapienteOpen((open) => !open)}
-        />
+        >
+          <SuggestionDock editor={editor} placement="rail" />
+        </BubbleOpener>
       ) : null}
 
   {writing && sapienteOpen ? (
@@ -726,6 +756,45 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
           content={sapiente}
           offsetRight={annotationsOpen ? ANNOTATION_SIDEBAR_WIDTH : 0}
           onClose={() => setSapienteOpen(false)}
+          onChoosePath={async (path) => {
+            if (!editor || editor.isDestroyed) {
+              return { ok: false, error: "Abra o capítulo para aplicar o caminho." };
+            }
+            const result = await fillStructureFromBriefingPath({
+              documentId: docId,
+              chapterId: activeNodeIdRef.current,
+              path,
+            });
+            if (!result.success) return { ok: false, error: result.error };
+
+            const updates: Record<string, JSONContent> = {};
+            for (const [chapterId, suggestion] of Object.entries(result.suggestions)) {
+              const base =
+                chapterId === activeNodeIdRef.current
+                  ? editor.getJSON()
+                  : (recalledChapterContent(chapterId) ??
+                    findDocumentNode(nodesRef.current, chapterId)?.content ??
+                    null);
+              if (!base) continue;
+              updates[chapterId] = insertStructureSkeleton(base, suggestion);
+            }
+            const activeId = activeNodeIdRef.current;
+            const activeNext = updates[activeId];
+            if (activeNext) {
+              editor.commands.setContent(activeNext, { emitUpdate: false });
+              queueChapterSaveRef.current(activeId, activeNext);
+            }
+            applyChapterContents(updates);
+            await Promise.all(
+              Object.entries(updates)
+                .filter(([chapterId]) => chapterId !== activeId)
+                .map(([chapterId, content]) =>
+                  persistChapterContent(chapterId, content),
+                ),
+            );
+            setSaveState("synced");
+            return { ok: true };
+          }}
         />
       ) : null}
 
@@ -736,7 +805,7 @@ export function WritingWorkspace({ document }: { document: OwnedDocument }) {
           dockInset={
             (annotationsOpen ? ANNOTATION_SIDEBAR_WIDTH : 0) +
             FLOATING_RAIL_INSET +
-            (sapienteOpen ? 332 : 0)
+            (sapienteOpen ? 460 : 0)
           }
           forceShow={writing && forceBubble}
           onForceHide={() => setForceBubble(false)}

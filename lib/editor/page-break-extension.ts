@@ -17,6 +17,8 @@ export const PageBreak = Node.create({
       mergeAttributes(HTMLAttributes, {
         "data-type": "page-break",
         class: "manual-page-break",
+        contenteditable: "true",
+        "data-text-inert": "",
       }),
     ];
   },

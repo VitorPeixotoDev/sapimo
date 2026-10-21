@@ -96,6 +96,7 @@ type ManuscriptContextValue = {
   renameNode: (nodeId: string, title: string) => void;
   setSectionActLabel: (folderId: string, actLabel: string | null) => void;
   saveActiveContent: (content: JSONContent) => void;
+  applyChapterContents: (updates: Record<string, JSONContent>) => void;
   setChapterAvailableForTasting: (
     chapterId: string,
     available: boolean,
@@ -335,6 +336,21 @@ export function ManuscriptProvider({
     manuscriptRef.current = next;
     rememberChapterContent(next.activeNodeId, content, { dirty: true });
   }, []);
+
+  const applyChapterContents = useCallback(
+    (updates: Record<string, JSONContent>) => {
+      let next = manuscriptRef.current;
+      for (const [chapterId, content] of Object.entries(updates)) {
+        if (!chapterId || !content) continue;
+        next = updateNodeContent(next, chapterId, content);
+        rememberChapterContent(chapterId, content);
+        loadedChaptersRef.current.add(chapterId);
+      }
+      manuscriptRef.current = next;
+      setManuscript(next);
+    },
+    [],
+  );
 
   const addChapter = useCallback(
     (folderId: string | null) => {
@@ -614,6 +630,7 @@ export function ManuscriptProvider({
       renameNode,
       setSectionActLabel,
       saveActiveContent,
+      applyChapterContents,
       setChapterAvailableForTasting,
       setSectionAvailableForTasting,
       registerContentSource,
@@ -647,6 +664,7 @@ export function ManuscriptProvider({
       renameNode,
       setSectionActLabel,
       saveActiveContent,
+      applyChapterContents,
       setChapterAvailableForTasting,
       setSectionAvailableForTasting,
       registerContentSource,

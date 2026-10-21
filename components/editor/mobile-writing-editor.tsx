@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { EditorContent, useEditor, useEditorState, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { StructureSkeleton } from "@/lib/editor/structure-skeleton-extension";
+import { TextCursor } from "@/lib/editor/text-cursor";
+import { SuggestionDock } from "@/components/editor/suggestion-dock";
 import { ArrowLeft, Bold, Italic, Monitor, Type } from "lucide-react";
 import { DrawerStatusMenu } from "@/components/editor/drawer-status-menu";
 import { SaveStateLabel, type SaveState } from "@/components/editor/editor-status-bar";
@@ -85,6 +88,8 @@ export function MobileWritingEditor({
       StarterKit.configure({
         heading: { levels: [1, 2] },
       }),
+      StructureSkeleton,
+      TextCursor,
     ],
     content: activeDocument?.content ?? EMPTY_DOCUMENT_CONTENT,
     editorProps: {
@@ -295,6 +300,7 @@ export function MobileWritingEditor({
         <div className="mt-2 rounded-3xl border border-white/50 bg-white/80 px-4 py-2 shadow-sm shadow-black/5 [&_.ProseMirror]:outline-none [&_.ProseMirror_h2]:mt-6 [&_.ProseMirror_h2]:text-xl [&_.ProseMirror_h2]:font-medium [&_.ProseMirror_p+p]:mt-4">
           <EditorContent editor={editor} />
         </div>
+        {editor ? <SuggestionDock editor={editor} placement="corner" /> : null}
       </div>
     </div>
   );

@@ -2,9 +2,11 @@ import { ensureLanes } from "@/lib/plot/lanes";
 import type { ManuscriptStructure } from "@/lib/manuscript/types";
 import {
   isPlotCardKind,
+  MAX_FREE_STORY_CONTEXT,
   type PlotCardNode,
   type PlotEdge,
   type PlotFlowNode,
+  type PlotFreeStory,
   type PlotLaneNode,
   type PlotSnapshot,
 } from "@/lib/plot/types";
@@ -15,6 +17,7 @@ const MAX_PLOT_TITLE = 180;
 const MAX_PLOT_DESCRIPTION = 4000;
 const MAX_PLOT_KICKER = 80;
 const MAX_COORD = 100_000;
+const MAX_FREE_STORIES = 40;
 
 const defaultSnapshots = new Map<string, PlotSnapshot>();
 
@@ -121,6 +124,33 @@ function asPlotNode(value: unknown): PlotFlowNode | null {
   return asLaneNode(value) ?? asCardNode(value);
 }
 
+function asContextList(value: unknown, max: number): PlotFreeStory[] {
+  if (!Array.isArray(value)) return [];
+  const stories: PlotFreeStory[] = [];
+  const seen = new Set<string>();
+
+  for (const item of value.slice(0, max)) {
+    if (!isRecord(item)) continue;
+    if (typeof item.id !== "string" || !item.id.trim() || seen.has(item.id)) {
+      continue;
+    }
+    seen.add(item.id);
+    stories.push({
+      id: item.id.trim(),
+      context:
+        typeof item.context === "string"
+          ? clip(item.context, MAX_FREE_STORY_CONTEXT)
+          : "",
+    });
+  }
+
+  return stories;
+}
+
+function asFreeStories(value: unknown) {
+  return asContextList(value, MAX_FREE_STORIES);
+}
+
 function asPlotEdge(value: unknown): PlotEdge | null {
   if (!isRecord(value) || typeof value.id !== "string" || !value.id) {
     return null;
@@ -160,7 +190,12 @@ export function sanitizePlotSnapshot(value: unknown): PlotSnapshot | null {
         .filter((edge): edge is PlotEdge => edge !== null)
     : [];
 
-  return { nodes, edges };
+  return {
+    nodes,
+    edges,
+    freeStories: asFreeStories(value.freeStories),
+    chapterContexts: asContextList(value.chapterContexts, 80),
+  };
 }
 
 export function serializePlotSnapshot(snapshot: PlotSnapshot): PlotSnapshot {
@@ -170,7 +205,9 @@ export function serializePlotSnapshot(snapshot: PlotSnapshot): PlotSnapshot {
 export function plotHasUserData(snapshot: PlotSnapshot) {
   return (
     snapshot.edges.length > 0 ||
-    snapshot.nodes.some((node) => node.type === "plotCard")
+    snapshot.nodes.some((node) => node.type === "plotCard") ||
+    (snapshot.freeStories?.length ?? 0) > 0 ||
+    (snapshot.chapterContexts?.some((item) => item.context.trim()) ?? false)
   );
 }
 

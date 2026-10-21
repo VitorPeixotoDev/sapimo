@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, sql, type AnyColumn } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { auth } from "@/auth";
 import { avatarSrc } from "@/lib/avatar/constants";
+import { isUserId } from "@/lib/club/limits";
 import {
   normalizeAuthorPanelSections,
   type AuthorPanelSectionState,
@@ -15,6 +16,7 @@ import {
 import { isTastingRatingScore, type TastingRatingScore } from "@/lib/tasting/rating";
 import { db } from "@/src/db";
 import {
+  authorSites,
   documents,
   librarySaves,
   tastingChapters,
@@ -40,6 +42,7 @@ export type AuthorPanelComment = {
   bookTitle: string;
   chapterTitle: string;
   reaction: TastingRatingScore | null;
+  featured: boolean;
 };
 
 export type AuthorPanelText = {
@@ -194,6 +197,7 @@ async function listAuthorTastingComments(authorId: string): Promise<AuthorPanelC
       bookTitle: tastingChapters.bookTitle,
       chapterTitle: tastingChapters.chapterTitle,
       score: tastingRatings.score,
+      featuredOnSite: tastingComments.featuredOnSite,
     })
     .from(tastingComments)
     .innerJoin(tastingChapters, eq(tastingChapters.chapterId, tastingComments.chapterId))
@@ -223,7 +227,61 @@ async function listAuthorTastingComments(authorId: string): Promise<AuthorPanelC
     bookTitle: row.bookTitle,
     chapterTitle: row.chapterTitle,
     reaction: row.score != null && isTastingRatingScore(row.score) ? row.score : null,
+    featured: row.featuredOnSite,
   }));
+}
+
+export const FEATURED_READER_COMMENT_MAX = 12;
+
+export async function setOwnedCommentFeatured(commentId: string, featured: boolean) {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId || !isUserId(commentId)) {
+    return { ok: false as const, error: "Este comentário não está mais disponível." };
+  }
+
+  const [comment] = await db
+    .select({
+      id: tastingComments.id,
+      featuredOnSite: tastingComments.featuredOnSite,
+    })
+    .from(tastingComments)
+    .innerJoin(tastingChapters, eq(tastingChapters.chapterId, tastingComments.chapterId))
+    .where(and(eq(tastingComments.id, commentId), eq(tastingChapters.authorId, userId)))
+    .limit(1);
+
+  if (!comment) {
+    return { ok: false as const, error: "Este comentário não está mais disponível." };
+  }
+
+  if (featured && !comment.featuredOnSite) {
+    const [row] = await db
+      .select({ value: sql<number>`count(*)::int` })
+      .from(tastingComments)
+      .innerJoin(tastingChapters, eq(tastingChapters.chapterId, tastingComments.chapterId))
+      .where(
+        and(eq(tastingChapters.authorId, userId), eq(tastingComments.featuredOnSite, true)),
+      );
+    if (asCount(row?.value) >= FEATURED_READER_COMMENT_MAX) {
+      return {
+        ok: false as const,
+        error: `A página pode exibir até ${FEATURED_READER_COMMENT_MAX} comentários.`,
+      };
+    }
+  }
+
+  await db
+    .update(tastingComments)
+    .set({ featuredOnSite: featured })
+    .where(eq(tastingComments.id, commentId));
+
+  const [site] = await db
+    .select({ slug: authorSites.slug })
+    .from(authorSites)
+    .where(eq(authorSites.userId, userId))
+    .limit(1);
+
+  return { ok: true as const, featured, slug: site?.slug ?? null };
 }
 
 async function getAuthorPanelSections(authorId: string) {

@@ -12,7 +12,10 @@ import {
   getOwnedDocument,
   getOwnedEditorPreferences,
 } from "@/lib/documents/dal";
-import { hasCompletedOnboarding } from "@/lib/onboarding";
+import {
+  getLiteraryPreferences,
+  hasCompletedOnboarding,
+} from "@/lib/onboarding";
 
 export const metadata = {
   title: "Trama · SAPIMO",
@@ -38,9 +41,10 @@ export default async function TramaPage({
   }
 
   const userAgent = (await headers()).get("user-agent") ?? "";
-  const [image, editorPreferences] = await Promise.all([
+  const [image, editorPreferences, literaryPreferences] = await Promise.all([
     resolveUserImage(session.user.id, session.user.image),
     getOwnedEditorPreferences(),
+    getLiteraryPreferences(session.user.id),
   ]);
 
   return (
@@ -56,7 +60,7 @@ export default async function TramaPage({
           structure={document.structure}
           plot={document.plot}
           workspace={document.workspace}
-          hideSapienteIntro={editorPreferences.hideSapienteIntro}
+          favoriteAuthors={literaryPreferences?.favoriteAuthors ?? []}
           title={document.title}
           userMenu={<UserMenu user={{ ...session.user, image }} />}
         />

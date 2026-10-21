@@ -1,9 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, type MouseEvent, type PointerEvent } from "react";
-import Link from "next/link";
 import { ArrowLeft, Check } from "lucide-react";
-import { ORIGINAIS_HREF } from "@/lib/dashboard/section";
 import {
   AUTHOR_SITE_TEMPLATES,
   type AuthorSiteTemplateId,
@@ -14,21 +12,24 @@ import { cn } from "@/lib/utils";
 export function AuthorSiteTemplatePicker({
   selectedId,
   onSelect,
+  onBack,
 }: {
   selectedId?: AuthorSiteTemplateId;
   onSelect: (id: AuthorSiteTemplateId) => void;
+  onBack: () => void;
 }) {
   return (
     <PaperScene className="flex-col overflow-x-hidden">
       <div className="mx-auto flex min-h-dvh w-full min-w-0 max-w-5xl flex-col px-6 py-8 sm:px-8">
         <div className="flex items-center gap-3">
-          <Link
-            href={ORIGINAIS_HREF}
-            aria-label="Voltar aos originais"
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Voltar à edição do site"
             className="inline-flex size-10 shrink-0 items-center justify-center rounded-2xl border border-white/50 bg-white/50 text-ink/70 shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/80 hover:text-ink"
           >
             <ArrowLeft className="size-4" />
-          </Link>
+          </button>
           <div>
             <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
               Meu Site

@@ -1,0 +1,1 @@
+ALTER TABLE "tastingComments" ADD COLUMN "featuredOnSite" boolean DEFAULT false NOT NULL;

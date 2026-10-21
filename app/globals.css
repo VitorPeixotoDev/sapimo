@@ -159,6 +159,8 @@
   line-height: inherit;
   color: inherit;
   cursor: text;
+  user-select: text;
+  -moz-user-select: text;
   -webkit-user-drag: none;
 }
 
@@ -269,7 +271,6 @@
 [data-word-pagination],
 .word-page-break {
   display: contents;
-  user-select: none;
 }
 
 .word-content-probe {
@@ -613,8 +614,78 @@
 }
 
 .publisher-preview .sapiente-briefing,
+.publisher-preview .structure-skeleton,
 .publisher-preview mark.annotation-mark::after {
   display: none;
+}
+
+.tiptap .structure-skeleton {
+  position: relative;
+  margin: 0 0 1.25rem;
+  padding: 0.85rem 4.75rem 0.95rem 1rem;
+  border: 1px solid rgb(35 36 33 / 0.12);
+  border-radius: 1rem;
+  background: rgb(35 36 33 / 0.04);
+  cursor: text;
+  pointer-events: none;
+  user-select: text;
+}
+
+.tiptap .structure-skeleton-collapsed {
+  display: none;
+}
+
+.tiptap .structure-skeleton-actions {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  display: flex;
+  gap: 0.25rem;
+  pointer-events: auto;
+}
+
+.tiptap .structure-skeleton-action {
+  display: inline-flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: rgb(35 36 33 / 0.45);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.tiptap .structure-skeleton-action,
+.tiptap .structure-skeleton-action * {
+  cursor: pointer !important;
+  pointer-events: auto !important;
+}
+
+.tiptap .structure-skeleton-action:hover {
+  background: rgb(35 36 33 / 0.06);
+  color: rgb(35 36 33 / 0.8);
+}
+
+.tiptap .structure-skeleton-action svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.tiptap .structure-skeleton-kicker {
+  margin: 0 0 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgb(35 36 33 / 0.45);
+}
+
+.tiptap .structure-skeleton-body {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.55;
+  color: rgb(35 36 33 / 0.75);
 }
 
 .publisher-preview mark.annotation-mark {

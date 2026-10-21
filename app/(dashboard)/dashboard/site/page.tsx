@@ -1,5 +1,6 @@
 import { AuthorPageBuilder } from "@/components/author-site/author-page-builder";
 import { getOwnedAuthorSite } from "@/lib/author-site/dal";
+import { listFeaturedReaderComments } from "@/lib/author-site/reader-comments";
 import { requireAuthorWorkspace } from "@/lib/dashboard/viewer";
 
 export const metadata = {
@@ -8,7 +9,10 @@ export const metadata = {
 
 export default async function AuthorSitePage() {
   const { userId, user } = await requireAuthorWorkspace();
-  const published = await getOwnedAuthorSite(userId).catch(() => null);
+  const [published, comments] = await Promise.all([
+    getOwnedAuthorSite(userId).catch(() => null),
+    listFeaturedReaderComments(userId),
+  ]);
 
   return (
     <AuthorPageBuilder
@@ -17,6 +21,7 @@ export default async function AuthorSitePage() {
       authorImage={user.image ?? null}
       publishedSlug={published?.slug ?? null}
       publishedPage={published?.pageData ?? null}
+      comments={comments}
     />
   );
 }

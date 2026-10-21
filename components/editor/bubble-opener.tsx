@@ -1,14 +1,15 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
-import { FileText, Sparkles, StickyNote } from "lucide-react";
+import { FileText, StickyNote } from "lucide-react";
+import { SapoMark } from "@/components/editor/sapo-mark";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { SAPIENTE_LABEL } from "@/lib/sapiente/constants";
 import { wordAtCursor } from "@/lib/spellcheck/words";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +25,7 @@ type BubbleOpenerProps = {
   onForceShow: () => void;
   onToggleAnnotations?: () => void;
   onToggleSapiente?: () => void;
+  children?: ReactNode;
 };
 
 export function BubbleOpener({
@@ -36,6 +38,7 @@ export function BubbleOpener({
   onForceShow,
   onToggleAnnotations,
   onToggleSapiente,
+  children,
 }: BubbleOpenerProps) {
   function openBubble() {
     const range = wordAtCursor(editor.state);
@@ -83,24 +86,24 @@ export function BubbleOpener({
       <Tooltip>
         <TooltipTrigger
           delay={200}
-          aria-label={sapienteOpen ? "Fechar Sapiente" : `Abrir ${SAPIENTE_LABEL}`}
+          aria-label={sapienteOpen ? "Fechar briefing do Sapo" : "Ver o briefing do Sapo"}
           aria-pressed={sapienteOpen}
           onMouseDown={(event) => event.preventDefault()}
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => onToggleSapiente?.()}
           className={cn(
-            "flex size-9 items-center justify-center rounded-full border border-gray-200/80 bg-white/70 text-gray-400 shadow-sm backdrop-blur-sm transition-all hover:opacity-100 hover:text-gray-700",
-            sapienteOpen ? "bg-white text-gray-800 opacity-100" : "opacity-70",
+            "flex size-12 items-center justify-center rounded-full bg-ink text-paper shadow-lg shadow-black/20 transition hover:opacity-90",
+            sapienteOpen && "ring-2 ring-ink/40 ring-offset-2",
           )}
         >
-          <Sparkles className="size-4" strokeWidth={1.7} />
+          <SapoMark onDark className="size-7" />
         </TooltipTrigger>
         <TooltipContent
           side="left"
           sideOffset={10}
           className="rounded-full border border-gray-100 bg-white px-3 py-1 text-xs font-medium text-gray-600 shadow-md [&>*:last-child]:hidden"
         >
-          Sapiente
+          Sapo
         </TooltipContent>
       </Tooltip>
 
@@ -132,6 +135,7 @@ export function BubbleOpener({
             Anotações
           </TooltipContent>
         </Tooltip>
+      {children}
     </div>
   );
 }

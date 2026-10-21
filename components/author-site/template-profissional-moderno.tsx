@@ -2,11 +2,7 @@
 
 import {
   Award,
-  BookOpen,
-  Heart,
   Plus,
-  Search,
-  ShoppingBag,
   Trash2,
 } from "lucide-react";
 import {
@@ -15,10 +11,20 @@ import {
   InlineText,
   OptionalUrlField,
 } from "@/components/author-site/inline-edit";
-import { NavChips } from "@/components/author-site/nav-chips";
+import { AuthorLinks } from "@/components/author-site/author-links";
+import { AuthorPressSection } from "@/components/author-site/author-press-section";
 import {
+  bookShelfClassName,
+  bookShelfItemClassName,
+} from "@/components/author-site/book-shelf";
+import { NavChips } from "@/components/author-site/nav-chips";
+import { SectionGate } from "@/components/author-site/section-gate";
+import {
+  authorNavWithImprensa,
   emptyAuthorSiteShopBook,
   emptyAuthorSiteStat,
+  isAuthorNavLinkVisible,
+  replaceAuthorContatoChip,
   isDarkAuthorTheme,
   authorSiteInkHex,
   themeAccentText,
@@ -49,6 +55,17 @@ export function TemplateProfissionalModerno({
     ? "hover:bg-white/10"
     : "hover:bg-black/5";
   const displayName = data.hero.name.replace(/\n/g, " ");
+  const hadContatoChip = data.navbar.links.some(
+    (label) =>
+      label
+        .normalize("NFD")
+        .replace(/\p{M}/gu, "")
+        .toLowerCase()
+        .includes("contato"),
+  );
+  const menuLinks = hadContatoChip
+    ? authorNavWithImprensa(replaceAuthorContatoChip(data.navbar.links))
+    : replaceAuthorContatoChip(data.navbar.links);
   const accentText = themeAccentText(data.theme);
 
   return (
@@ -68,11 +85,7 @@ export function TemplateProfissionalModerno({
       }}
     >
       <nav className="mx-auto flex max-w-7xl items-center justify-between px-8 py-6">
-        <div className="flex items-center gap-2 text-xl font-bold">
-          <BookOpen
-            className={cn("size-5", accentText, MOBILE_ACCENT)}
-            strokeWidth={1.8}
-          />
+        <div className="text-xl font-bold">
           <InlineText
             as="span"
             value={data.navbar.brand}
@@ -88,13 +101,12 @@ export function TemplateProfissionalModerno({
           />
         </div>
         <NavChips
-          links={data.navbar.links}
+          links={menuLinks}
           isEditing={isEditing}
+          isItemVisible={(label) => isAuthorNavLinkVisible(data, label)}
           onRemove={(index) =>
             onChange((current) => {
-              const links = current.navbar.links.filter(
-                (_, itemIndex) => itemIndex !== index,
-              );
+              const links = menuLinks.filter((_, itemIndex) => itemIndex !== index);
               return {
                 ...current,
                 navbar: { ...current.navbar, links },
@@ -106,13 +118,15 @@ export function TemplateProfissionalModerno({
           itemClassName="hover:text-current"
           deleteClassName="text-current/40 hover:text-current"
         />
-        <div className="flex gap-4 text-gray-600">
-          <Heart className="size-4" strokeWidth={1.6} />
-          <ShoppingBag className="size-4" strokeWidth={1.6} />
-          <Search className="size-4" strokeWidth={1.6} />
-        </div>
       </nav>
 
+      <SectionGate
+        section="destaque"
+        label="Destaque"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
+      >
       <section
         id="destaque"
         className="mx-auto flex max-w-7xl scroll-mt-20 flex-col-reverse items-center justify-between px-0 pt-0 md:flex-row md:px-8 md:pt-20"
@@ -174,33 +188,6 @@ export function TemplateProfissionalModerno({
             <Award className="size-8" strokeWidth={1.4} />
             <Award className="size-8" strokeWidth={1.4} />
           </div>
-          <div className="flex flex-wrap gap-4 text-xs font-bold tracking-widest text-current/50 uppercase">
-            {data.hero.socialLinks.map((social, index) => (
-              <span key={`${social}-${index}`} className="flex items-center gap-1">
-                <span>{social}</span>
-                {isEditing && data.hero.socialLinks.length > 1 ? (
-                  <button
-                    type="button"
-                    aria-label={`Remover ${social}`}
-                    onClick={() =>
-                      onChange((current) => ({
-                        ...current,
-                        hero: {
-                          ...current.hero,
-                          socialLinks: current.hero.socialLinks.filter(
-                            (_, itemIndex) => itemIndex !== index,
-                          ),
-                        },
-                      }))
-                    }
-                    className="text-current/40 hover:text-current"
-                  >
-                    <Trash2 className="size-3" />
-                  </button>
-                ) : null}
-              </span>
-            ))}
-          </div>
         </div>
         <div className="flex h-[70svh] w-full items-end justify-center md:h-125 md:w-1/2 md:justify-end">
           <ImageSlot
@@ -220,7 +207,25 @@ export function TemplateProfissionalModerno({
           />
         </div>
       </section>
+      </SectionGate>
 
+      <SectionGate
+        section="links"
+        label="Links"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
+      >
+        <AuthorLinks data={data} isEditing={isEditing} onChange={onChange} />
+      </SectionGate>
+
+      <SectionGate
+        section="contato"
+        label="Contato"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
+      >
       <section
         id="contato"
         className="relative z-10 mx-auto -mt-10 max-w-5xl scroll-mt-20 px-8"
@@ -331,7 +336,15 @@ export function TemplateProfissionalModerno({
           </div>
         </div>
       </section>
+      </SectionGate>
 
+      <SectionGate
+        section="sobre"
+        label="Sobre"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
+      >
       <section
         id="sobre"
         className="mx-auto flex max-w-7xl scroll-mt-20 flex-col items-center gap-10 px-0 py-16 md:flex-row md:gap-16 md:px-8 md:py-24"
@@ -489,26 +502,17 @@ export function TemplateProfissionalModerno({
               Adicionar estatística
             </button>
           ) : null}
-          <InlineText
-            as="span"
-            value={data.about.buttonText}
-            isEditing={isEditing}
-            singleLine
-            hoverClass="hover:bg-black/10"
-            className={cn(
-              "inline-block px-8 py-4 text-xs font-bold tracking-widest text-white uppercase",
-              data.theme.accentBg,
-            )}
-            onChange={(buttonText) =>
-              onChange((current) => ({
-                ...current,
-                about: { ...current.about, buttonText },
-              }))
-            }
-          />
         </div>
       </section>
+      </SectionGate>
 
+      <SectionGate
+        section="livros"
+        label="Livros"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
+      >
       <section
         id="livros"
         className="mx-auto max-w-7xl scroll-mt-20 border-t border-gray-200 px-8 pt-12"
@@ -567,11 +571,14 @@ export function TemplateProfissionalModerno({
             }
           />
         </div>
-        <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 md:grid-cols-4">
+        <div className={bookShelfClassName()}>
           {data.booksSection.books.map((book, index) => (
             <div
               key={`${book.title}-${index}`}
-              className="group relative flex flex-col items-center"
+              className={cn(
+                bookShelfItemClassName(data.booksSection.books.length),
+                "group",
+              )}
             >
               {isEditing && data.booksSection.books.length > 1 ? (
                 <button
@@ -593,7 +600,7 @@ export function TemplateProfissionalModerno({
                   <Trash2 className="size-3.5" />
                 </button>
               ) : null}
-              <BookAnchor href={book.link} isEditing={isEditing} className="mb-4 w-full">
+              <BookAnchor href={book.link} isEditing={isEditing} className="mb-4 w-full max-w-[14rem]">
                 <div className="bg-white p-4 shadow-sm transition-shadow group-hover:shadow-lg">
                   <ImageSlot
                     src={book.cover}
@@ -702,6 +709,9 @@ export function TemplateProfissionalModerno({
           </div>
         ) : null}
       </section>
+      </SectionGate>
+
+      <AuthorPressSection data={data} isEditing={isEditing} onChange={onChange} />
     </div>
   );
 }

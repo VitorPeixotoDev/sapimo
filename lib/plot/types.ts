@@ -24,10 +24,19 @@ export type PlotFlowNode = PlotLaneNode | PlotCardNode;
 
 export type PlotEdge = Edge;
 
+export type PlotFreeStory = {
+  id: string;
+  context: string;
+};
+
 export type PlotSnapshot = {
   nodes: PlotFlowNode[];
   edges: PlotEdge[];
+  freeStories?: PlotFreeStory[];
+  chapterContexts?: PlotFreeStory[];
 };
+
+export const MAX_FREE_STORY_CONTEXT = 2000;
 
 export const PLOT_CARD_LABELS: Record<PlotCardKind, string> = {
   Personagem: "Personagem",

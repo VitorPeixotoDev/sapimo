@@ -7,6 +7,8 @@ import {
   isUserId,
 } from "@/lib/club/limits";
 import {
+  clubCaptionLengthError,
+  normalizeClubCaption,
   normalizeClubComment,
   normalizeClubName,
   clubPostLengthError,
@@ -30,6 +32,7 @@ import {
 } from "@/lib/author-site/site-image";
 import { db } from "@/src/db";
 import {
+  authorClubCovers,
   authorClubs,
   clubCommentLikes,
   clubComments,
@@ -70,7 +73,14 @@ export async function getClubPage(
     isOwner: viewerId === authorId,
     following,
     followerCount,
-    club: club ? { name: club.name } : null,
+    club: club
+      ? {
+          name: club.name,
+          caption: club.caption,
+          hasCover: club.hasCover,
+          coverUpdatedAt: club.coverUpdatedAt?.toISOString() ?? null,
+        }
+      : null,
     posts: timeline.posts,
     hasMore: timeline.hasMore,
   };
@@ -256,6 +266,20 @@ export async function getOlderClubPosts(authorId: string, before: string) {
   return { ok: true as const, posts: timeline.posts, hasMore: timeline.hasMore };
 }
 
+export async function getClubBannerRecord(authorId: string) {
+  if (!isUserId(authorId)) return null;
+  const [row] = await db
+    .select({
+      bytes: authorClubCovers.bytes,
+      mime: authorClubCovers.mime,
+      updatedAt: authorClubCovers.updatedAt,
+    })
+    .from(authorClubCovers)
+    .where(eq(authorClubCovers.userId, authorId))
+    .limit(1);
+  return row ?? null;
+}
+
 export async function getClubCoverRecord(postId: string) {
   if (!isUserId(postId)) return null;
   const [row] = await db
@@ -289,6 +313,53 @@ export async function createOwnedClub(name: string) {
   });
 
   return { ok: true as const, name: normalized };
+}
+
+export async function updateOwnedClubCover(
+  caption: string,
+  cover: { type: "keep" } | { type: "remove" } | { type: "replace"; dataUrl: string },
+) {
+  const viewer = await requireAuthorWorkspace();
+  const club = await loadClub(viewer.userId);
+  if (!club) {
+    return { ok: false as const, error: "Crie o clube antes de escolher a capa." };
+  }
+
+  const legend = normalizeClubCaption(caption);
+  const lengthError = clubCaptionLengthError(legend);
+  if (lengthError) {
+    return { ok: false as const, error: lengthError };
+  }
+
+  const now = new Date();
+  let hasCover = club.hasCover;
+  let coverUpdatedAt = club.coverUpdatedAt;
+
+  if (cover.type === "replace") {
+    const stored = await saveClubBanner(viewer.userId, cover.dataUrl);
+    if (!stored.ok) return stored;
+    hasCover = true;
+    coverUpdatedAt = stored.updatedAt;
+  } else if (cover.type === "remove") {
+    await db.delete(authorClubCovers).where(eq(authorClubCovers.userId, viewer.userId));
+    hasCover = false;
+    coverUpdatedAt = null;
+  } else if (!hasCover) {
+    return { ok: false as const, error: "Escolha uma imagem de capa." };
+  }
+
+  const nextCaption = hasCover ? legend : "";
+  await db
+    .update(authorClubs)
+    .set({ caption: nextCaption, hasCover, updatedAt: now })
+    .where(eq(authorClubs.userId, viewer.userId));
+
+  return {
+    ok: true as const,
+    caption: nextCaption,
+    hasCover,
+    coverUpdatedAt: coverUpdatedAt?.toISOString() ?? null,
+  };
 }
 
 export async function renameOwnedClub(name: string) {
@@ -864,10 +935,62 @@ export const getClubTitle = cache(async (authorId: string) => {
   return club?.name ?? null;
 });
 
+async function saveClubBanner(
+  userId: string,
+  dataUrl: string,
+): Promise<{ ok: true; updatedAt: Date } | ClubFailure> {
+  if (
+    !dataUrl.startsWith("data:image/") ||
+    dataUrl.startsWith("data:image/svg") ||
+    dataUrl.length > CLUB_COVER_DATA_URL_MAX
+  ) {
+    return { ok: false, error: "Escolha uma imagem menor para a capa." };
+  }
+
+  const { optimizeRasterImageDataUrl, rasterDataUrlBytes } = await import(
+    "@/lib/author-site/optimize-site-images"
+  );
+  const optimized = await optimizeRasterImageDataUrl(dataUrl, "cover");
+  const parsed = rasterDataUrlBytes(optimized);
+  if (
+    !parsed ||
+    (parsed.mime !== SITE_IMAGE_MIME_WEBP && parsed.mime !== SITE_IMAGE_MIME_JPEG) ||
+    parsed.bytes.byteLength > SITE_IMAGE_PRESETS.cover.maxBytes
+  ) {
+    return { ok: false, error: "Não foi possível otimizar a capa." };
+  }
+
+  const now = new Date();
+  await db
+    .insert(authorClubCovers)
+    .values({
+      userId,
+      bytes: parsed.bytes,
+      mime: parsed.mime,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: authorClubCovers.userId,
+      set: {
+        bytes: parsed.bytes,
+        mime: parsed.mime,
+        updatedAt: now,
+      },
+    });
+
+  return { ok: true, updatedAt: now };
+}
+
 async function loadClub(authorId: string) {
   const [row] = await db
-    .select({ name: authorClubs.name })
+    .select({
+      name: authorClubs.name,
+      caption: authorClubs.caption,
+      hasCover: authorClubs.hasCover,
+      coverUpdatedAt: authorClubCovers.updatedAt,
+    })
     .from(authorClubs)
+    .leftJoin(authorClubCovers, eq(authorClubCovers.userId, authorClubs.userId))
     .where(eq(authorClubs.userId, authorId))
     .limit(1);
   return row ?? null;

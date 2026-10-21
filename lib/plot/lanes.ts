@@ -14,9 +14,12 @@ import {
   isPlotLaneNode,
   type PlotCardNode,
   type PlotFlowNode,
+  type PlotFreeStory,
   type PlotLaneNode,
   type PlotSnapshot,
 } from "@/lib/plot/types";
+
+export const FREE_PLOT_LANE_ID = "lane:free";
 
 export const LANE_WIDTH = 400;
 export const LANE_HEIGHT = 800;
@@ -175,28 +178,49 @@ function attachTemplateHints(
 export function getActDefinitions(
   structure?: ManuscriptStructure,
   templateId?: string,
+  excludeChapterIds?: ReadonlySet<string>,
 ): PlotActDefinition[] {
   const resolvedTemplateId = structure?.templateId || templateId;
+  let acts: PlotActDefinition[] = [];
 
   if (structure?.nodes.length) {
-    const acts = actsFromOutline(structure.nodes, resolvedTemplateId);
-    if (acts.length > 0) {
-      if (isFreeLayout(structure)) return acts;
-      return attachTemplateHints(acts, resolvedTemplateId);
+    const outlined = actsFromOutline(structure.nodes, resolvedTemplateId);
+    if (outlined.length > 0) {
+      acts = isFreeLayout(structure)
+        ? outlined
+        : attachTemplateHints(outlined, resolvedTemplateId);
     }
   }
 
-  if (isFreeLayout(structure)) return [];
-
-  const template = getProjectTemplate(templateId ?? "romance_3_acts");
-  if (template) {
-    const acts = actsFromOutline(template.nodes, template.template_id);
-    if (acts.length > 0) {
-      return attachTemplateHints(acts, template.template_id);
+  if (acts.length === 0 && !isFreeLayout(structure)) {
+    const template = getProjectTemplate(templateId ?? "romance_3_acts");
+    if (template) {
+      const outlined = actsFromOutline(template.nodes, template.template_id);
+      if (outlined.length > 0) {
+        acts = attachTemplateHints(outlined, template.template_id);
+      }
+    }
+    if (acts.length === 0) {
+      acts = FALLBACK_LANES.map((lane) => ({ ...lane, chapters: [] }));
     }
   }
 
-  return FALLBACK_LANES.map((lane) => ({ ...lane, chapters: [] }));
+  return omitExcludedChapters(acts, excludeChapterIds);
+}
+
+function omitExcludedChapters(
+  acts: PlotActDefinition[],
+  excludeChapterIds?: ReadonlySet<string>,
+) {
+  if (!excludeChapterIds || excludeChapterIds.size === 0) return acts;
+
+  return acts.flatMap((act) => {
+    const chapters = act.chapters.filter(
+      (chapter) => !excludeChapterIds.has(chapter.id),
+    );
+    if (act.id === "lane:root" && chapters.length === 0) return [];
+    return [{ ...act, chapters }];
+  });
 }
 
 export function getLaneDefinitions(
@@ -247,11 +271,24 @@ export function lockLane(node: PlotLaneNode, index: number): PlotLaneNode {
   };
 }
 
+export function createFreePlotLane(index = 0): PlotLaneNode {
+  return lockLane(
+    {
+      id: FREE_PLOT_LANE_ID,
+      type: "plotLane",
+      position: { x: 0, y: 0 },
+      data: { kicker: "Fora dos atos", title: "Trama livre" },
+    },
+    index,
+  );
+}
+
 export function createLaneNodes(
   templateId?: string,
   structure?: ManuscriptStructure,
+  excludeChapterIds?: ReadonlySet<string>,
 ): PlotLaneNode[] {
-  return getActDefinitions(structure, templateId).map((definition, index) =>
+  return getActDefinitions(structure, templateId, excludeChapterIds).map((definition, index) =>
     lockLane(
       {
         id: definition.id,
@@ -375,8 +412,18 @@ export function ensureLanes(
   templateId?: string,
   structure?: ManuscriptStructure,
 ): PlotSnapshot {
-  const acts = getActDefinitions(structure, templateId);
-  const lanes = createLaneNodes(templateId, structure);
+  const rootDocumentIds = new Set(
+    structure?.nodes
+      .filter((node) => node.type === "document")
+      .map((node) => node.id) ?? [],
+  );
+  const excludeFreeIds = new Set(
+    (snapshot.freeStories ?? [])
+      .map((story) => story.id)
+      .filter((id) => !structure || rootDocumentIds.has(id)),
+  );
+  const acts = getActDefinitions(structure, templateId, excludeFreeIds);
+  const lanes = createLaneNodes(templateId, structure, excludeFreeIds);
   const laneIds = new Set(lanes.map((lane) => lane.id));
   const existingLanes = snapshot.nodes.filter(isPlotLaneNode);
   const hadLanes = existingLanes.length > 0;
@@ -397,9 +444,72 @@ export function ensureLanes(
   const chaptersByLane = new Map(
     acts.map((act) => [act.id, act.chapters.map((chapter) => chapter.id)]),
   );
+  const actChapterIds = new Set(
+    acts.flatMap((act) => act.chapters.map((chapter) => chapter.id)),
+  );
+  const freeStories = keptFreeStories(
+    snapshot.freeStories,
+    structure ? rootDocumentIds : null,
+    actChapterIds,
+  );
+  const freeIds = new Set(freeStories.map((story) => story.id));
+  const previousFreeIds = new Set(
+    (snapshot.freeStories ?? []).map((story) => story.id),
+  );
+
+  if (freeStories.length > 0) {
+    mergedLanes.push(createFreePlotLane(mergedLanes.length));
+    laneIds.add(FREE_PLOT_LANE_ID);
+    chaptersByLane.set(
+      FREE_PLOT_LANE_ID,
+      freeStories.map((story) => story.id),
+    );
+  }
 
   let orphanIndex = 0;
-  const cards = snapshot.nodes.filter(isPlotCardNode).map((card) => {
+  const cards = snapshot.nodes.filter(isPlotCardNode).flatMap((card) => {
+    const incomingChapterId = card.data.chapterId;
+    if (incomingChapterId && freeIds.has(incomingChapterId)) {
+      return [
+        {
+          ...card,
+          parentId: FREE_PLOT_LANE_ID,
+          extent: undefined,
+          expandParent: false,
+          data: { ...card.data, chapterId: incomingChapterId },
+        },
+      ];
+    }
+
+    if (
+      incomingChapterId &&
+      previousFreeIds.has(incomingChapterId) &&
+      !actChapterIds.has(incomingChapterId)
+    ) {
+      return [];
+    }
+
+    if (
+      incomingChapterId &&
+      actChapterIds.has(incomingChapterId) &&
+      card.parentId === FREE_PLOT_LANE_ID
+    ) {
+      const act = acts.find((item) =>
+        item.chapters.some((chapter) => chapter.id === incomingChapterId),
+      );
+      if (act) {
+        return [
+          {
+            ...card,
+            parentId: act.id,
+            extent: undefined,
+            expandParent: false,
+            data: { ...card.data, chapterId: incomingChapterId },
+          },
+        ];
+      }
+    }
+
     const parentId = remapParentId(card.parentId, existingLanes, mergedLanes);
     const chapterIds = parentId ? chaptersByLane.get(parentId) : undefined;
     const chapterId =
@@ -408,13 +518,15 @@ export function ensureLanes(
         : (chapterIds?.[0] ?? card.data.chapterId);
 
     if (parentId && laneIds.has(parentId)) {
-      return {
-        ...card,
-        parentId,
-        extent: undefined,
-        expandParent: false,
-        data: { ...card.data, chapterId },
-      };
+      return [
+        {
+          ...card,
+          parentId,
+          extent: undefined,
+          expandParent: false,
+          data: { ...card.data, chapterId },
+        },
+      ];
     }
 
     if (!hadLanes) {
@@ -425,30 +537,54 @@ export function ensureLanes(
       });
       orphanIndex += 1;
       const firstChapter = chaptersByLane.get(lane.id)?.[0];
-      return {
-        ...placed,
-        extent: undefined,
-        data: { ...placed.data, chapterId: chapterId ?? firstChapter },
-      };
+      return [
+        {
+          ...placed,
+          extent: undefined,
+          data: { ...placed.data, chapterId: chapterId ?? firstChapter },
+        },
+      ];
     }
 
     if (parentId && !laneIds.has(parentId)) {
-      return releaseCardFromParent(
-        { ...card, data: { ...card.data, chapterId } },
-        card.position,
-      );
+      return [
+        releaseCardFromParent(
+          { ...card, data: { ...card.data, chapterId } },
+          card.position,
+        ),
+      ];
     }
 
-    return { ...card, data: { ...card.data, chapterId } };
+    return [{ ...card, data: { ...card.data, chapterId } }];
   });
 
   return {
     nodes: [...mergedLanes, ...cards],
     edges: snapshot.edges,
+    freeStories,
+    chapterContexts: snapshot.chapterContexts,
   };
 }
 
+function keptFreeStories(
+  stories: PlotFreeStory[] | undefined,
+  rootDocumentIds: Set<string> | null,
+  actChapterIds: Set<string>,
+) {
+  return (stories ?? []).filter((story) => {
+    if (actChapterIds.has(story.id)) return false;
+    if (rootDocumentIds && !rootDocumentIds.has(story.id)) return false;
+    return true;
+  });
+}
+
 export function folderIdFromLaneId(laneId: string): string | null {
-  if (laneId === "lane:root" || !laneId.startsWith("lane:")) return null;
+  if (
+    laneId === "lane:root" ||
+    laneId === FREE_PLOT_LANE_ID ||
+    !laneId.startsWith("lane:")
+  ) {
+    return null;
+  }
   return laneId.slice("lane:".length);
 }

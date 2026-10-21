@@ -1,6 +1,10 @@
+"use client";
+
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import {
   BookOpen,
+  ChevronDown,
   Globe,
   LayoutDashboard,
   MessageCircle,
@@ -18,6 +22,10 @@ import { ProfileEditor } from "@/components/dashboard/profile-editor";
 import type { AuthUser } from "@/lib/auth/types";
 import { buildLibraryShelf } from "@/lib/dashboard/library";
 import {
+  type DashboardNavSectionId,
+  type DashboardNavSections,
+} from "@/lib/dashboard/nav-sections";
+import {
   dashboardSectionHref,
   prefersAuthorLayout,
   PRESENCE_NAV,
@@ -25,6 +33,7 @@ import {
   SITE_HREF,
   type DashboardChrome,
 } from "@/lib/dashboard/section";
+import { updateDashboardNavSections } from "@/src/actions/dashboard-nav";
 import type { LiteraryPreferences } from "@/lib/onboarding";
 import { cn } from "@/lib/utils";
 
@@ -57,13 +66,48 @@ export function DashboardSidebar({
   preferences,
   section,
   panelNotices = 0,
+  sections: initialSections,
 }: {
   user: AuthUser;
   preferences: LiteraryPreferences;
   section: DashboardChrome;
   panelNotices?: number;
+  sections: DashboardNavSections;
 }) {
   const authorLayout = prefersAuthorLayout(preferences.primaryRole);
+  const [sections, setSections] = useState(initialSections);
+  const sectionsRef = useRef(initialSections);
+  const saveTicket = useRef(0);
+  const [, startTransition] = useTransition();
+  const incoming = navKey(initialSections);
+  const [synced, setSynced] = useState(incoming);
+  if (incoming !== synced) {
+    setSynced(incoming);
+    setSections(initialSections);
+    sectionsRef.current = initialSections;
+  }
+
+  function toggleSection(id: DashboardNavSectionId) {
+    const previous = sectionsRef.current;
+    const next = { ...previous, [id]: !previous[id] };
+    sectionsRef.current = next;
+    setSections(next);
+    const ticket = ++saveTicket.current;
+    startTransition(async () => {
+      try {
+        const ok = await updateDashboardNavSections(next);
+        if (!ok && ticket === saveTicket.current) {
+          sectionsRef.current = previous;
+          setSections(previous);
+        }
+      } catch {
+        if (ticket === saveTicket.current) {
+          sectionsRef.current = previous;
+          setSections(previous);
+        }
+      }
+    });
+  }
   const items = authorLayout
     ? NAV_ITEMS
     : NAV_ITEMS.filter((item) => item.id === "biblioteca");
@@ -98,15 +142,19 @@ export function DashboardSidebar({
         className={cn(
           "flex gap-2 px-6 pb-6 sm:px-7",
           authorLayout
-            ? "min-h-0 flex-1 flex-col gap-6 overflow-y-auto"
-            : "md:min-h-0 md:flex-1 md:flex-col md:gap-6",
+            ? "min-h-0 flex-1 flex-col gap-2 overflow-y-auto"
+            : "md:min-h-0 md:flex-1 md:flex-col md:gap-2",
         )}
       >
         {authorLayout ? (
-          <div className="min-w-0">
-            <p className="mb-2 text-[11px] font-medium tracking-[0.2em] text-ink/45 uppercase">
-              Presença
-            </p>
+          <NavCategory
+            id="presenca"
+            label="Presença"
+            open={sections.presenca}
+            authorLayout={authorLayout}
+            onToggle={() => toggleSection("presenca")}
+            className="min-w-0"
+          >
             <div className="flex flex-col gap-2">
               <PresenceLink
                 href={SITE_HREF}
@@ -126,88 +174,54 @@ export function DashboardSidebar({
                 />
               ))}
             </div>
-          </div>
+          </NavCategory>
         ) : null}
         {items.map((item) => {
           const active = section === item.id;
-          const quiet = authorLayout && item.id === "biblioteca";
           const Icon = item.icon;
 
           return (
-            <div
+            <NavCategory
               key={item.id}
-              className={cn(
-                "min-w-0",
-                quiet && "mt-auto",
-                !authorLayout && "flex-1 md:flex-none",
-              )}
+              id={item.id === "originais" ? "escrever" : "ler"}
+              label={item.group}
+              open={sections[item.id === "originais" ? "escrever" : "ler"]}
+              authorLayout={authorLayout}
+              onToggle={() => toggleSection(item.id === "originais" ? "escrever" : "ler")}
+              className={cn("min-w-0", !authorLayout && "flex-1 md:flex-none")}
             >
-              <p
-                className={cn(
-                  "mb-2 text-[11px] font-medium tracking-[0.2em] uppercase",
-                  quiet ? "text-ink/35" : "text-ink/45",
-                  authorLayout ? "block" : "hidden md:block",
-                )}
-              >
-                {item.group}
-              </p>
               <Link
                 href={dashboardSectionHref(item.id)}
                 scroll={false}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-w-0 items-center transition",
-                  quiet
-                    ? cn(
-                        "gap-2 rounded-xl px-2 py-2 text-ink/55 hover:bg-white/40 hover:text-ink/80",
-                        active && "bg-white/40 text-ink/80",
-                      )
-                    : cn(
-                        "gap-3 rounded-2xl border px-3.5 py-3 shadow-sm shadow-black/5 backdrop-blur-md",
-                        active
-                          ? "border-ink/25 bg-white/80 ring-1 ring-ink/15"
-                          : "border-white/50 bg-white/50 hover:bg-white/70",
-                      ),
+                  "flex min-w-0 items-center gap-3 rounded-2xl border px-3.5 py-3 shadow-sm shadow-black/5 backdrop-blur-md transition",
+                  active
+                    ? "border-ink/25 bg-white/80 ring-1 ring-ink/15"
+                    : "border-white/50 bg-white/50 hover:bg-white/70",
                 )}
               >
-                <Icon
-                  className={cn(
-                    "shrink-0",
-                    quiet ? "size-3.5" : "size-4 text-ink/70",
-                  )}
-                  strokeWidth={quiet ? 1.4 : 1.5}
-                />
+                <Icon className="size-4 shrink-0 text-ink/70" strokeWidth={1.5} />
                 <span className="min-w-0">
-                  <span
-                    className={cn(
-                      "block truncate",
-                      quiet
-                        ? "text-xs font-medium tracking-wide"
-                        : "text-sm font-medium text-ink",
-                    )}
-                  >
+                  <span className="block truncate text-sm font-medium text-ink">
                     {item.label}
                   </span>
-                  {quiet ? null : (
-                    <span className="hidden truncate text-[11px] text-ink/50 md:block">
-                      {item.hint}
-                    </span>
-                  )}
+                  <span className="hidden truncate text-[11px] text-ink/50 md:block">
+                    {item.hint}
+                  </span>
                 </span>
-                {quiet ? null : (
-                  <span
-                    className={cn(
-                      "ml-auto hidden h-1 w-6 rounded-full transition-colors md:block",
-                      active ? "bg-ink" : "bg-ink/20",
-                    )}
-                  />
-                )}
+                <span
+                  className={cn(
+                    "ml-auto hidden h-1 w-6 rounded-full transition-colors md:block",
+                    active ? "bg-ink" : "bg-ink/20",
+                  )}
+                />
               </Link>
               {item.id === "biblioteca" && bibliotecaAnchors.length > 0 ? (
                 <BibliotecaSectionNav items={bibliotecaAnchors} />
               ) : null}
               {item.id === "biblioteca" ? (
-                <div className={cn("flex flex-col", quiet ? "mt-1 gap-1" : "mt-2 gap-2")}>
+                <div className="mt-2 flex flex-col gap-2">
                   {READER_DIRECTORIES.map((directory) => {
                     const DirectoryIcon =
                       directory.id === "clubes" ? Users : MessageCircle;
@@ -218,62 +232,95 @@ export function DashboardSidebar({
                         href={directory.href}
                         aria-current={directoryActive ? "page" : undefined}
                         className={cn(
-                          "flex min-w-0 items-center transition",
-                          quiet
-                            ? cn(
-                                "gap-2 rounded-xl px-2 py-2 text-ink/55 hover:bg-white/40 hover:text-ink/80",
-                                directoryActive && "bg-white/40 text-ink/80",
-                              )
-                            : cn(
-                                "gap-3 rounded-2xl border px-3.5 py-3 shadow-sm shadow-black/5 backdrop-blur-md",
-                                directoryActive
-                                  ? "border-ink/25 bg-white/80 ring-1 ring-ink/15"
-                                  : "border-white/50 bg-white/50 hover:bg-white/70",
-                              ),
+                          "flex min-w-0 items-center gap-3 rounded-2xl border px-3.5 py-3 shadow-sm shadow-black/5 backdrop-blur-md transition",
+                          directoryActive
+                            ? "border-ink/25 bg-white/80 ring-1 ring-ink/15"
+                            : "border-white/50 bg-white/50 hover:bg-white/70",
                         )}
                       >
                         <DirectoryIcon
-                          className={cn(
-                            "shrink-0",
-                            quiet ? "size-3.5" : "size-4 text-ink/70",
-                          )}
-                          strokeWidth={quiet ? 1.4 : 1.5}
+                          className="size-4 shrink-0 text-ink/70"
+                          strokeWidth={1.5}
                         />
                         <span className="min-w-0">
-                          <span
-                            className={cn(
-                              "block truncate",
-                              quiet
-                                ? "text-xs font-medium tracking-wide"
-                                : "text-sm font-medium text-ink",
-                            )}
-                          >
+                          <span className="block truncate text-sm font-medium text-ink">
                             {directory.label}
                           </span>
-                          {quiet ? null : (
-                            <span className="hidden truncate text-[11px] text-ink/50 md:block">
-                              {directory.hint}
-                            </span>
-                          )}
+                          <span className="hidden truncate text-[11px] text-ink/50 md:block">
+                            {directory.hint}
+                          </span>
                         </span>
-                        {quiet ? null : (
-                          <span
-                            className={cn(
-                              "ml-auto hidden h-1 w-6 rounded-full transition-colors md:block",
-                              directoryActive ? "bg-ink" : "bg-ink/20",
-                            )}
-                          />
-                        )}
+                        <span
+                          className={cn(
+                            "ml-auto hidden h-1 w-6 rounded-full transition-colors md:block",
+                            directoryActive ? "bg-ink" : "bg-ink/20",
+                          )}
+                        />
                       </Link>
                     );
                   })}
                 </div>
               ) : null}
-            </div>
+            </NavCategory>
           );
         })}
       </nav>
     </aside>
+  );
+}
+
+function navKey(sections: DashboardNavSections) {
+  return `${sections.presenca}:${sections.escrever}:${sections.ler}`;
+}
+
+function NavCategory({
+  id,
+  label,
+  open,
+  authorLayout,
+  className,
+  onToggle,
+  children,
+}: {
+  id: string;
+  label: string;
+  open: boolean;
+  authorLayout: boolean;
+  className?: string;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const panelId = `dashboard-nav-${id}`;
+
+  return (
+    <div className={className}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={onToggle}
+        className={cn(
+          "w-full items-center justify-between gap-3 text-left transition",
+          open
+            ? "mb-2 text-[11px] font-medium tracking-[0.2em] text-ink/45 uppercase"
+            : "rounded-2xl border border-white/50 bg-white/50 px-3.5 py-3 text-sm font-medium text-ink shadow-sm shadow-black/5 backdrop-blur-md hover:bg-white/70",
+          authorLayout ? "flex" : "hidden md:flex",
+        )}
+      >
+        {label}
+        <ChevronDown
+          className={cn(
+            "size-3.5 shrink-0 transition-transform",
+            !open && "-rotate-90",
+          )}
+          strokeWidth={1.6}
+          aria-hidden
+        />
+      </button>
+      <div id={panelId} className={cn(!open && "md:hidden")}>
+        {children}
+      </div>
+    </div>
   );
 }
 

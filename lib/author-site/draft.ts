@@ -55,5 +55,11 @@ export function selectAuthorSiteTemplate(
   if (current.templateId === templateId) {
     return { ...current, templateId };
   }
-  return createDefaultAuthorPage(name, photoUrl, templateId);
+  const next = createDefaultAuthorPage(name, photoUrl, templateId);
+  return {
+    ...next,
+    links: current.links ?? next.links,
+    sections: current.sections ?? next.sections,
+    press: current.press ?? next.press,
+  };
 }

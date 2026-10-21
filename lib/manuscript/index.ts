@@ -718,6 +718,57 @@ export function setFolderActLabel(
   };
 }
 
+export function deleteStructureNode(
+  structure: ManuscriptStructure,
+  nodeId: string,
+): ManuscriptStructure | null {
+  const node = findNode(structure.nodes, nodeId);
+  if (!node) return null;
+
+  const removing = new Set<string>([nodeId]);
+  if (node.type === "folder") {
+    for (const id of collectDocumentIds(node.children)) removing.add(id);
+    for (const id of collectFolderIds(node.children)) removing.add(id);
+  }
+
+  const remainingDocs = collectDocumentIds(structure.nodes).filter(
+    (id) => !removing.has(id),
+  );
+  if (remainingDocs.length === 0) return null;
+
+  const { nodes, removed } = removeStructureNode(structure.nodes, nodeId);
+  if (!removed) return null;
+
+  const activeNodeId = remainingDocs.includes(structure.activeNodeId)
+    ? structure.activeNodeId
+    : remainingDocs[0];
+
+  return { ...structure, nodes, activeNodeId };
+}
+
+function removeStructureNode(
+  nodes: ManuscriptStructureNode[],
+  nodeId: string,
+): { nodes: ManuscriptStructureNode[]; removed: ManuscriptStructureNode | null } {
+  const index = nodes.findIndex((node) => node.id === nodeId);
+  if (index >= 0) {
+    const next = nodes.slice();
+    const [removed] = next.splice(index, 1);
+    return { nodes: next, removed: removed ?? null };
+  }
+
+  let removed: ManuscriptStructureNode | null = null;
+  const next = nodes.map((node) => {
+    if (removed || node.type !== "folder") return node;
+    const nested = removeStructureNode(node.children, nodeId);
+    if (!nested.removed) return node;
+    removed = nested.removed;
+    return { ...node, children: nested.nodes };
+  });
+
+  return { nodes: next, removed };
+}
+
 export function deleteNode(
   manuscript: ManuscriptContent,
   nodeId: string,

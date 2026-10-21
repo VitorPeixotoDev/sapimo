@@ -17,6 +17,7 @@ export type PublishedAuthorSite = {
   slug: string;
   pageData: AuthorPageData;
   href: string;
+  updatedAt: Date;
 };
 
 export const getPublishedAuthorSiteBySlug = cache(
@@ -28,6 +29,7 @@ export const getPublishedAuthorSiteBySlug = cache(
         userId: authorSites.userId,
         slug: authorSites.slug,
         pageData: authorSites.pageData,
+        updatedAt: authorSites.updatedAt,
       })
       .from(authorSites)
       .where(eq(authorSites.slug, slug))
@@ -42,6 +44,7 @@ export const getPublishedAuthorSiteBySlug = cache(
       slug: row.slug,
       pageData,
       href: authorSiteHref(row.slug),
+      updatedAt: row.updatedAt,
     };
   },
 );
@@ -55,6 +58,7 @@ export const getOwnedAuthorSite = cache(
         userId: authorSites.userId,
         slug: authorSites.slug,
         pageData: authorSites.pageData,
+        updatedAt: authorSites.updatedAt,
       })
       .from(authorSites)
       .where(eq(authorSites.userId, userId))
@@ -69,6 +73,7 @@ export const getOwnedAuthorSite = cache(
       slug: row.slug,
       pageData,
       href: authorSiteHref(row.slug),
+      updatedAt: row.updatedAt,
     };
   },
 );
