@@ -1,3 +1,9 @@
+import type { AuthorSitePressItem } from "@/lib/author-site/press";
+import {
+  defaultAuthorSiteLinks,
+  type AuthorSiteLinks,
+} from "@/lib/author-site/site-links";
+
 export const AUTHOR_SITE_TEMPLATE_IDS = [
   "editorial-classico",
   "vanguarda",
@@ -314,10 +320,28 @@ export type AuthorSiteStat = {
   label: string;
 };
 
+export const AUTHOR_SITE_SECTION_IDS = [
+  "destaque",
+  "historia",
+  "livros",
+  "sobre",
+  "imprensa",
+  "blog",
+  "contato",
+  "loja",
+  "links",
+] as const;
+
+export type AuthorSiteSectionId = (typeof AUTHOR_SITE_SECTION_IDS)[number];
+
+export type AuthorSiteSections = Record<AuthorSiteSectionId, boolean>;
+
 export type AuthorPageData = {
   templateId: AuthorSiteTemplateId;
   theme: AuthorSiteTheme;
   textColorId: AuthorSiteTextColorId;
+  sections: AuthorSiteSections;
+  links: AuthorSiteLinks;
   navbar: {
     brand: string;
     links: string[];
@@ -402,6 +426,7 @@ export type AuthorPageData = {
     quote: string;
     author: string;
     vehicle: string;
+    items: AuthorSitePressItem[];
   };
 };
 
@@ -441,7 +466,7 @@ export const AUTHOR_SITE_TEMPLATES: {
     name: "Aura Romântica",
     kicker: "Romance",
     description:
-      "Branco e ardósia, nome em serif, saudação cursiva, trailer, newsletter e grade de capas.",
+      "Branco e ardósia, nome em serif, saudação cursiva e grade de capas.",
     thumbnail: "/author-site/aura-romantica.jpg",
   },
 ];
@@ -522,6 +547,8 @@ export function createDefaultAuthorPage(
     templateId,
     theme: defaultThemeForTemplate(templateId),
     textColorId: defaultTextColorForTemplate(templateId),
+    sections: defaultAuthorSiteSections(),
+    links: defaultAuthorSiteLinks(),
     navbar: {
       brand: templateId === "profissional-moderno" ? brand : `${brand}.lab`,
       links: navChips,
@@ -623,6 +650,7 @@ export function createDefaultAuthorPage(
         "Um depoimento. Clique para editar e contar o que a imprensa — ou um leitor — disse sobre o seu trabalho.",
       author: "Nome do crítico",
       vehicle: "Veículo ou cidade",
+      items: [],
     },
   };
 }
@@ -683,14 +711,68 @@ export function authorSiteInkHex(id: AuthorSiteTextColorId) {
   return AUTHOR_SITE_TEXT_COLORS[id].hex;
 }
 
+export function defaultAuthorSiteSections(): AuthorSiteSections {
+  return {
+    destaque: true,
+    historia: true,
+    livros: true,
+    sobre: true,
+    imprensa: true,
+    blog: true,
+    contato: true,
+    loja: true,
+    links: true,
+  };
+}
+
+export function isAuthorSectionEnabled(
+  sections: AuthorSiteSections,
+  id: AuthorSiteSectionId,
+) {
+  return sections[id] !== false;
+}
+
+export function isAuthorNavLinkVisible(data: AuthorPageData, label: string) {
+  const section = authorSiteChipHref(label).slice(1);
+  if ((AUTHOR_SITE_SECTION_IDS as readonly string[]).includes(section)) {
+    return isAuthorSectionEnabled(data.sections, section as AuthorSiteSectionId);
+  }
+  return true;
+}
+
 export function defaultNavChips(templateId: AuthorSiteTemplateId) {
   if (templateId === "editorial-classico") {
     return ["Destaque", "História", "Livros", "Imprensa"];
   }
   if (templateId === "aura-romantica") {
-    return ["Início", "Sobre", "Livros", "Blog", "Loja", "Contato"];
+    return ["Início", "Sobre", "Livros", "Imprensa"];
   }
-  return ["Início", "Livros", "Sobre", "Contato"];
+  if (templateId === "profissional-moderno") {
+    return ["Início", "Livros", "Sobre", "Destaque", "Imprensa"];
+  }
+  return ["Início", "Livros", "Sobre", "Imprensa"];
+}
+
+export function replaceAuthorContatoChip(links: string[]) {
+  const seen = new Set<string>();
+  return links.flatMap((label) => {
+    const next = authorSiteChipHref(label) === "#contato" ? "Destaque" : label;
+    const key = next
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .trim();
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [next];
+  });
+}
+
+export function authorNavWithImprensa(links: string[]) {
+  if (links.some((label) => authorSiteChipHref(label) === "#imprensa")) {
+    return links;
+  }
+  return [...links, "Imprensa"];
 }
 
 export function isDarkAuthorTheme(theme: AuthorSiteTheme) {
@@ -711,17 +793,17 @@ export function authorSiteChipHref(label: string) {
     .toLowerCase()
     .trim();
 
+  if (key.includes("comentario") || key.includes("leitor")) return "#comentarios";
   if (key.includes("imprensa") || key.includes("press")) return "#imprensa";
   if (key.includes("histor")) return "#historia";
   if (key.includes("sobre")) return "#sobre";
-  if (
-    key.includes("livro") ||
-    key.includes("loja") ||
-    key.includes("shop") ||
-    key.includes("book")
-  ) {
-    return "#livros";
+  if (key.includes("linktree") || key === "links" || key.includes("redes")) {
+    return "#links";
   }
+  if (key.includes("loja") || key.includes("shop") || key.includes("merch")) {
+    return "#loja";
+  }
+  if (key.includes("livro") || key.includes("book")) return "#livros";
   if (
     key.includes("destaque") ||
     key.includes("welcome") ||

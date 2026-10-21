@@ -23,11 +23,13 @@ export function EditorSurface({
   dailyWords,
   userMenu,
   handheld,
+  openBriefing = false,
 }: {
   document: OwnedDocument;
   dailyWords: { date: string; words: number }[];
   userMenu?: ReactNode;
   handheld: boolean;
+  openBriefing?: boolean;
 }) {
   const resolvedHandheld = useResolvedHandheld(handheld);
 
@@ -49,7 +51,7 @@ export function EditorSurface({
         dailyWords={dailyWords}
         userMenu={userMenu}
       >
-      <WritingWorkspace document={document} />
+      <WritingWorkspace document={document} openBriefing={openBriefing} />
     </EditorShell>
   );
 }

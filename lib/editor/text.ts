@@ -4,7 +4,10 @@ import {
   getActiveDocument,
   isManuscriptContent,
 } from "@/lib/manuscript";
-import { SAPIENTE_NODE_NAME } from "@/lib/sapiente/constants";
+import {
+  SAPIENTE_NODE_NAME,
+  STRUCTURE_SKELETON_NODE,
+} from "@/lib/sapiente/constants";
 
 function countWordTokens(text: string) {
   const trimmed = text.trim();
@@ -65,7 +68,13 @@ function extractText(
     }
   }
 
-  if (options.countable && content.type === SAPIENTE_NODE_NAME) return "";
+  if (
+    options.countable &&
+    (content.type === SAPIENTE_NODE_NAME ||
+      content.type === STRUCTURE_SKELETON_NODE)
+  ) {
+    return "";
+  }
   if (content.type === "sceneBreak") return "* * *";
   if (content.type === "pageBreak") return "";
 

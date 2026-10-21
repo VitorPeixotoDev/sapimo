@@ -1,12 +1,19 @@
 "use client";
 
-import { Heart, Plus, Search, Trash2 } from "lucide-react";
+import { Heart, Plus, Trash2 } from "lucide-react";
+import { AuthorLinks } from "@/components/author-site/author-links";
+import { AuthorPressSection } from "@/components/author-site/author-press-section";
+import {
+  bookShelfClassName,
+  bookShelfItemClassName,
+} from "@/components/author-site/book-shelf";
 import {
   BookAnchor,
   ImageSlot,
   InlineText,
   OptionalUrlField,
 } from "@/components/author-site/inline-edit";
+import { SectionGate } from "@/components/author-site/section-gate";
 import {
   emptyAuthorSiteGridBook,
   isDarkAuthorTheme,
@@ -77,14 +84,6 @@ export function TemplateVanguarda({
             }))
           }
         />
-        <div
-          className={cn(
-            "hidden items-center gap-4 text-sm tracking-widest text-gray-500 uppercase md:flex",
-            data.theme.fontFamilySecondary,
-          )}
-        >
-          <Search className="size-4" strokeWidth={1.6} />
-        </div>
       </nav>
 
       <section className="mx-auto flex min-h-[70vh] max-w-7xl flex-col-reverse items-center justify-between px-0 pt-0 md:flex-row md:px-8 md:pt-16">
@@ -145,6 +144,23 @@ export function TemplateVanguarda({
         </div>
       </section>
 
+      <SectionGate
+        section="links"
+        label="Links"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
+      >
+        <AuthorLinks data={data} isEditing={isEditing} onChange={onChange} />
+      </SectionGate>
+
+      <SectionGate
+        section="destaque"
+        label="Destaque"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
+      >
       <section
         id="destaque"
         className="mx-auto flex max-w-6xl scroll-mt-20 flex-col items-center gap-16 border-t border-gray-300 px-8 py-24 md:flex-row"
@@ -281,11 +297,19 @@ export function TemplateVanguarda({
           </div>
         </div>
       </section>
+      </SectionGate>
 
+      <SectionGate
+        section="livros"
+        label="Livros"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
+      >
       <section id="livros" className="mx-auto max-w-7xl scroll-mt-20 px-8 pb-24">
-        <div className="flex justify-center gap-6 overflow-x-auto py-4 scrollbar-none">
+        <div className={bookShelfClassName("py-4")}>
           {data.booksGrid.map((book, index) => (
-            <div key={`${book.alt}-${index}`} className="relative shrink-0">
+            <div key={`${book.alt}-${index}`} className={bookShelfItemClassName(data.booksGrid.length)}>
               {isEditing && data.booksGrid.length > 1 ? (
                 <button
                   type="button"
@@ -310,7 +334,7 @@ export function TemplateVanguarda({
                   isEditing={isEditing}
                   preset="cover"
                   fallback={book.alt.slice(0, 1).toUpperCase() || "L"}
-                  className="aspect-2/3 w-32 shadow-lg transition-transform hover:-translate-y-2 md:w-40"
+                  className="aspect-2/3 w-full max-w-40 shadow-lg transition-transform hover:-translate-y-2"
                   imageClassName="h-auto w-full object-cover"
                   onChange={(cover) =>
                     onChange((current) => ({
@@ -355,7 +379,15 @@ export function TemplateVanguarda({
           </div>
         ) : null}
       </section>
+      </SectionGate>
 
+      <SectionGate
+        section="sobre"
+        label="Sobre"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
+      >
       <section
         id="sobre"
         data-ink="dark"
@@ -438,6 +470,9 @@ export function TemplateVanguarda({
           </div>
         </div>
       </section>
+      </SectionGate>
+
+      <AuthorPressSection data={data} isEditing={isEditing} onChange={onChange} />
     </div>
   );
 }

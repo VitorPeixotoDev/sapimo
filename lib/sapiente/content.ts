@@ -84,6 +84,25 @@ export function sapienteBriefingCollapsed(
   return Boolean(node.attrs?.collapsed);
 }
 
+export function continuationsFromBriefing(
+  node: JSONContent | null | undefined,
+): string[] {
+  const blocks = Array.isArray(node?.content) ? node.content : [];
+  let inSection = false;
+  const items: string[] = [];
+  for (const block of blocks) {
+    const text = textFromSapienteNode(block).trim();
+    if (block.type === "heading") {
+      inSection = text === "Possibilidades de continuidade";
+      continue;
+    }
+    if (!inSection || block.type !== "paragraph" || !text) continue;
+    const path = text.replace(/^\d+\.\s*/, "").trim();
+    if (path) items.push(path);
+  }
+  return items;
+}
+
 export function textFromSapienteNode(node: JSONContent | null | undefined): string {
   if (!node) return "";
   if (typeof node.text === "string") return node.text;
@@ -112,20 +131,17 @@ export function upsertSapienteBriefing(
   briefing: JSONContent,
 ): JSONContent {
   const existing = Array.isArray(doc?.content) ? doc.content : [];
-  const previous = existing.find((node) => node.type === SAPIENTE_NODE_NAME);
   const rest = existing.filter((node) => node.type !== SAPIENTE_NODE_NAME);
   const withoutEmptyLead = rest.filter((node, index) => {
     if (index !== 0) return true;
     return !isEmptyParagraph(node);
   });
-  const collapsed = Boolean(previous?.attrs?.collapsed);
-
   return {
     type: "doc",
     content: [
       {
         ...briefing,
-        attrs: { ...briefing.attrs, collapsed },
+        attrs: { ...briefing.attrs, collapsed: false },
       },
       ...withoutEmptyLead,
       ...(withoutEmptyLead.length === 0 ? [paragraph("")] : []),

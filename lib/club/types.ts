@@ -61,7 +61,12 @@ export type ClubPageData = {
   isOwner: boolean;
   following: boolean;
   followerCount: number;
-  club: { name: string } | null;
+  club: {
+    name: string;
+    caption: string;
+    hasCover: boolean;
+    coverUpdatedAt: string | null;
+  } | null;
   posts: ClubPostView[];
   hasMore: boolean;
 };

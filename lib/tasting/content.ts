@@ -1,6 +1,9 @@
 import type { JSONContent } from "@tiptap/react";
 import { extractCountableText, extractPlainText } from "@/lib/editor/text";
-import { SAPIENTE_NODE_NAME } from "@/lib/sapiente/constants";
+import {
+  SAPIENTE_NODE_NAME,
+  STRUCTURE_SKELETON_NODE,
+} from "@/lib/sapiente/constants";
 import { MAX_TASTING_WORDS } from "@/lib/tasting/constants";
 
 function splitWords(text: string) {
@@ -20,7 +23,9 @@ export function contentToParagraphs(content: JSONContent): string[] {
   const paragraphs: string[] = [];
 
   function walk(node: JSONContent) {
-    if (node.type === SAPIENTE_NODE_NAME) return;
+    if (node.type === SAPIENTE_NODE_NAME || node.type === STRUCTURE_SKELETON_NODE) {
+      return;
+    }
     if (node.type === "sceneBreak") {
       paragraphs.push("* * *");
       return;
@@ -67,7 +72,9 @@ function takeNode(
   remaining: { count: number },
   truncated: { value: boolean },
 ): JSONContent | null {
-  if (node.type === SAPIENTE_NODE_NAME) return null;
+  if (node.type === SAPIENTE_NODE_NAME || node.type === STRUCTURE_SKELETON_NODE) {
+    return null;
+  }
 
   if (remaining.count <= 0) {
     truncated.value = true;

@@ -1,4 +1,9 @@
-import { CLUB_COMMENT_MAX, CLUB_NAME_MAX, CLUB_POST_MAX } from "@/lib/club/limits";
+import {
+  CLUB_CAPTION_MAX,
+  CLUB_COMMENT_MAX,
+  CLUB_NAME_MAX,
+  CLUB_POST_MAX,
+} from "@/lib/club/limits";
 
 export function defaultClubName(authorName: string | null | undefined) {
   const name = authorName?.replace(/\s+/g, " ").trim() || "Autor";
@@ -7,6 +12,17 @@ export function defaultClubName(authorName: string | null | undefined) {
 
 export function normalizeClubName(value: string) {
   return value.replace(/\s+/g, " ").trim().slice(0, CLUB_NAME_MAX);
+}
+
+export function normalizeClubCaption(value: string) {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+export function clubCaptionLengthError(value: string) {
+  if (value.length > CLUB_CAPTION_MAX) {
+    return `A legenda pode ter no máximo ${CLUB_CAPTION_MAX} caracteres.`;
+  }
+  return null;
 }
 
 export function normalizeClubPost(value: string) {

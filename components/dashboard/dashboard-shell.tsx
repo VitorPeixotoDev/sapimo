@@ -7,6 +7,7 @@ import { MobileDashboardHeader } from "@/components/dashboard/mobile-dashboard-h
 import { PaperScene } from "@/components/shell/paper-scene";
 import type { AuthUser } from "@/lib/auth/types";
 import { countUnseenAuthorComments } from "@/lib/dashboard/author-panel";
+import { getDashboardNavSections } from "@/lib/dashboard/nav-preference";
 import { DASHBOARD_SCROLL } from "@/lib/navigation/place";
 import {
   CARRINHO_HREF,
@@ -30,9 +31,14 @@ export async function DashboardShell({
   children: ReactNode;
 }) {
   const authorLayout = prefersAuthorLayout(preferences.primaryRole);
-  const panelNotices =
-    panelNoticesOverride ??
-    (authorLayout ? await loadPanelNotices() : 0);
+  const [panelNotices, navSections] = await Promise.all([
+    panelNoticesOverride !== undefined
+      ? Promise.resolve(panelNoticesOverride)
+      : authorLayout
+        ? loadPanelNotices()
+        : Promise.resolve(0),
+    getDashboardNavSections(),
+  ]);
   const hidesSidebarOnMobile =
     section === "biblioteca" ||
     section === "originais" ||
@@ -58,6 +64,7 @@ export async function DashboardShell({
           preferences={preferences}
           section={section}
           panelNotices={panelNotices}
+          sections={navSections}
         />
         <div
           data-dashboard-scroll={DASHBOARD_SCROLL}

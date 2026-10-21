@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { compressSiteImage } from "@/lib/author-site/compress-site-image";
+import { ClubBanner, type ClubBannerState } from "@/components/club/club-banner";
 import { ClubPost, PostCharacterCount } from "@/components/club/club-post";
 import { authorProfileHref } from "@/lib/authors/paths";
 import { CLUB_POST_MAX } from "@/lib/club/limits";
@@ -31,6 +32,7 @@ export function ClubScreen({
   const [posts, setPosts] = useState(data.posts);
   const [hasMore, setHasMore] = useState(data.hasMore);
   const [clubName, setClubName] = useState(data.club?.name ?? null);
+  const [banner, setBanner] = useState<ClubBannerState>(() => bannerFrom(data));
   const [following, setFollowing] = useState(data.following);
   const [followerCount, setFollowerCount] = useState(data.followerCount);
   const [body, setBody] = useState("");
@@ -46,9 +48,10 @@ export function ClubScreen({
       return [...data.posts, ...extras];
     });
     setClubName(data.club?.name ?? null);
+    setBanner(bannerFrom(data));
     setFollowing(data.following);
     setFollowerCount(data.followerCount);
-  }, [stamp, data.club?.name, data.following, data.followerCount, data.posts]);
+  }, [stamp, data.club?.name, data.following, data.followerCount, data.posts, data]);
 
   function updatePost(next: ClubPostView) {
     setPosts((current) => current.map((post) => (post.id === next.id ? next : post)));
@@ -120,7 +123,21 @@ export function ClubScreen({
 
   return (
     <div className={cn("mx-auto w-full max-w-2xl", !data.club && "px-4 py-6 md:px-0 md:py-0")}>
-      {data.club ? feed : <CreateClub defaultName={defaultName} />}
+      {data.club ? (
+        <>
+          <ClubBanner
+            authorId={data.authorId}
+            isOwner={data.isOwner}
+            caption={banner.caption}
+            hasCover={banner.hasCover}
+            coverUpdatedAt={banner.coverUpdatedAt}
+            onSaved={setBanner}
+          />
+          {feed}
+        </>
+      ) : (
+        <CreateClub defaultName={defaultName} />
+      )}
     </div>
   );
 }
@@ -697,9 +714,20 @@ function PersonImage({ name, image }: { name: string; image: string | null }) {
   );
 }
 
+function bannerFrom(data: ClubPageData): ClubBannerState {
+  return {
+    caption: data.club?.caption ?? "",
+    hasCover: data.club?.hasCover ?? false,
+    coverUpdatedAt: data.club?.coverUpdatedAt ?? null,
+  };
+}
+
 function timelineStamp(data: ClubPageData) {
   return [
     data.club?.name ?? "",
+    data.club?.caption ?? "",
+    data.club?.hasCover ? "1" : "0",
+    data.club?.coverUpdatedAt ?? "",
     data.following ? "1" : "0",
     String(data.followerCount),
     ...data.posts.map(

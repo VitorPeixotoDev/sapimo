@@ -22,6 +22,7 @@ import { tastingCirculationStatuses } from "../../lib/tasting/circulation";
 import { shopChannelKinds } from "../../lib/shop/channels";
 import type { DocumentWorkspace } from "../../lib/documents/workspace";
 import type { AuthorPanelSectionState } from "../../lib/dashboard/author-panel-sections";
+import type { DashboardNavSections } from "../../lib/dashboard/nav-sections";
 import type { EditorPreferences } from "../../lib/editor-preferences";
 import type { ManuscriptStructure } from "../../lib/manuscript/types";
 import type { PlotSnapshot } from "../../lib/plot/types";
@@ -116,6 +117,7 @@ export const userPreferences = pgTable("userPreferences", {
   editor: jsonb("editor").$type<EditorPreferences>(),
   authorPanelSeenAt: timestamp("authorPanelSeenAt", { mode: "date" }),
   authorPanelSections: jsonb("authorPanelSections").$type<AuthorPanelSectionState>(),
+  dashboardNavSections: jsonb("dashboardNavSections").$type<DashboardNavSections>(),
   createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
 });
 
@@ -309,6 +311,7 @@ export const tastingComments = pgTable(
     paragraphIndex: integer("paragraphIndex"),
     startOffset: integer("startOffset"),
     endOffset: integer("endOffset"),
+    featuredOnSite: boolean("featuredOnSite").notNull().default(false),
     createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
   },
   (table) => [
@@ -382,7 +385,18 @@ export const authorClubs = pgTable("authorClubs", {
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
   name: varchar("name", { length: 80 }).notNull(),
+  caption: varchar("caption", { length: 160 }).notNull().default(""),
+  hasCover: boolean("hasCover").notNull().default(false),
   createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const authorClubCovers = pgTable("authorClubCovers", {
+  userId: text("userId")
+    .primaryKey()
+    .references(() => authorClubs.userId, { onDelete: "cascade" }),
+  bytes: bytea("bytes").notNull(),
+  mime: varchar("mime", { length: 32 }).notNull(),
   updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
 });
 

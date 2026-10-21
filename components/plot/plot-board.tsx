@@ -29,20 +29,25 @@ import {
   type NodeTypes,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { ArrowLeft, Loader2, PenLine, Sparkles } from "lucide-react";
+import { ArrowLeft, Loader2, PenLine } from "lucide-react";
 import { EditorSectionTabs } from "@/components/editor/editor-section-tabs";
 import { PlotActSidebar } from "@/components/plot/plot-act-sidebar";
+import {
+  CreateFreeStoryButton,
+  PlotFreeStories,
+} from "@/components/plot/plot-free-stories";
 import { PlotChapterHintButton } from "@/components/plot/plot-chapter-hint-button";
 import { PlotLinkEdge } from "@/components/plot/plot-edge";
+import { BriefingReadyDialog } from "@/components/plot/briefing-ready-dialog";
 import { SapienteIntroDialog } from "@/components/plot/sapiente-intro-dialog";
 import {
   chapterHasCompleteSapienteLinks,
   chapterPlotFingerprint,
+  chapterStoryContext,
   sapientePlotCards,
   sapientePlotLinks,
 } from "@/lib/plot/sapiente";
 import { ORIGINAIS_HREF } from "@/lib/dashboard/section";
-import { SAPIENTE_LABEL } from "@/lib/sapiente/constants";
 import {
   getSapienteRunFingerprint,
   markSapienteRun,
@@ -54,20 +59,24 @@ import {
 } from "@/components/plot/plot-card-node";
 import {
   chapterTitleMap,
+  createFreePlotLane,
   createLaneNodes,
   folderIdFromLaneId,
+  FREE_PLOT_LANE_ID,
   getActDefinitions,
   nextCardPositionInChapter,
   SNAP_GRID,
 } from "@/lib/plot/lanes";
 import {
   addStructureChapter,
+  collectDocumentTitles,
+  deleteStructureNode,
   renameStructureNode,
   type ManuscriptStructure,
 } from "@/lib/manuscript";
 import { PlotEditableTitle } from "@/components/plot/plot-editable-title";
 import { updateManuscriptStructure } from "@/src/actions/documents";
-import { saveUserPreferences } from "@/lib/db";
+import type { StoryGenre, StoryTone } from "@/lib/sapiente/briefing-style";
 import {
   DEFAULT_DOCUMENT_WORKSPACE,
   type DocumentWorkspace,
@@ -89,10 +98,12 @@ import {
 import {
   isPlotCardNode,
   isPlotLaneNode,
+  MAX_FREE_STORY_CONTEXT,
   type PlotCardKind,
   type PlotCardNode as PlotCardNodeType,
   type PlotEdge,
   type PlotFlowNode,
+  type PlotFreeStory,
   type PlotLaneNode,
   type PlotSnapshot,
 } from "@/lib/plot/types";
@@ -212,6 +223,7 @@ function PlotCanvas({
       );
 
       setPlotSnapshot(documentId, {
+        ...current,
         nodes: current.nodes.flatMap((node): PlotFlowNode[] => {
           if (removed.has(node.id)) return [];
           if (!isPlotCardNode(node)) return [node];
@@ -250,6 +262,7 @@ function PlotCanvas({
       if (allowed.length === 0) return;
       const current = getPlotSnapshot(documentId, templateId, structure);
       setPlotSnapshot(documentId, {
+        ...current,
         nodes: current.nodes,
         edges: applyEdgeChanges(allowed, current.edges),
       });
@@ -270,6 +283,7 @@ function PlotCanvas({
       if (alreadyLinked) return;
 
       setPlotSnapshot(documentId, {
+        ...current,
         nodes: current.nodes,
         edges: addEdge(
           {
@@ -294,6 +308,7 @@ function PlotCanvas({
     (id: string, patch: Partial<PlotCardNodeType["data"]>) => {
       const current = getPlotSnapshot(documentId, templateId, structure);
       setPlotSnapshot(documentId, {
+        ...current,
         nodes: current.nodes.map((node) => {
           if (!isPlotCardNode(node) || node.id !== id) return node;
           return {
@@ -316,6 +331,7 @@ function PlotCanvas({
     if (!pendingDelete) return;
     const current = getPlotSnapshot(documentId, templateId, structure);
     setPlotSnapshot(documentId, {
+      ...current,
       nodes: current.nodes.filter((node) => node.id !== pendingDelete.id),
       edges: current.edges.filter(
         (edge) =>
@@ -405,7 +421,7 @@ export function PlotBoard({
   structure: initialStructure,
   plot: initialPlot,
   workspace: initialWorkspace,
-  hideSapienteIntro = false,
+  favoriteAuthors = [],
   title,
   userMenu,
 }: {
@@ -414,7 +430,7 @@ export function PlotBoard({
   structure: ManuscriptStructure;
   plot: PlotSnapshot | null;
   workspace?: DocumentWorkspace;
-  hideSapienteIntro?: boolean;
+  favoriteAuthors?: string[];
   title: string;
   userMenu?: ReactNode;
 }) {
@@ -431,7 +447,6 @@ export function PlotBoard({
     () => getDocumentWorkspace(documentId, initialWorkspace),
     () => initialWorkspace ?? DEFAULT_DOCUMENT_WORKSPACE,
   );
-  const [hideIntro, setHideIntro] = useState(hideSapienteIntro);
   const [selectedLaneId, setSelectedLaneId] = useState<string | null>(null);
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(
     null,
@@ -447,9 +462,19 @@ export function PlotBoard({
   >(null);
   const [sapienteStatus, setSapienteStatus] = useState<{
     chapterId: string;
-    kind: "ok" | "error";
+    kind: "error";
     message: string;
   } | null>(null);
+  const [briefingReadyChapterId, setBriefingReadyChapterId] = useState<
+    string | null
+  >(null);
+  const [pendingDeleteStory, setPendingDeleteStory] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+  const [deleteStoryNotice, setDeleteStoryNotice] = useState<string | null>(
+    null,
+  );
 
   const persistStructure = useCallback(
     (next: ManuscriptStructure) => {
@@ -466,11 +491,43 @@ export function PlotBoard({
     };
   }, [documentId, initialPlot, initialStructure, templateId]);
 
+  const freeStoryIds = useMemo(() => {
+    const rootIds = new Set(
+      structure.nodes
+        .filter((node) => node.type === "document")
+        .map((node) => node.id),
+    );
+    return new Set(
+      (snapshot.freeStories ?? [])
+        .map((story) => story.id)
+        .filter((id) => rootIds.has(id)),
+    );
+  }, [snapshot.freeStories, structure.nodes]);
   const acts = useMemo(
-    () => getActDefinitions(structure, templateId),
-    [structure, templateId],
+    () => getActDefinitions(structure, templateId, freeStoryIds),
+    [freeStoryIds, structure, templateId],
   );
   const chapterTitles = useMemo(() => chapterTitleMap(acts), [acts]);
+  const freeStories = useMemo(() => {
+    const actChapterIds = new Set(
+      acts.flatMap((act) => act.chapters.map((chapter) => chapter.id)),
+    );
+    const rootIds = new Set(
+      structure.nodes
+        .filter((node) => node.type === "document")
+        .map((node) => node.id),
+    );
+    return (snapshot.freeStories ?? []).filter(
+      (story) => rootIds.has(story.id) && !actChapterIds.has(story.id),
+    );
+  }, [acts, snapshot.freeStories, structure.nodes]);
+  const freeTitles = useMemo(() => {
+    const titles: Record<string, string> = {};
+    for (const node of structure.nodes) {
+      if (node.type === "document") titles[node.id] = node.title;
+    }
+    return titles;
+  }, [structure.nodes]);
   const sapienteReadyIds = useMemo(() => {
     const ids = new Set<string>();
     for (const act of acts) {
@@ -480,8 +537,13 @@ export function PlotBoard({
         }
       }
     }
+    for (const story of freeStories) {
+      if (chapterHasCompleteSapienteLinks(snapshot, story.id)) {
+        ids.add(story.id);
+      }
+    }
     return ids;
-  }, [acts, snapshot]);
+  }, [acts, freeStories, snapshot]);
 
   const lanes = useMemo(() => {
     const current = snapshot.nodes.filter(isPlotLaneNode);
@@ -490,11 +552,22 @@ export function PlotBoard({
       : createLaneNodes(templateId, structure);
   }, [snapshot.nodes, structure, templateId]);
 
-  const selectedLane: PlotLaneNode | null =
-    lanes.find((lane) => lane.id === selectedLaneId) ?? lanes[0] ?? null;
-  const activeLaneId = selectedLane?.id ?? null;
-  const selectedAct =
-    acts.find((act) => act.id === activeLaneId) ?? acts[0] ?? null;
+  const selectedFreeStory =
+    selectedLaneId === FREE_PLOT_LANE_ID
+      ? (freeStories.find((story) => story.id === selectedChapterId) ?? null)
+      : null;
+  const selectedLane: PlotLaneNode | null = selectedFreeStory
+    ? (lanes.find((lane) => lane.id === FREE_PLOT_LANE_ID) ??
+      createFreePlotLane())
+    : (lanes.find((lane) => lane.id === selectedLaneId && lane.id !== FREE_PLOT_LANE_ID) ??
+      lanes.find((lane) => lane.id !== FREE_PLOT_LANE_ID) ??
+      null);
+  const activeLaneId = selectedFreeStory
+    ? FREE_PLOT_LANE_ID
+    : (selectedLane?.id ?? null);
+  const selectedAct = selectedFreeStory
+    ? null
+    : (acts.find((act) => act.id === activeLaneId) ?? null);
   const selectedChapter =
     selectedAct?.chapters.find((chapter) => chapter.id === selectedChapterId) ??
     null;
@@ -512,12 +585,16 @@ export function PlotBoard({
   const addCard = useCallback(
     (laneId: string, chapterId: string, kind: PlotCardKind) => {
       const current = getPlotSnapshot(documentId, templateId, structure);
-      const currentLanes =
+      let currentLanes =
         current.nodes.filter(isPlotLaneNode).length > 0
           ? current.nodes.filter(isPlotLaneNode)
           : createLaneNodes(templateId, structure);
-      const lane =
-        currentLanes.find((item) => item.id === laneId) ?? currentLanes[0];
+      let lane = currentLanes.find((item) => item.id === laneId);
+      if (!lane && laneId === FREE_PLOT_LANE_ID) {
+        lane = createFreePlotLane(currentLanes.length);
+        currentLanes = [...currentLanes, lane];
+      }
+      if (!lane) lane = currentLanes[0];
       if (!lane) return;
 
       const act =
@@ -544,6 +621,7 @@ export function PlotBoard({
 
       const withoutLanes = current.nodes.filter((node) => !isPlotLaneNode(node));
       setPlotSnapshot(documentId, {
+        ...current,
         nodes: [...currentLanes, ...withoutLanes, newNode],
         edges: current.edges,
       });
@@ -598,17 +676,181 @@ export function PlotBoard({
     setOpenChapterIds((current) => new Set(current).add(result.node.id));
   }
 
+  function handleCreateFreeStory() {
+    const result = addStructureChapter(structure, null);
+    if (!result) return;
+
+    const usedTitles = new Set(
+      [...collectDocumentTitles(structure.nodes).values()].map((item) =>
+        item.trim(),
+      ),
+    );
+    let title = "Trama livre";
+    let index = 2;
+    while (usedTitles.has(title)) {
+      title = `Trama livre ${index}`;
+      index += 1;
+    }
+
+    const nextStructure = renameStructureNode(
+      result.structure,
+      result.node.id,
+      title,
+    );
+    const current = getPlotSnapshot(documentId, templateId, structure);
+    const withoutFreeLane = current.nodes.filter(
+      (node) => node.id !== FREE_PLOT_LANE_ID,
+    );
+    const lanesInSnapshot = withoutFreeLane.filter(isPlotLaneNode);
+    const freeLane = createFreePlotLane(
+      lanesInSnapshot.filter((lane) => lane.id !== FREE_PLOT_LANE_ID).length,
+    );
+    const story: PlotFreeStory = { id: result.node.id, context: "" };
+
+    setPlotSnapshot(documentId, {
+      ...current,
+      nodes: [...withoutFreeLane, freeLane],
+      freeStories: [...(current.freeStories ?? []), story],
+    });
+    flushPlotSnapshot(documentId);
+    persistStructure(nextStructure);
+    setSelectedLaneId(FREE_PLOT_LANE_ID);
+    setSelectedChapterId(result.node.id);
+    setOpenChapterIds((currentOpen) => new Set(currentOpen).add(result.node.id));
+  }
+
+  function handleSelectFreeStory(storyId: string) {
+    setSelectedLaneId(FREE_PLOT_LANE_ID);
+    setSelectedChapterId(storyId);
+    setOpenChapterIds((current) => new Set(current).add(storyId));
+  }
+
+  function handleToggleFreeStory(storyId: string) {
+    setSelectedLaneId(FREE_PLOT_LANE_ID);
+    setSelectedChapterId(storyId);
+    setOpenChapterIds((current) => {
+      const next = new Set(current);
+      if (next.has(storyId)) next.delete(storyId);
+      else next.add(storyId);
+      return next;
+    });
+  }
+
+  function confirmDeleteFreeStory() {
+    if (!pendingDeleteStory) return;
+    const storyId = pendingDeleteStory.id;
+    const nextStructure = deleteStructureNode(structure, storyId);
+    if (!nextStructure) {
+      setPendingDeleteStory(null);
+      setDeleteStoryNotice(
+        "Esta é a única trama do original. Crie outra antes de excluí-la.",
+      );
+      return;
+    }
+
+    const current = getPlotSnapshot(documentId, templateId, structure);
+    const cardIds = new Set(
+      current.nodes.flatMap((node) =>
+        isPlotCardNode(node) && node.data.chapterId === storyId
+          ? [node.id]
+          : [],
+      ),
+    );
+    setPlotSnapshot(documentId, {
+      ...current,
+      nodes: current.nodes.filter(
+        (node) => !(isPlotCardNode(node) && node.data.chapterId === storyId),
+      ),
+      edges: current.edges.filter(
+        (edge) => !cardIds.has(edge.source) && !cardIds.has(edge.target),
+      ),
+      freeStories: (current.freeStories ?? []).filter(
+        (story) => story.id !== storyId,
+      ),
+    });
+    flushPlotSnapshot(documentId);
+    persistStructure(nextStructure);
+    setPendingDeleteStory(null);
+    setDeleteStoryNotice(null);
+
+    if (selectedChapterId !== storyId) return;
+    const remaining = freeStories.filter((story) => story.id !== storyId);
+    if (remaining[0]) {
+      setSelectedLaneId(FREE_PLOT_LANE_ID);
+      setSelectedChapterId(remaining[0].id);
+      return;
+    }
+    const first = acts[0];
+    setSelectedLaneId(first?.id ?? null);
+    setSelectedChapterId(first?.chapters[0]?.id ?? null);
+  }
+
+  function handleFreeStoryContext(storyId: string, context: string) {
+    const current = getPlotSnapshot(documentId, templateId, structure);
+    const nextContext = context.slice(0, MAX_FREE_STORY_CONTEXT);
+    setPlotSnapshot(documentId, {
+      ...current,
+      freeStories: (current.freeStories ?? []).map((story) =>
+        story.id === storyId ? { ...story, context: nextContext } : story,
+      ),
+    });
+  }
+
+  function handleChapterContext(chapterId: string, context: string) {
+    const current = getPlotSnapshot(documentId, templateId, structure);
+    const nextContext = context.slice(0, MAX_FREE_STORY_CONTEXT);
+    const list = current.chapterContexts ?? [];
+    const exists = list.some((item) => item.id === chapterId);
+    setPlotSnapshot(documentId, {
+      ...current,
+      chapterContexts: exists
+        ? list.map((item) =>
+            item.id === chapterId ? { ...item, context: nextContext } : item,
+          )
+        : [...list, { id: chapterId, context: nextContext }],
+    });
+  }
+
   const askSapiente = useCallback(
-    (chapterId: string) => {
+    (
+      chapterId: string,
+      referenceAuthors: string[],
+      style: { genre: StoryGenre; tones: StoryTone[] },
+    ) => {
       if (sapienteBusyRef.current) return;
       if (!chapterHasCompleteSapienteLinks(snapshot, chapterId)) return;
 
-      const fingerprint = chapterPlotFingerprint(snapshot, chapterId);
+      const freeStory = (snapshot.freeStories ?? []).find(
+        (story) => story.id === chapterId,
+      );
+      const storyContext = chapterStoryContext(snapshot, chapterId);
+      if (!storyContext) {
+        setSapienteStatus({
+          chapterId,
+          kind: "error",
+          message: "O contexto é obrigatório para o briefing.",
+        });
+        return;
+      }
+
+      const fingerprint = chapterPlotFingerprint(
+        snapshot,
+        chapterId,
+        referenceAuthors,
+        style,
+      );
       if (getSapienteRunFingerprint(documentId, chapterId) === fingerprint) {
+        setSapienteStatus({
+          chapterId,
+          kind: "error",
+          message:
+            "A trama, os autores, o gênero e os tons não mudaram desde o último briefing.",
+        });
         return;
       }
 
       const chapterTitle =
+        freeTitles[chapterId] ??
         chapterTitles[chapterId] ??
         acts
           .flatMap((act) => act.chapters)
@@ -625,30 +867,30 @@ export function PlotBoard({
         chapterTitle,
         cards: sapientePlotCards(snapshot, chapterId),
         links: sapientePlotLinks(snapshot, chapterId),
+        storyContext,
+        freeStory: Boolean(freeStory),
+        referenceAuthors,
+        genre: style.genre,
+        tones: style.tones,
       })
         .then((result) => {
           if (result.success) {
             markSapienteRun(documentId, chapterId, fingerprint);
+            setBriefingReadyChapterId(chapterId);
+            setSapienteStatus(null);
+            return;
           }
-          setSapienteStatus(
-            result.success
-              ? {
-                chapterId,
-                kind: "ok",
-                message: "O briefing está no capítulo, em Estrutura.",
-              }
-              : {
-                chapterId,
-                kind: "error",
-                message: result.error,
-              },
-          );
+          setSapienteStatus({
+            chapterId,
+            kind: "error",
+            message: result.error,
+          });
         })
         .catch(() => {
           setSapienteStatus({
             chapterId,
             kind: "error",
-            message: "O Sapiente não conseguiu analisar este capítulo agora.",
+            message: "O Sapo não conseguiu analisar este capítulo agora.",
           });
         })
         .finally(() => {
@@ -656,29 +898,60 @@ export function PlotBoard({
           setSapienteBusyId(null);
         });
     },
-    [acts, chapterTitles, documentId, snapshot],
+    [acts, chapterTitles, documentId, freeTitles, snapshot],
   );
 
   function handleSapienteClick(chapterId: string) {
-    if (hideIntro) {
-      askSapiente(chapterId);
-      return;
-    }
     setSapienteIntroChapterId(chapterId);
   }
 
-  const sapienteReady = selectedChapter
-    ? sapienteReadyIds.has(selectedChapter.id)
-    : false;
-  const sapienteUnchanged = selectedChapter
-    ? (workspace.sapienteRuns[selectedChapter.id] ?? null) ===
-      chapterPlotFingerprint(snapshot, selectedChapter.id)
+  const boardChapter = selectedFreeStory
+    ? {
+        id: selectedFreeStory.id,
+        title: freeTitles[selectedFreeStory.id]?.trim() || "Trama livre",
+        hint: undefined,
+        context: selectedFreeStory.context,
+      }
+    : selectedChapter
+      ? {
+          id: selectedChapter.id,
+          title: selectedChapter.title,
+          hint: selectedChapter.hint,
+          context: chapterStoryContext(snapshot, selectedChapter.id),
+        }
+      : null;
+  const contextMissing = Boolean(boardChapter && !boardChapter.context.trim());
+  const sapienteReady = boardChapter
+    ? sapienteReadyIds.has(boardChapter.id)
     : false;
   const sapienteDisabled =
-    !selectedChapter ||
+    !boardChapter ||
     !sapienteReady ||
-    sapienteUnchanged ||
+    contextMissing ||
     Boolean(sapienteBusyId);
+  const orderedFreeStories = selectedFreeStory
+    ? [
+        ...freeStories.filter((story) => story.id === selectedFreeStory.id),
+        ...freeStories.filter((story) => story.id !== selectedFreeStory.id),
+      ]
+    : freeStories;
+  const freeStoriesBlock = (
+    <PlotFreeStories
+      stories={orderedFreeStories}
+      titles={freeTitles}
+      selectedId={selectedFreeStory?.id ?? null}
+      openIds={openChapterIds}
+      onSelect={handleSelectFreeStory}
+      onToggle={handleToggleFreeStory}
+      onRename={handleRenameChapter}
+      onContextChange={handleFreeStoryContext}
+      onAddCard={(storyId, kind) => addCard(FREE_PLOT_LANE_ID, storyId, kind)}
+      onRequestDelete={(storyId, title) => {
+        setDeleteStoryNotice(null);
+        setPendingDeleteStory({ id: storyId, title });
+      }}
+    />
+  );
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-linear-to-br from-paper via-paper to-ink/20">
@@ -704,39 +977,48 @@ export function PlotBoard({
           tone="paper"
           className="mt-4"
         />
-        <h1 className="mt-5 text-xl font-medium tracking-tight text-ink">
-          Atos
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-ink/65">
+        <CreateFreeStoryButton
+          onClick={handleCreateFreeStory}
+          className="mt-5"
+        />
+        <p className="mt-3 text-sm leading-relaxed text-ink/65">
           Os cartões ficam no capítulo em que nascem. O quadro mostra só aquele
           capítulo.
         </p>
+        {deleteStoryNotice ? (
+          <p className="mt-3 text-sm leading-relaxed text-ink/70">
+            {deleteStoryNotice}
+          </p>
+        ) : null}
 
-        <PlotActSidebar
-          acts={acts}
-          selectedLaneId={activeLaneId}
-          selectedChapterId={selectedChapterId}
-          openLaneIds={openLaneIds}
-          openChapterIds={openChapterIds}
-          onToggleAct={handleToggleAct}
-          onSelectChapter={handleSelectChapter}
-          onToggleChapter={handleToggleChapter}
-          onRenameChapter={handleRenameChapter}
-          onAddChapter={handleAddChapter}
-          onAddCard={addCard}
-        />
-
-        <div className="pt-6">
-          {/* <button
-            type="button"
-            disabled
-            title="Em breve"
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-ink px-5 text-sm font-medium text-paper opacity-50 shadow-lg shadow-black/10"
-          >
-            <Sparkles className="size-4" strokeWidth={1.6} />
-            Gerar esqueleto
-          </button>
-          <p className="mt-2 text-center text-[11px] text-ink/45">Em breve</p> */}
+        <div className="mt-6 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto">
+          {selectedFreeStory ? freeStoriesBlock : null}
+          <div className="flex flex-col gap-3">
+            <h1 className="text-xl font-medium tracking-tight text-ink">
+              Atos
+            </h1>
+            <PlotActSidebar
+              acts={acts}
+              selectedLaneId={selectedFreeStory ? null : activeLaneId}
+              selectedChapterId={selectedFreeStory ? null : selectedChapterId}
+              openLaneIds={openLaneIds}
+              openChapterIds={openChapterIds}
+              onToggleAct={handleToggleAct}
+              onSelectChapter={handleSelectChapter}
+              onToggleChapter={handleToggleChapter}
+              onRenameChapter={handleRenameChapter}
+              onAddChapter={handleAddChapter}
+              onAddCard={addCard}
+              contexts={Object.fromEntries(
+                (snapshot.chapterContexts ?? []).map((item) => [
+                  item.id,
+                  item.context,
+                ]),
+              )}
+              onContextChange={handleChapterContext}
+            />
+          </div>
+          {selectedFreeStory ? null : freeStoriesBlock}
         </div>
       </aside>
 
@@ -769,17 +1051,21 @@ export function PlotBoard({
                   <span className="mx-1.5 text-ink/25">·</span>
                   {selectedLane.data.title}
                 </p>
-                {selectedChapter ? (
+                {boardChapter ? (
                   <div className="mt-0.5 flex items-center gap-1.5">
                     <PlotEditableTitle
-                      value={selectedChapter.title}
-                      ariaLabel="Título do capítulo"
+                      value={boardChapter.title}
+                      ariaLabel={
+                        selectedFreeStory
+                          ? "Título da trama livre"
+                          : "Título do capítulo"
+                      }
                       onCommit={(nextTitle) =>
-                        handleRenameChapter(selectedChapter.id, nextTitle)
+                        handleRenameChapter(boardChapter.id, nextTitle)
                       }
                       className="block min-w-0 flex-1 text-base font-medium tracking-tight text-ink"
                     />
-                    {selectedChapter.hint ? (
+                    {selectedChapter?.hint ? (
                       <PlotChapterHintButton
                         hint={selectedChapter.hint}
                         label={selectedChapter.title.trim() || "capítulo sem nome"}
@@ -804,31 +1090,19 @@ export function PlotBoard({
                   initialPlot={initialPlot}
                   selectedLaneId={activeLaneId}
                   selectedChapterId={selectedChapterId}
-                  chapterTitles={chapterTitles}
+                  chapterTitles={{ ...chapterTitles, ...freeTitles }}
                 />
               </ReactFlowProvider>
             </div>
-            {selectedChapter ? (
+            {boardChapter ? (
               <div className="pointer-events-none absolute right-4 bottom-4 z-10 flex w-[min(100%-2rem,20rem)] flex-col items-end gap-2">
                 {sapienteStatus &&
-                  sapienteStatus.chapterId === selectedChapter.id ? (
+                  sapienteStatus.chapterId === boardChapter.id ? (
                   <p
                     aria-live="polite"
-                    className={
-                      sapienteStatus.kind === "ok"
-                        ? "pointer-events-auto max-w-full rounded-2xl border border-white/50 bg-white/85 px-3 py-2 text-right text-[11px] leading-relaxed text-ink/70 shadow-sm shadow-black/5 backdrop-blur-md"
-                        : "pointer-events-auto max-w-full rounded-2xl border border-white/50 bg-white/85 px-3 py-2 text-right text-[11px] leading-relaxed text-[#8a3b32] shadow-sm shadow-black/5 backdrop-blur-md"
-                    }
+                    className="pointer-events-auto max-w-full rounded-2xl border border-white/50 bg-white/85 px-3 py-2 text-right text-[11px] leading-relaxed text-[#8a3b32] shadow-sm shadow-black/5 backdrop-blur-md"
                   >
-                    {sapienteStatus.message}{" "}
-                    {sapienteStatus.kind === "ok" ? (
-                      <Link
-                        href={`/editor/${documentId}`}
-                        className="underline decoration-ink/30 underline-offset-2 hover:text-ink"
-                      >
-                        Abrir Estrutura
-                      </Link>
-                    ) : null}
+                    {sapienteStatus.message}
                   </p>
                 ) : null}
                 <button
@@ -836,29 +1110,33 @@ export function PlotBoard({
                   disabled={sapienteDisabled}
                   title={
                     sapienteBusyId
-                      ? "O Sapiente está a pensar…"
-                      : sapienteUnchanged
-                        ? "A trama não mudou desde o último briefing."
+                      ? "O Sapo está a pensar…"
+                      : contextMissing
+                        ? "O contexto é obrigatório para o briefing."
                         : sapienteReady
-                          ? `Pedir briefing ao ${SAPIENTE_LABEL}`
+                          ? "Pedir briefing ao Sapo - auxiliar de escrita"
                           : "Ligue ao menos um personagem, uma cena e um cenário neste capítulo."
                   }
-                  aria-label={`Pedir briefing ao ${SAPIENTE_LABEL} para ${selectedChapter.title}`}
-                  onClick={() => handleSapienteClick(selectedChapter.id)}
+                  aria-label={`Pedir briefing ao Sapo - auxiliar de escrita para ${boardChapter.title}`}
+                  onClick={() => handleSapienteClick(boardChapter.id)}
                   className="pointer-events-auto inline-flex h-12 items-center gap-2 rounded-2xl bg-ink px-5 text-sm font-medium text-paper shadow-lg shadow-black/10 transition hover:opacity-90 disabled:opacity-40"
                 >
-                  {sapienteBusyId === selectedChapter.id ? (
+                  {sapienteBusyId === boardChapter.id ? (
                     <Loader2 className="size-4 animate-spin" strokeWidth={1.6} />
                   ) : (
-                    <Sparkles className="size-4" strokeWidth={1.6} />
+                    <img
+                      src="/icons/icon_sapo_pequeno.png"
+                      alt=""
+                      className="size-5 shrink-0 invert mix-blend-screen"
+                    />
                   )}
                   <span className="flex flex-col items-start leading-tight">
                     <span>
-                      {sapienteBusyId === selectedChapter.id
-                        ? "Sapiente a pensar…"
-                        : "Sapiente"}
+                      {sapienteBusyId === boardChapter.id
+                        ? "Sapo a pensar…"
+                        : "Sapo"}
                     </span>
-                    {sapienteBusyId === selectedChapter.id ? null : (
+                    {sapienteBusyId === boardChapter.id ? null : (
                       <span className="text-[10px] font-normal text-paper/70">
                         auxiliar de escrita
                       </span>
@@ -876,24 +1154,28 @@ export function PlotBoard({
           </div>
         )}
       </div>
+      {briefingReadyChapterId ? (
+        <BriefingReadyDialog
+          href={`/editor/${documentId}?briefing=1`}
+          onClose={() => setBriefingReadyChapterId(null)}
+        />
+      ) : null}
       {sapienteIntroChapterId ? (
         <SapienteIntroDialog
-          onCancel={(hideNextTime) => {
-            if (hideNextTime) {
-              setHideIntro(true);
-              void saveUserPreferences({ hideSapienteIntro: true });
-            }
-            setSapienteIntroChapterId(null);
-          }}
-          onConfirm={(hideNextTime) => {
+          favoriteAuthors={favoriteAuthors}
+          onCancel={() => setSapienteIntroChapterId(null)}
+          onConfirm={({ referenceAuthors, genre, tones }) => {
             const chapterId = sapienteIntroChapterId;
-            if (hideNextTime) {
-              setHideIntro(true);
-              void saveUserPreferences({ hideSapienteIntro: true });
-            }
             setSapienteIntroChapterId(null);
-            askSapiente(chapterId);
+            askSapiente(chapterId, referenceAuthors, { genre, tones });
           }}
+        />
+      ) : null}
+      {pendingDeleteStory ? (
+        <DeleteStoryDialog
+          title={pendingDeleteStory.title}
+          onCancel={() => setPendingDeleteStory(null)}
+          onConfirm={confirmDeleteFreeStory}
         />
       ) : null}
     </div>
@@ -960,6 +1242,74 @@ function DeleteCardDialog({
             className="inline-flex h-12 flex-1 items-center justify-center rounded-2xl bg-ink px-5 text-sm font-medium text-paper shadow-lg shadow-black/10 transition hover:opacity-90"
           >
             Descartar
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function DeleteStoryDialog({
+  title,
+  onCancel,
+  onConfirm,
+}: {
+  title: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const titleId = useId();
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") onCancel();
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onCancel]);
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/25 p-4 backdrop-blur-sm"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onCancel();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="w-full max-w-md rounded-3xl border border-white/50 bg-white/80 p-6 shadow-xl shadow-black/10 backdrop-blur-lg sm:p-7"
+      >
+        <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
+          Trama livre
+        </p>
+        <h2
+          id={titleId}
+          className="mt-2 text-2xl font-medium tracking-tight text-ink"
+        >
+          Excluir esta trama?
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-ink/65">
+          “{title}” sai do original, com os cartões e as ligações dela. Essa
+          ação não pode ser desfeita.
+        </p>
+        <div className="mt-6 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="inline-flex h-12 items-center justify-center rounded-2xl border border-white/50 bg-white/50 px-5 text-sm font-medium text-ink shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/70"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="inline-flex h-12 flex-1 items-center justify-center rounded-2xl bg-ink px-5 text-sm font-medium text-paper shadow-lg shadow-black/10 transition hover:opacity-90"
+          >
+            Excluir trama
           </button>
         </div>
       </div>

@@ -11,7 +11,11 @@ import {
 import { PlotChapterHintButton } from "@/components/plot/plot-chapter-hint-button";
 import { PlotEditableTitle } from "@/components/plot/plot-editable-title";
 import type { PlotActDefinition } from "@/lib/plot/lanes";
-import { PLOT_CARD_LABELS, type PlotCardKind } from "@/lib/plot/types";
+import {
+  MAX_FREE_STORY_CONTEXT,
+  PLOT_CARD_LABELS,
+  type PlotCardKind,
+} from "@/lib/plot/types";
 import { cn } from "@/lib/utils";
 
 export const CARD_ACTIONS: {
@@ -48,6 +52,8 @@ export function PlotActSidebar({
   onRenameChapter,
   onAddChapter,
   onAddCard,
+  contexts,
+  onContextChange,
 }: {
   acts: PlotActDefinition[];
   selectedLaneId: string | null;
@@ -60,9 +66,11 @@ export function PlotActSidebar({
   onRenameChapter: (chapterId: string, title: string) => void;
   onAddChapter: (laneId: string) => void;
   onAddCard: (laneId: string, chapterId: string, kind: PlotCardKind) => void;
+  contexts: Record<string, string>;
+  onContextChange: (chapterId: string, context: string) => void;
 }) {
   return (
-    <div className="mt-6 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+    <div className="flex flex-col gap-3">
       {acts.map((act) => {
         const open = openLaneIds.has(act.id);
         const selected = selectedLaneId === act.id;
@@ -185,6 +193,26 @@ export function PlotActSidebar({
                           id={optionsId}
                           className="flex flex-col gap-1.5 px-2 pb-2"
                         >
+                          <label className="flex flex-col gap-1.5">
+                            <span className="text-[11px] font-medium tracking-[0.16em] text-ink/50 uppercase">
+                              Contexto
+                            </span>
+                            <textarea
+                              value={contexts[chapter.id] ?? ""}
+                              maxLength={MAX_FREE_STORY_CONTEXT}
+                              rows={4}
+                              required
+                              aria-required="true"
+                              placeholder="Descreva o que esta etapa sustenta neste ato…"
+                              onChange={(event) =>
+                                onContextChange(chapter.id, event.target.value)
+                              }
+                              className="w-full resize-none rounded-2xl border border-white/60 bg-white/80 px-3 py-2 text-sm leading-relaxed text-ink outline-none placeholder:text-ink/35"
+                            />
+                            <span className="text-[11px] leading-relaxed text-ink/45">
+                              Obrigatório para o briefing. Vale só para este ato.
+                            </span>
+                          </label>
                           {CARD_ACTIONS.map(
                             ({ kind, icon: Icon, className }) => (
                               <button

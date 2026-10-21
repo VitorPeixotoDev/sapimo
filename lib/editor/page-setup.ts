@@ -58,7 +58,10 @@ export function sanitizePageSetup(value: unknown): PageSetup {
       ? input.orientation
       : DEFAULT_PAGE_SETUP.orientation,
     marginMm: margin,
-    header: typeof input.header === "string" ? input.header.slice(0, 120) : "",
+    header:
+      typeof input.header === "string"
+        ? input.header.replaceAll("\u0000", "").slice(0, 120)
+        : "",
     footerMode: isFooterMode(input.footerMode)
       ? input.footerMode
       : DEFAULT_PAGE_SETUP.footerMode,

@@ -64,6 +64,7 @@ export async function mapAuthorPageImages(
     books,
     booksGrid,
     shopBooks,
+    pressImages,
   ] = await Promise.all([
     map(data.hero.authorImage, "photo"),
     map(data.hero.bookCover, "cover"),
@@ -94,6 +95,12 @@ export async function mapAuthorPageImages(
         cover: await map(book.cover, "cover"),
       })),
     ),
+    Promise.all(
+      (data.press.items ?? []).map(async (item) => ({
+        ...item,
+        image: await map(item.image, "cover"),
+      })),
+    ),
   ]);
 
   return {
@@ -108,5 +115,6 @@ export async function mapAuthorPageImages(
     books,
     booksGrid,
     booksSection: { ...data.booksSection, books: shopBooks },
+    press: { ...data.press, items: pressImages },
   };
 }

@@ -13,6 +13,7 @@ import {
   searchAuthorProfiles,
   recordClubPostShare,
   renameOwnedClub,
+  updateOwnedClubCover,
   setClubCommentAuthorLike,
   setClubFollowing,
   setClubPostLike,
@@ -37,6 +38,18 @@ export async function createAuthorClub(name: string) {
 export async function renameAuthorClub(name: string) {
   const result = await renameOwnedClub(name);
   if (result.ok) refreshClub();
+  return result;
+}
+
+export async function saveAuthorClubCover(
+  caption: string,
+  cover: { type: "keep" } | { type: "remove" } | { type: "replace"; dataUrl: string },
+) {
+  const result = await updateOwnedClubCover(caption, cover);
+  if (result.ok) {
+    refreshClub();
+    revalidatePath("/dashboard/clube/[authorId]", "page");
+  }
   return result;
 }
 

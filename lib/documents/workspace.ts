@@ -27,7 +27,7 @@ function asStringRecord(value: unknown) {
   const next: Record<string, string> = {};
   for (const [key, entry] of Object.entries(value)) {
     if (!key || typeof entry !== "string") continue;
-    next[key] = entry;
+    next[key.replaceAll("\u0000", "")] = entry.replaceAll("\u0000", "");
   }
   return next;
 }

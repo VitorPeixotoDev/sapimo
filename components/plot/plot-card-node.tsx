@@ -22,6 +22,12 @@ const HEADER_COLORS: Record<PlotCardNode["data"]["type"], string> = {
   Cenario: "bg-[#3f7a63]",
 };
 
+const TITLE_PLACEHOLDERS: Record<PlotCardNode["data"]["type"], string> = {
+  Personagem: "Nome...",
+  Cena: "Título...",
+  Cenario: "Local...",
+};
+
 export const PlotCardActionsContext = createContext<{
   requestDelete: (id: string, label: string) => void;
   chapterTitles: Record<string, string>;
@@ -114,7 +120,7 @@ export function PlotCardNode({ id, data, selected }: NodeProps<PlotCardNode>) {
             className="bg-transparent text-lg font-medium tracking-tight text-ink outline-none placeholder:text-ink/35"
             value={data.title}
             onValueChange={(title) => updateCardData(id, { title })}
-            placeholder="Título..."
+            placeholder={TITLE_PLACEHOLDERS[data.type]}
           />
           <PlotTextArea
             className="h-20 resize-none bg-transparent text-sm leading-relaxed text-ink/70 outline-none placeholder:text-ink/35"

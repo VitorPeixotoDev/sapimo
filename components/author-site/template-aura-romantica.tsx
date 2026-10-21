@@ -1,19 +1,24 @@
 "use client";
 
-import {
-  Plus,
-  Search,
-  Trash2,
-} from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import {
   BookAnchor,
   ImageSlot,
   InlineText,
   OptionalUrlField,
 } from "@/components/author-site/inline-edit";
-import { NavChips } from "@/components/author-site/nav-chips";
+import { AuthorLinks } from "@/components/author-site/author-links";
+import { AuthorPressSection } from "@/components/author-site/author-press-section";
 import {
+  bookShelfClassName,
+  bookShelfItemClassName,
+} from "@/components/author-site/book-shelf";
+import { NavChips } from "@/components/author-site/nav-chips";
+import { SectionGate } from "@/components/author-site/section-gate";
+import {
+  authorNavWithImprensa,
   emptyAuthorSiteGridBook,
+  isAuthorNavLinkVisible,
   isDarkAuthorTheme,
   authorSiteInkHex,
   type AuthorPageData,
@@ -44,10 +49,13 @@ export function TemplateAuraRomantica({
     ? "hover:bg-white/10"
     : "hover:bg-black/5";
   const darkHover = "hover:bg-white/10";
-  const navLinks =
-    data.header.navLinks.length > 0
-      ? data.header.navLinks
-      : data.navbar.links;
+  const storedNav =
+    data.header.navLinks.length > 0 ? data.header.navLinks : data.navbar.links;
+  const navLinks = storedNav.filter((label) => !isRetiredAuraSection(label));
+  const baseLinks = navLinks.length > 0 ? navLinks : ["Início", "Sobre", "Livros"];
+  const menuLinks = storedNav.some((label) => isRetiredAuraSection(label))
+    ? authorNavWithImprensa(baseLinks)
+    : baseLinks;
 
   function updateNavLinks(navLinks: string[]) {
     onChange((current) => ({
@@ -79,20 +87,16 @@ export function TemplateAuraRomantica({
         style={{ fontFamily: SANS }}
       >
         <NavChips
-          links={navLinks}
+          links={menuLinks}
           isEditing={isEditing}
+          isItemVisible={(label) => isAuthorNavLinkVisible(data, label)}
           onRemove={(index) =>
-            updateNavLinks(navLinks.filter((_, itemIndex) => itemIndex !== index))
+            updateNavLinks(menuLinks.filter((_, itemIndex) => itemIndex !== index))
           }
-          className="mb-4 flex flex-wrap items-center justify-center gap-6 md:mb-0"
+          className="flex flex-wrap items-center justify-center gap-6 md:justify-start"
           itemClassName="hover:text-current"
           deleteClassName="text-current/40 hover:text-current"
         />
-        <div className="flex gap-4">
-          <span className="cursor-pointer hover:text-current">FB</span>
-          <span className="cursor-pointer hover:text-current">TW</span>
-          <span className="cursor-pointer hover:text-current">IG</span>
-        </div>
       </nav>
 
       <header className="py-12 text-center">
@@ -127,6 +131,23 @@ export function TemplateAuraRomantica({
         />
       </header>
 
+      <SectionGate
+        section="links"
+        label="Links"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
+      >
+        <AuthorLinks data={data} isEditing={isEditing} onChange={onChange} />
+      </SectionGate>
+
+      <SectionGate
+        section="sobre"
+        label="Sobre"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
+      >
       <section
         id="sobre"
         data-ink="hero"
@@ -210,127 +231,19 @@ export function TemplateAuraRomantica({
           </div>
         </div>
       </section>
+      </SectionGate>
 
-      <section id="blog" className="scroll-mt-20 px-4 py-20 text-center">
-        <InlineText
-          as="h3"
-          value={data.media.title}
-          isEditing={isEditing}
-          singleLine
-          hoverClass={lightHover}
-          className="mb-1 text-lg"
-          onChange={(title) =>
-            onChange((current) => ({
-              ...current,
-              media: { ...current.media, title },
-            }))
-          }
-        />
-        <InlineText
-          as="p"
-          value={data.media.subtitle}
-          isEditing={isEditing}
-          singleLine
-          hoverClass={lightHover}
-          className={cn("mb-8 text-sm text-gray-500 italic", MOBILE_MUTED)}
-          onChange={(subtitle) =>
-            onChange((current) => ({
-              ...current,
-              media: { ...current.media, subtitle },
-            }))
-          }
-        />
-        <div className="relative mx-auto aspect-video max-w-3xl bg-black shadow-xl">
-          <ImageSlot
-            src={data.media.videoThumbnail}
-            alt={data.media.title || "Destaque"}
-            isEditing={isEditing}
-            fallback={(data.media.title || "D").slice(0, 1).toUpperCase()}
-            className="size-full"
-            imageClassName="opacity-90"
-            onChange={(videoThumbnail) =>
-              onChange((current) => ({
-                ...current,
-                media: { ...current.media, videoThumbnail },
-              }))
-            }
-          />
-        </div>
-      </section>
-
-      <section
-        id="contato"
-        className={cn("scroll-mt-20 px-4 py-12", data.theme.lightBgColor)}
+      <SectionGate
+        section="livros"
+        label="Livros"
+        data={data}
+        isEditing={isEditing}
+        onChange={onChange}
       >
-        <div className="mx-auto flex max-w-4xl flex-col items-center justify-center gap-6 md:flex-row">
-          <InlineText
-            as="h3"
-            value={data.newsletter.title}
-            isEditing={isEditing}
-            singleLine
-            hoverClass={lightHover}
-              className={cn("text-3xl whitespace-nowrap text-gray-500", MOBILE_MUTED)}
-            style={{ fontFamily: SCRIPT }}
-            onChange={(title) =>
-              onChange((current) => ({
-                ...current,
-                newsletter: { ...current.newsletter, title },
-              }))
-            }
-          />
-          <form
-            className="flex w-full md:w-auto"
-            onSubmit={(event) => event.preventDefault()}
-          >
-            <input
-              type="email"
-              placeholder={data.newsletter.placeholder}
-              readOnly={isEditing}
-              className="w-full border border-gray-300 px-4 py-2 text-sm focus:border-gray-500 focus:outline-none md:w-64"
-            />
-            <InlineText
-              as="span"
-              value={data.newsletter.buttonText}
-              isEditing={isEditing}
-              singleLine
-              hoverClass="hover:bg-white/10"
-              className={cn(
-                "inline-flex items-center px-6 py-2 text-xs tracking-widest text-white uppercase transition hover:bg-gray-700",
-                data.theme.buttonColor,
-              )}
-              onChange={(buttonText) =>
-                onChange((current) => ({
-                  ...current,
-                  newsletter: { ...current.newsletter, buttonText },
-                }))
-              }
-            />
-          </form>
-        </div>
-        {isEditing ? (
-          <div className="mx-auto mt-4 max-w-4xl text-center">
-            <InlineText
-              as="span"
-              value={data.newsletter.placeholder}
-              isEditing={isEditing}
-              singleLine
-              hoverClass={lightHover}
-              className="text-xs tracking-widest text-gray-400 uppercase"
-              onChange={(placeholder) =>
-                onChange((current) => ({
-                  ...current,
-                  newsletter: { ...current.newsletter, placeholder },
-                }))
-              }
-            />
-          </div>
-        ) : null}
-      </section>
-
       <section id="livros" className="mx-auto max-w-7xl scroll-mt-20 px-4 py-20">
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-3 lg:grid-cols-5">
+        <div className={bookShelfClassName()}>
           {data.booksGrid.map((book, index) => (
-            <div key={`${book.title}-${index}`} className="relative flex flex-col text-center">
+            <div key={`${book.title}-${index}`} className={cn(bookShelfItemClassName(data.booksGrid.length), "text-center")}>
               {isEditing && data.booksGrid.length > 1 ? (
                 <button
                   type="button"
@@ -355,7 +268,7 @@ export function TemplateAuraRomantica({
                   isEditing={isEditing}
                   preset="cover"
                   fallback={(book.title || book.alt).slice(0, 1).toUpperCase() || "L"}
-                  className="mb-6 aspect-2/3 w-full shadow-md transition hover:shadow-xl"
+                  className="mx-auto mb-6 aspect-2/3 w-full max-w-[14rem] shadow-md transition hover:shadow-xl"
                   imageClassName="h-auto w-full object-cover"
                   onChange={(cover) =>
                     onChange((current) => ({
@@ -443,142 +356,9 @@ export function TemplateAuraRomantica({
           </div>
         ) : null}
       </section>
+      </SectionGate>
 
-      <section
-        className={cn(
-          "border-t border-gray-200 px-4 py-16",
-          data.theme.lightBgColor,
-        )}
-      >
-        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-12 text-center md:grid-cols-3">
-          <div className="flex flex-col items-center">
-            <h5 className="mb-6 text-xs tracking-widest text-gray-500 uppercase">
-              Merchandise
-            </h5>
-            <div className="flex size-24 cursor-pointer items-center justify-center rounded-full border border-gray-400 transition hover:bg-white">
-              <InlineText
-                as="span"
-                value={data.footerWidgets.merchText}
-                isEditing={isEditing}
-                singleLine
-                hoverClass={lightHover}
-                className="text-3xl text-gray-600"
-                style={{ fontFamily: SCRIPT }}
-                onChange={(merchText) =>
-                  onChange((current) => ({
-                    ...current,
-                    footerWidgets: { ...current.footerWidgets, merchText },
-                  }))
-                }
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col items-center">
-            <h5 className="mb-6 text-xs tracking-widest text-gray-500 uppercase">
-              Instagram
-            </h5>
-            <div className="flex gap-2">
-              {data.footerWidgets.instagramImages.map((img, index) => (
-                <div key={`${img}-${index}`} className="relative">
-                  {isEditing && data.footerWidgets.instagramImages.length > 1 ? (
-                    <button
-                      type="button"
-                      aria-label="Remover foto do Instagram"
-                      onClick={() =>
-                        onChange((current) => ({
-                          ...current,
-                          footerWidgets: {
-                            ...current.footerWidgets,
-                            instagramImages:
-                              current.footerWidgets.instagramImages.filter(
-                                (_, itemIndex) => itemIndex !== index,
-                              ),
-                          },
-                        }))
-                      }
-                      className="absolute -top-2 -right-2 z-10 inline-flex size-6 items-center justify-center rounded-full border border-black/10 bg-white text-gray-800 shadow-sm"
-                    >
-                      <Trash2 className="size-3" />
-                    </button>
-                  ) : null}
-                  <ImageSlot
-                    src={img}
-                    alt="Instagram"
-                    isEditing={isEditing}
-                    preset="thumb"
-                    fallback="IG"
-                    className="size-20 cursor-pointer transition hover:opacity-80"
-                    onChange={(url) =>
-                      onChange((current) => ({
-                        ...current,
-                        footerWidgets: {
-                          ...current.footerWidgets,
-                          instagramImages:
-                            current.footerWidgets.instagramImages.map(
-                              (item, itemIndex) =>
-                                itemIndex === index ? url : item,
-                            ),
-                        },
-                      }))
-                    }
-                  />
-                </div>
-              ))}
-            </div>
-            {isEditing && data.footerWidgets.instagramImages.length < 6 ? (
-              <button
-                type="button"
-                onClick={() =>
-                  onChange((current) => ({
-                    ...current,
-                    footerWidgets: {
-                      ...current.footerWidgets,
-                      instagramImages: [
-                        ...current.footerWidgets.instagramImages,
-                        "",
-                      ],
-                    },
-                  }))
-                }
-                className="mt-3 inline-flex items-center gap-1 text-xs tracking-widest text-gray-400 uppercase hover:text-gray-700"
-              >
-                <Plus className="size-3" />
-                Foto
-              </button>
-            ) : null}
-          </div>
-
-          <div className="flex flex-col items-center justify-center">
-            <h5 className="mb-6 text-xs tracking-widest text-gray-500 uppercase">
-              Pesquisar
-            </h5>
-            <div className="mb-8 flex w-full max-w-xs border-b border-gray-300 pb-1">
-              <Search className="mr-2 size-4 text-gray-400" strokeWidth={1.6} />
-              <input
-                type="text"
-                readOnly={isEditing}
-                className="w-full bg-transparent text-sm focus:outline-none"
-              />
-            </div>
-            <InlineText
-              as="p"
-              value={data.footerWidgets.quote}
-              isEditing={isEditing}
-              singleLine
-              hoverClass={lightHover}
-              className="text-2xl text-gray-500"
-              style={{ fontFamily: SCRIPT }}
-              onChange={(quote) =>
-                onChange((current) => ({
-                  ...current,
-                  footerWidgets: { ...current.footerWidgets, quote },
-                }))
-              }
-            />
-          </div>
-        </div>
-      </section>
+      <AuthorPressSection data={data} isEditing={isEditing} onChange={onChange} />
 
       <footer
         className={cn(
@@ -589,5 +369,19 @@ export function TemplateAuraRomantica({
         COPYRIGHT © 2026 {data.header.authorName} | SAPIMO
       </footer>
     </div>
+  );
+}
+
+function isRetiredAuraSection(label: string) {
+  const key = label
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .trim();
+  return (
+    key.includes("blog") ||
+    key.includes("loja") ||
+    key.includes("shop") ||
+    key.includes("contato")
   );
 }

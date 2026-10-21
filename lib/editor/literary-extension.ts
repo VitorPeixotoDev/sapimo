@@ -6,8 +6,10 @@ import {
   textInputRule,
 } from "@tiptap/core";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+import { typographicQuote } from "@/lib/editor/autocorrect-extension";
 import {
   DIALOGUE_PREFIX_RE,
+  EM_DASH,
   EM_DASH_PREFIX,
   isolateSelectionInTransaction,
   isDialogueText,
@@ -22,6 +24,7 @@ declare module "@tiptap/core" {
       toggleLiteraryQuote: () => ReturnType;
       toggleDialogue: () => ReturnType;
       insertDialogueLine: () => ReturnType;
+      insertIsolatedGlyph: (glyph: "dash" | "quote") => ReturnType;
     };
     sceneBreak: {
       insertSceneBreak: () => ReturnType;
@@ -45,6 +48,8 @@ export const SceneBreak = Node.create({
       mergeAttributes(HTMLAttributes, {
         "data-type": "scene-break",
         class: "scene-break",
+        contenteditable: "true",
+        "data-text-inert": "",
       }),
       "* * *",
     ];
@@ -190,6 +195,20 @@ export const Literary = Extension.create({
               return true;
             })
             .run();
+        },
+
+      insertIsolatedGlyph:
+        (glyph) =>
+        ({ dispatch, state, tr }) => {
+          const { $from } = state.selection;
+          if (!$from.parent.isTextblock) return false;
+
+          const before = $from.parent.textBetween(0, $from.parentOffset, "");
+          const text =
+            glyph === "dash" ? EM_DASH : typographicQuote(before.slice(-1), "double");
+          tr.insertText(text, $from.pos);
+          if (dispatch) dispatch(tr);
+          return true;
         },
 
       insertDialogueLine:

@@ -14,8 +14,11 @@ import { EditorPreferencesSync } from "@/components/editor/editor-preferences-sy
 
 export default async function EditorPage({
   params,
+  searchParams,
 }: PageProps<"/editor/[docId]">) {
   const { docId } = await params;
+  const query = await searchParams;
+  const openBriefing = query.briefing === "1";
   const session = await auth();
 
   if (!session?.user?.id) {
@@ -46,6 +49,7 @@ export default async function EditorPage({
           document={document}
           dailyWords={dailyWords}
           handheld={isHandheldUserAgent(userAgent)}
+          openBriefing={openBriefing}
           userMenu={<UserMenu user={{ ...session.user, image }} />}
         />
       </ManuscriptProvider>

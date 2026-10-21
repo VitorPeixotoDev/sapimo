@@ -4,7 +4,7 @@ function previousChar(text: string) {
   return text.slice(-1);
 }
 
-function typographicQuote(before: string, kind: "double" | "single") {
+export function typographicQuote(before: string, kind: "double" | "single") {
   const opens = !before || /[\s(\[{«„]/.test(before);
   if (kind === "double") return opens ? "“" : "”";
   return opens ? "‘" : "’";

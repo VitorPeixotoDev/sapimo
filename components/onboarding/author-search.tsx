@@ -26,9 +26,11 @@ function hasAuthor(authors: string[], name: string) {
 export function AuthorSearch({
   authors,
   onAuthorsChange,
+  customDetail = "Confirmar busca e incluir no onboarding",
 }: {
   authors: string[];
   onAuthorsChange: (authors: string[]) => void;
+  customDetail?: string;
 }) {
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -193,7 +195,7 @@ export function AuthorSearch({
                             Adicionar “{item.custom}”
                           </span>
                           <span className="block text-xs text-ink/55">
-                            Confirmar busca e incluir no onboarding
+                            {customDetail}
                           </span>
                         </span>
                       </button>

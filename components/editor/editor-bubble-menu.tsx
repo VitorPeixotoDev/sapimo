@@ -849,16 +849,28 @@ export function EditorBubbleMenu({
           <Heading2 className="size-4" strokeWidth={2.5} />
         </BubbleAction>
         <BubbleAction
-          label="Citação / Bilhete"
-          pressed={selection.blockquote}
-          onClick={() => editor.chain().toggleLiteraryQuote().run()}
+          label={selection.from === selection.to ? "Inserir aspas" : "Citação / Bilhete"}
+          pressed={selection.from !== selection.to && selection.blockquote}
+          onClick={() => {
+            if (selection.from === selection.to) {
+              editor.chain().insertIsolatedGlyph("quote").run();
+              return;
+            }
+            editor.chain().toggleLiteraryQuote().run();
+          }}
         >
           <span className="font-serif text-base leading-none">”</span>
         </BubbleAction>
         <BubbleAction
-          label="Transformar em diálogo"
-          pressed={selection.dialogue}
-          onClick={() => editor.chain().toggleDialogue().run()}
+          label={selection.from === selection.to ? "Inserir travessão" : "Transformar em diálogo"}
+          pressed={selection.from !== selection.to && selection.dialogue}
+          onClick={() => {
+            if (selection.from === selection.to) {
+              editor.chain().insertIsolatedGlyph("dash").run();
+              return;
+            }
+            editor.chain().toggleDialogue().run();
+          }}
         >
           <span className="font-serif text-lg leading-none">—</span>
         </BubbleAction>
