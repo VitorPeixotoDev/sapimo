@@ -8,6 +8,7 @@ import {
 import { requireDashboardViewer } from "@/lib/dashboard/viewer";
 import { getOwnedEditorPreferences } from "@/lib/documents/dal";
 import {
+  listBetaTastingChapters,
   listPublicTastingChapters,
   listSavedTastingChapters,
 } from "@/lib/tasting/dal";
@@ -30,9 +31,10 @@ export default async function DashboardPage({
     redirect(ORIGINAIS_HREF);
   }
 
-  const [editorPreferences, tastings, savedTastings] = await Promise.all([
+  const [editorPreferences, tastings, betaTastings, savedTastings] = await Promise.all([
     getOwnedEditorPreferences(),
     listPublicTastingChapters(),
+    listBetaTastingChapters(),
     listSavedTastingChapters(),
   ]);
 
@@ -46,6 +48,7 @@ export default async function DashboardPage({
         preferences={preferences}
         section="biblioteca"
         tastings={tastings}
+        betaTastings={betaTastings}
         savedTastings={savedTastings}
       />
     </>

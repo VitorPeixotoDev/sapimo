@@ -1,7 +1,14 @@
 export const MAX_TASTING_WORDS = 5000;
+export const MIN_TASTING_SYNOPSIS_CHARS = 100;
+export const MAX_TASTING_SYNOPSIS_CHARS = 500;
+export const MAX_TASTING_BETA_READERS = 10;
 
 export function tastingBundleChapterId(manuscriptId: string) {
   return `tasting-bundle:${manuscriptId}`;
+}
+
+export function tastingPassageChapterId(manuscriptId: string) {
+  return `tasting-passage:${manuscriptId}`;
 }
 export const TASTING_EXCERPT_WORDS = 48;
 export const MAX_TASTING_COMMENT = 280;

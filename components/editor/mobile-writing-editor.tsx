@@ -4,9 +4,17 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { EditorContent, useEditor, useEditorState, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import {
+  MobileIgnoredAnnotation,
+  MobileIgnoredPageBreak,
+  MobileIgnoredSceneBreak,
+} from "@/lib/editor/mobile-plain-extensions";
+import { SapienteBriefing } from "@/lib/editor/sapiente-extension";
 import { StructureSkeleton } from "@/lib/editor/structure-skeleton-extension";
 import { TextCursor } from "@/lib/editor/text-cursor";
 import { SuggestionDock } from "@/components/editor/suggestion-dock";
+import { TastingContextDialog } from "@/components/editor/tasting-context-dialog";
+import { selectedDocument } from "@/lib/editor/selection-slice";
 import { ArrowLeft, Bold, Italic, Monitor, Type } from "lucide-react";
 import { DrawerStatusMenu } from "@/components/editor/drawer-status-menu";
 import { SaveStateLabel, type SaveState } from "@/components/editor/editor-status-bar";
@@ -48,10 +56,16 @@ export function MobileWritingEditor({
     saveActiveContent,
     registerContentSource,
     registerCancelSave,
+    publishTastingPassage,
   } = useManuscript();
   const chapters = useMemo(() => listChapters(nodes), [nodes]);
   const [title, setTitle] = useState(initialTitle);
   const [saveState, setSaveState] = useState<SaveState>("synced");
+  const [tastingPassage, setTastingPassage] = useState<{
+    content: JSONContent | null;
+    words?: number;
+    blocked?: string;
+  } | null>(null);
   const { queueChapterSave, scheduleCloudSave, flushChapterSave } =
     useChapterCloudSave(setSaveState, activeNodeId);
   const activeNodeIdRef = useRef(activeNodeId);
@@ -86,8 +100,12 @@ export function MobileWritingEditor({
     immediatelyRender: false,
     extensions: [
       StarterKit.configure({
-        heading: { levels: [1, 2] },
+        heading: { levels: [1, 2, 3] },
       }),
+      MobileIgnoredPageBreak,
+      MobileIgnoredSceneBreak,
+      SapienteBriefing,
+      MobileIgnoredAnnotation,
       StructureSkeleton,
       TextCursor,
     ],
@@ -197,7 +215,7 @@ export function MobileWritingEditor({
         bold: instance.isActive("bold"),
         italic: instance.isActive("italic"),
         heading: instance.isActive("heading", { level: 2 }),
-        words: countWords(instance.getText()),
+        words: countWords(extractCountableText(instance.getJSON())),
       };
     },
   });
@@ -239,9 +257,11 @@ export function MobileWritingEditor({
         <div className="flex gap-3 rounded-3xl border border-white/50 bg-white/70 p-4 shadow-sm shadow-black/5">
           <Monitor className="mt-0.5 size-4 shrink-0 text-ink/55" strokeWidth={1.6} />
           <p className="text-sm leading-relaxed text-ink/70">
-            Editor simples para celular e tablet. A estrutura, a trama e as
-            ferramentas do escritório ficam no computador — deitar a tela não
-            abre esse escritório.
+            Editor simples para celular e tablet. Quebras de página, quebras de
+            cena, o bloco do Sapiente e as anotações não aparecem aqui; o texto
+            continua editável e essas marcações permanecem no original. A
+            estrutura, a trama e as ferramentas do escritório ficam no
+            computador.
           </p>
         </div>
 
@@ -290,6 +310,32 @@ export function MobileWritingEditor({
           >
             <Type className="size-4" strokeWidth={1.7} />
           </FormatButton>
+          <button
+            type="button"
+            onClick={() => {
+              if (!editor || editor.isDestroyed) return;
+              const content = selectedDocument(editor);
+              if (!content) {
+                setTastingPassage({
+                  content: null,
+                  blocked: "Selecione um trecho com texto.",
+                });
+                return;
+              }
+              const words = countWords(extractCountableText(content));
+              if (words <= 0) {
+                setTastingPassage({
+                  content: null,
+                  blocked: "Selecione um trecho com texto.",
+                });
+                return;
+              }
+              setTastingPassage({ content, words });
+            }}
+            className="inline-flex h-11 items-center rounded-2xl px-3 text-sm font-medium text-ink/75"
+          >
+            Degustação
+          </button>
           <span className="ml-auto text-xs text-ink/45 tabular-nums">
             {(marks?.words ?? 0) === 1
               ? "1 palavra"
@@ -297,10 +343,23 @@ export function MobileWritingEditor({
           </span>
         </div>
 
-        <div className="mt-2 rounded-3xl border border-white/50 bg-white/80 px-4 py-2 shadow-sm shadow-black/5 [&_.ProseMirror]:outline-none [&_.ProseMirror_h2]:mt-6 [&_.ProseMirror_h2]:text-xl [&_.ProseMirror_h2]:font-medium [&_.ProseMirror_p+p]:mt-4">
+        <div className="mt-2 rounded-3xl border border-white/50 bg-white/80 px-4 py-2 shadow-sm shadow-black/5 [&_.ProseMirror]:outline-none [&_.ProseMirror_h2]:mt-6 [&_.ProseMirror_h2]:text-xl [&_.ProseMirror_h2]:font-medium [&_.ProseMirror_p+p]:mt-4 [&_.mobile-ignored-node]:hidden">
           <EditorContent editor={editor} />
         </div>
         {editor ? <SuggestionDock editor={editor} placement="corner" /> : null}
+        {tastingPassage ? (
+          <TastingContextDialog
+            blockedMessage={tastingPassage.blocked}
+            wordCount={tastingPassage.words}
+            onClose={() => setTastingPassage(null)}
+            onConfirm={async (input) => {
+              if (!tastingPassage.content) return { ok: false };
+              const result = await publishTastingPassage(tastingPassage.content, input);
+              if (result.ok) setTastingPassage(null);
+              return result;
+            }}
+          />
+        ) : null}
       </div>
     </div>
   );

@@ -1,10 +1,11 @@
 import { cache } from "react";
 import type { JSONContent } from "@tiptap/react";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, or, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { avatarSrc } from "@/lib/avatar/constants";
 import { EMPTY_DOCUMENT_CONTENT } from "@/lib/documents/types";
+import { countWords, extractCountableText } from "@/lib/editor/text";
 import {
   collectDocumentIds,
   collectNodeTitles,
@@ -17,7 +18,18 @@ import {
   MAX_TASTING_WORDS,
   TASTING_EXCERPT_WORDS,
   tastingBundleChapterId,
+  tastingPassageChapterId,
 } from "@/lib/tasting/constants";
+import { readerMayReadTasting, resolveTastingRelease } from "@/lib/tasting/access";
+import {
+  tastingReleaseShapeIssue,
+  type TastingPublishInput,
+  type TastingRelease,
+} from "@/lib/tasting/audience";
+import {
+  normalizeTastingSynopsis,
+  tastingSynopsisIssue,
+} from "@/lib/tasting/synopsis";
 import {
   contentToParagraphs,
   concatJsonContents,
@@ -40,6 +52,8 @@ import {
   chapters,
   documents,
   librarySaves,
+  betaReaderInvites,
+  tastingBetaGrants,
   tastingChapters,
   tastingComments,
   tastingRatings,
@@ -117,6 +131,7 @@ const tastingListSelect = {
     "avatarUpdatedAt",
   ),
   excerpt: tastingChapters.excerpt,
+  synopsis: tastingChapters.synopsis,
   wordCount: tastingChapters.wordCount,
   truncated: tastingChapters.truncated,
   createdAt: tastingChapters.createdAt,
@@ -246,6 +261,7 @@ function mapTastingListItem(
     oauthImage: string | null;
     avatarUpdatedAt: Date | null;
     excerpt: string;
+    synopsis: string;
     wordCount: number;
     truncated: boolean;
     createdAt: Date;
@@ -278,6 +294,7 @@ function mapTastingListItem(
       row.oauthImage,
     ),
     excerpt: row.excerpt,
+    synopsis: row.synopsis,
     wordCount: row.wordCount,
     truncated: row.truncated,
     createdAt: toIso(row.createdAt),
@@ -342,7 +359,56 @@ export const listPublicTastingChapters = cache(
         .leftJoin(librarySaves, joins.saves),
       metrics,
     )
-      .where(eq(tastingChapters.status, "active"))
+      .where(
+        and(
+          eq(tastingChapters.status, "active"),
+          eq(tastingChapters.audience, "public"),
+        ),
+      )
+      .orderBy(desc(tastingChapters.updatedAt));
+
+    return rows.map((row) => mapTastingListItem(row, userId));
+  },
+);
+
+export const listBetaTastingChapters = cache(
+  async (): Promise<TastingListItem[]> => {
+    const userId = await requireUserId();
+    const joins = tastingJoins(userId);
+    const metrics = tastingMetrics();
+
+    const rows = await joinTastingMetrics(
+      db
+        .select({ ...tastingListSelect, ...tastingCountSelect(metrics) })
+        .from(tastingChapters)
+        .innerJoin(users, joins.users)
+        .innerJoin(documents, joins.manuscripts)
+        .innerJoin(
+          tastingBetaGrants,
+          and(
+            eq(tastingBetaGrants.chapterId, tastingChapters.chapterId),
+            eq(tastingBetaGrants.readerId, userId),
+          ),
+        )
+        .innerJoin(
+          betaReaderInvites,
+          and(
+            eq(betaReaderInvites.authorId, tastingChapters.authorId),
+            eq(betaReaderInvites.readerId, userId),
+            eq(betaReaderInvites.status, "accepted"),
+          ),
+        )
+        .leftJoin(userAvatars, joins.avatars)
+        .leftJoin(userPreferences, joins.authorPrefs)
+        .leftJoin(librarySaves, joins.saves),
+      metrics,
+    )
+      .where(
+        and(
+          eq(tastingChapters.status, "active"),
+          eq(tastingChapters.audience, "beta"),
+        ),
+      )
       .orderBy(desc(tastingChapters.updatedAt));
 
     return rows.map((row) => mapTastingListItem(row, userId));
@@ -371,6 +437,7 @@ export const listAuthorTastingChapters = cache(
         and(
           eq(tastingChapters.authorId, authorId),
           eq(tastingChapters.status, "active"),
+          eq(tastingChapters.audience, "public"),
         ),
       )
       .orderBy(desc(tastingChapters.updatedAt));
@@ -403,6 +470,31 @@ export const listSavedTastingChapters = cache(
         and(
           eq(librarySaves.userId, userId),
           eq(tastingChapters.status, "active"),
+          or(
+            eq(tastingChapters.audience, "public"),
+            and(
+              eq(tastingChapters.audience, "beta"),
+              exists(
+                db
+                  .select({ chapterId: tastingBetaGrants.chapterId })
+                  .from(tastingBetaGrants)
+                  .innerJoin(
+                    betaReaderInvites,
+                    and(
+                      eq(betaReaderInvites.authorId, tastingChapters.authorId),
+                      eq(betaReaderInvites.readerId, userId),
+                      eq(betaReaderInvites.status, "accepted"),
+                    ),
+                  )
+                  .where(
+                    and(
+                      eq(tastingBetaGrants.chapterId, tastingChapters.chapterId),
+                      eq(tastingBetaGrants.readerId, userId),
+                    ),
+                  ),
+              ),
+            ),
+          ),
         ),
       )
       .orderBy(desc(librarySaves.createdAt));
@@ -426,6 +518,7 @@ export async function getPublicTastingChapter(
           ...tastingListSelect,
           ...tastingCountSelect(metrics),
           content: tastingChapters.content,
+          audience: tastingChapters.audience,
         })
         .from(tastingChapters)
         .innerJoin(users, joins.users)
@@ -447,6 +540,7 @@ export async function getPublicTastingChapter(
   ]);
 
   if (!row) return null;
+  if (!(await readerMayReadTasting(row, userId))) return null;
 
   const content = asJSONContent(row.content) ?? EMPTY_DOCUMENT_CONTENT;
   const paragraphs = contentToParagraphs(content);
@@ -465,7 +559,11 @@ export async function recordTastingView(chapterId: string) {
   if (!chapterId) return;
 
   const [tasting] = await db
-    .select({ chapterId: tastingChapters.chapterId })
+    .select({
+      chapterId: tastingChapters.chapterId,
+      authorId: tastingChapters.authorId,
+      audience: tastingChapters.audience,
+    })
     .from(tastingChapters)
     .where(
       and(
@@ -474,7 +572,7 @@ export async function recordTastingView(chapterId: string) {
       ),
     )
     .limit(1);
-  if (!tasting) return;
+  if (!tasting || !(await readerMayReadTasting(tasting, userId))) return;
 
   const now = new Date();
   await db
@@ -503,6 +601,7 @@ export async function recordTastingShare(chapterId: string) {
     .select({
       chapterId: tastingChapters.chapterId,
       authorId: tastingChapters.authorId,
+      audience: tastingChapters.audience,
     })
     .from(tastingChapters)
     .where(
@@ -513,7 +612,7 @@ export async function recordTastingShare(chapterId: string) {
     )
     .limit(1);
 
-  if (!tasting) {
+  if (!tasting || !(await readerMayReadTasting(tasting, userId))) {
     return { ok: false as const, error: "Este trecho não está mais disponível." };
   }
 
@@ -555,7 +654,11 @@ export async function addTastingComment(
   }
 
   const [tasting] = await db
-    .select({ chapterId: tastingChapters.chapterId })
+    .select({
+      chapterId: tastingChapters.chapterId,
+      authorId: tastingChapters.authorId,
+      audience: tastingChapters.audience,
+    })
     .from(tastingChapters)
     .where(
       and(
@@ -565,7 +668,7 @@ export async function addTastingComment(
     )
     .limit(1);
 
-  if (!tasting) {
+  if (!tasting || !(await readerMayReadTasting(tasting, userId))) {
     return { ok: false as const, error: "Este trecho não está mais disponível." };
   }
 
@@ -694,7 +797,11 @@ export async function upsertTastingRating(
   }
 
   const [tasting] = await db
-    .select({ chapterId: tastingChapters.chapterId })
+    .select({
+      chapterId: tastingChapters.chapterId,
+      authorId: tastingChapters.authorId,
+      audience: tastingChapters.audience,
+    })
     .from(tastingChapters)
     .where(
       and(
@@ -704,7 +811,7 @@ export async function upsertTastingRating(
     )
     .limit(1);
 
-  if (!tasting) {
+  if (!tasting || !(await readerMayReadTasting(tasting, userId))) {
     return { ok: false as const, error: "Este trecho não está mais disponível." };
   }
 
@@ -759,6 +866,7 @@ export async function setOwnedTastingCirculation(
 export async function setOwnedChapterTasting(
   chapterId: string,
   available: boolean,
+  input?: TastingPublishInput,
 ): Promise<{ ok: boolean; tasting: boolean; error?: string; truncated?: boolean }> {
   const userId = await requireUserId();
   if (!chapterId) return { ok: false, tasting: false, error: "Capítulo inválido." };
@@ -782,8 +890,17 @@ export async function setOwnedChapterTasting(
     return { ok: true, tasting: false };
   }
 
+  const prepared = prepareTastingPublish(input);
+  if (!prepared.ok) return { ok: false, tasting: false, error: prepared.error };
+
   const content = asJSONContent(owned.content) ?? EMPTY_DOCUMENT_CONTENT;
-  const written = await writeTastingSnapshot(chapterId, content);
+  const written = await writeTastingSnapshot(
+    chapterId,
+    content,
+    undefined,
+    prepared.input.synopsis,
+    prepared.input.release,
+  );
   if (!written.ok) {
     return {
       ok: false,
@@ -801,6 +918,7 @@ export async function setOwnedSectionTasting(
   manuscriptId: string,
   folderId: string,
   available: boolean,
+  input?: TastingPublishInput,
 ): Promise<{ ok: boolean; tasting: boolean; error?: string; truncated?: boolean }> {
   const userId = await requireUserId();
   if (!manuscriptId || !folderId) {
@@ -832,7 +950,15 @@ export async function setOwnedSectionTasting(
     return { ok: true, tasting: false };
   }
 
-  const written = await writeSectionTastingSnapshot(owned.id, folder);
+  const prepared = prepareTastingPublish(input);
+  if (!prepared.ok) return { ok: false, tasting: false, error: prepared.error };
+
+  const written = await writeSectionTastingSnapshot(
+    owned.id,
+    folder,
+    prepared.input.synopsis,
+    prepared.input.release,
+  );
   if (!written.ok) {
     return {
       ok: false,
@@ -849,6 +975,7 @@ export async function setOwnedSectionTasting(
 export async function publishOwnedTastingSelection(
   manuscriptId: string,
   requestedIds: string[],
+  input: TastingPublishInput,
 ): Promise<{
   ok: boolean;
   publishedId?: string;
@@ -856,6 +983,9 @@ export async function publishOwnedTastingSelection(
   truncated?: boolean;
   error?: string;
 }> {
+  const prepared = prepareTastingPublish(input);
+  if (!prepared.ok) return { ok: false, removedIds: [], error: prepared.error };
+
   const userId = await requireUserId();
   const wanted = new Set(requestedIds.filter(Boolean));
   if (!manuscriptId || wanted.size === 0) {
@@ -904,7 +1034,7 @@ export async function publishOwnedTastingSelection(
   const bundleId = tastingBundleChapterId(manuscriptId);
 
   if (ordered.length === 1) {
-    const written = await setOwnedChapterTasting(ordered[0], true);
+    const written = await setOwnedChapterTasting(ordered[0], true, prepared.input);
     if (!written.ok) {
       return {
         ok: false,
@@ -960,7 +1090,13 @@ export async function publishOwnedTastingSelection(
       },
     });
 
-  const written = await writeTastingSnapshot(bundleId, concatenated, "");
+  const written = await writeTastingSnapshot(
+    bundleId,
+    concatenated,
+    "",
+    prepared.input.synopsis,
+    prepared.input.release,
+  );
   if (!written.ok) {
     await db.delete(chapters).where(eq(chapters.id, bundleId));
     return {
@@ -980,6 +1116,89 @@ export async function publishOwnedTastingSelection(
     removedIds: ordered,
     truncated: written.truncated,
   };
+}
+
+export async function publishOwnedTastingPassage(
+  manuscriptId: string,
+  content: JSONContent,
+  input: TastingPublishInput,
+  chapterTitle: string,
+): Promise<{ ok: boolean; publishedId?: string; error?: string }> {
+  const prepared = prepareTastingPublish(input);
+  if (!prepared.ok) return { ok: false, error: prepared.error };
+
+  const userId = await requireUserId();
+  if (!manuscriptId) return { ok: false, error: "Original inválido." };
+
+  const parsed = asJSONContent(content);
+  if (!parsed) return { ok: false, error: "Não foi possível ler o trecho selecionado." };
+
+  const words = countWords(extractCountableText(parsed));
+  if (words <= 0) return { ok: false, error: "Selecione um trecho com texto." };
+  if (prepared.input.release.audience !== "beta" && words > MAX_TASTING_WORDS) {
+    return {
+      ok: false,
+      error: `O trecho selecionado tem ${words.toLocaleString("pt-BR")} palavras. O limite é ${MAX_TASTING_WORDS.toLocaleString("pt-BR")}.`,
+    };
+  }
+
+  const [owned] = await db
+    .select({
+      id: documents.id,
+      title: documents.title,
+    })
+    .from(documents)
+    .where(and(eq(documents.id, manuscriptId), eq(documents.userId, userId)))
+    .limit(1);
+
+  if (!owned) return { ok: false, error: "Original não encontrado." };
+
+  if (isCreationDefaultBookTitle(owned.title)) {
+    return {
+      ok: false,
+      error:
+        "Troque o título da obra antes de disponibilizar. O nome da estrutura não pode ir para a capa.",
+    };
+  }
+
+  const passageId = tastingPassageChapterId(manuscriptId);
+  const title =
+    isUntitledChapterTitle(chapterTitle) || tastingTitleIssue(chapterTitle)
+      ? "Trecho"
+      : chapterTitle.trim();
+  const now = new Date();
+
+  await db
+    .insert(chapters)
+    .values({
+      id: passageId,
+      manuscriptId,
+      content: parsed,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: chapters.id,
+      set: {
+        content: parsed,
+        updatedAt: now,
+      },
+    });
+
+  const written = await writeTastingSnapshot(
+    passageId,
+    parsed,
+    title,
+    prepared.input.synopsis,
+    prepared.input.release,
+  );
+  if (!written.ok) {
+    return {
+      ok: false,
+      error: written.error ?? "Não foi possível disponibilizar o trecho.",
+    };
+  }
+
+  return { ok: true, publishedId: passageId };
 }
 
 export async function withdrawOwnedManuscriptTasting(
@@ -1093,10 +1312,28 @@ export async function syncTastingMetadata(
   }
 }
 
+function prepareTastingPublish(
+  input: TastingPublishInput | undefined,
+): { ok: true; input: TastingPublishInput } | { ok: false; error: string } {
+  if (!input) {
+    return {
+      ok: false,
+      error: "Escolha se o texto fica público ou só para leitores beta.",
+    };
+  }
+  const synopsisIssue = tastingSynopsisIssue(input.synopsis);
+  if (synopsisIssue) return { ok: false, error: synopsisIssue };
+  const releaseIssue = tastingReleaseShapeIssue(input.release);
+  if (releaseIssue) return { ok: false, error: releaseIssue };
+  return { ok: true, input };
+}
+
 async function writeTastingSnapshot(
   chapterId: string,
   content: JSONContent,
   titleOverride?: string,
+  synopsis?: string,
+  release?: TastingRelease,
 ): Promise<{ ok: boolean; truncated?: boolean; error?: string }> {
   const [row] = await db
     .select({
@@ -1115,6 +1352,29 @@ async function writeTastingSnapshot(
 
   if (!row) return { ok: false, error: "Capítulo não encontrado." };
 
+  const [previous] = await db
+    .select({
+      synopsis: tastingChapters.synopsis,
+      audience: tastingChapters.audience,
+    })
+    .from(tastingChapters)
+    .where(eq(tastingChapters.chapterId, chapterId))
+    .limit(1);
+
+  let nextSynopsis = previous?.synopsis ?? "";
+  if (synopsis !== undefined) {
+    const synopsisIssue = tastingSynopsisIssue(synopsis);
+    if (synopsisIssue) return { ok: false, error: synopsisIssue };
+    nextSynopsis = normalizeTastingSynopsis(synopsis);
+  }
+
+  let nextRelease: TastingRelease | undefined;
+  if (release) {
+    const resolved = await resolveTastingRelease(row.authorId, release);
+    if (!resolved.ok) return { ok: false, error: resolved.error };
+    nextRelease = resolved.release;
+  }
+
   if (isCreationDefaultBookTitle(row.bookTitle)) {
     return {
       ok: false,
@@ -1123,9 +1383,13 @@ async function writeTastingSnapshot(
     };
   }
 
+  const wordLimit =
+    (nextRelease?.audience ?? previous?.audience) === "beta"
+      ? Number.MAX_SAFE_INTEGER
+      : MAX_TASTING_WORDS;
   const { content: capped, wordCount, truncated } = truncateJsonContent(
     content,
-    MAX_TASTING_WORDS,
+    wordLimit,
   );
 
   if (wordCount <= 0) {
@@ -1155,6 +1419,8 @@ async function writeTastingSnapshot(
       authorName,
       content: capped,
       excerpt,
+      synopsis: nextSynopsis,
+      ...(nextRelease ? { audience: nextRelease.audience } : {}),
       wordCount,
       truncated,
       createdAt: now,
@@ -1168,11 +1434,27 @@ async function writeTastingSnapshot(
         authorName,
         content: capped,
         excerpt,
+        synopsis: nextSynopsis,
+        ...(nextRelease ? { audience: nextRelease.audience } : {}),
         wordCount,
         truncated,
         updatedAt: now,
       },
     });
+
+  if (nextRelease) {
+    await db
+      .delete(tastingBetaGrants)
+      .where(eq(tastingBetaGrants.chapterId, row.chapterId));
+    if (nextRelease.audience === "beta") {
+      await db.insert(tastingBetaGrants).values(
+        nextRelease.readerIds.map((readerId) => ({
+          chapterId: row.chapterId,
+          readerId,
+        })),
+      );
+    }
+  }
 
   return { ok: true, truncated };
 }
@@ -1216,6 +1498,8 @@ async function refreshParentSectionTasting(chapterId: string) {
 async function writeSectionTastingSnapshot(
   manuscriptId: string,
   folder: ManuscriptStructureFolderNode,
+  synopsis?: string,
+  release?: TastingRelease,
 ): Promise<{ ok: boolean; truncated?: boolean; error?: string }> {
 
   const documentIds = collectDocumentIds(folder.children);
@@ -1274,6 +1558,8 @@ async function writeSectionTastingSnapshot(
     folder.id,
     concatenated,
     displayFolderTitle(folder),
+    synopsis,
+    release,
   );
 
   if (!written.ok) {

@@ -1,15 +1,19 @@
 "use server";
 
+import type { JSONContent } from "@tiptap/react";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { authorProfileHref } from "@/lib/authors/paths";
 import { PAINEL_HREF } from "@/lib/dashboard/section";
+import type { TastingPublishInput } from "@/lib/tasting/audience";
 import type { TastingCirculationStatus } from "@/lib/tasting/circulation";
+import { listOwnedAcceptedBetaReaders } from "@/lib/beta-reader/dal";
 import {
   addTastingComment,
   getPublicTastingChapter,
   recordTastingShare,
   recordTastingView,
+  publishOwnedTastingPassage,
   publishOwnedTastingSelection,
   setOwnedChapterTasting,
   setOwnedTastingCirculation,
@@ -31,8 +35,16 @@ export async function setTastingCirculation(
   return result;
 }
 
-export async function setChapterTasting(chapterId: string, available: boolean) {
-  const result = await setOwnedChapterTasting(chapterId, available);
+export async function listTastingBetaReaders() {
+  return listOwnedAcceptedBetaReaders();
+}
+
+export async function setChapterTasting(
+  chapterId: string,
+  available: boolean,
+  input?: TastingPublishInput,
+) {
+  const result = await setOwnedChapterTasting(chapterId, available, input);
   if (result.ok) {
     revalidatePath("/dashboard");
   }
@@ -42,8 +54,9 @@ export async function setChapterTasting(chapterId: string, available: boolean) {
 export async function publishTastingSelection(
   manuscriptId: string,
   chapterIds: string[],
+  input: TastingPublishInput,
 ) {
-  const result = await publishOwnedTastingSelection(manuscriptId, chapterIds);
+  const result = await publishOwnedTastingSelection(manuscriptId, chapterIds, input);
   if (result.ok) {
     revalidatePath("/dashboard");
   }
@@ -61,12 +74,31 @@ export async function withdrawTasting(
   return result;
 }
 
+export async function publishTastingPassage(
+  manuscriptId: string,
+  content: JSONContent,
+  input: TastingPublishInput,
+  chapterTitle: string,
+) {
+  const result = await publishOwnedTastingPassage(
+    manuscriptId,
+    content,
+    input,
+    chapterTitle,
+  );
+  if (result.ok) {
+    revalidatePath("/dashboard");
+  }
+  return result;
+}
+
 export async function setSectionTasting(
   manuscriptId: string,
   folderId: string,
   available: boolean,
+  input?: TastingPublishInput,
 ) {
-  const result = await setOwnedSectionTasting(manuscriptId, folderId, available);
+  const result = await setOwnedSectionTasting(manuscriptId, folderId, available, input);
   if (result.ok) {
     revalidatePath("/dashboard");
   }

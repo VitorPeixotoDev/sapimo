@@ -9,6 +9,7 @@ import {
   getOwnedChapterContent,
   countOwnedDocumentWords,
   listOwnedChapterMeasures,
+  listOwnedManuscriptChapters as listOwnedManuscriptChaptersRecord,
   getOwnedEditorPreferences as getOwnedEditorPreferencesRecord,
   importOwnedDocuments as importOwnedDocumentRecords,
   updateChapterContent as updateChapterContentRecord,
@@ -142,6 +143,10 @@ export async function deleteOwnedDocument(docId: string) {
     revalidatePath(`/editor/${docId}`);
   }
   return { ok };
+}
+
+export async function listManuscriptChapters(manuscriptId: string) {
+  return listOwnedManuscriptChaptersRecord(manuscriptId);
 }
 
 export async function importOwnedDocuments(items: LocalDocumentImport[]) {

@@ -16,6 +16,8 @@ import { useManuscript } from "@/components/editor/manuscript-provider";
 import { PublisherExportBar } from "@/components/editor/publisher-export-bar";
 import { PublisherPreview } from "@/components/editor/publisher-preview";
 import { SapientePanel } from "@/components/editor/sapiente-panel";
+import { selectedDocument } from "@/lib/editor/selection-slice";
+import { TastingContextDialog } from "@/components/editor/tasting-context-dialog";
 import { SlashCommandMenu } from "@/components/editor/slash-command-menu";
 import { StyleSettings } from "@/components/editor/style-settings";
 import { isWritingMode, useWorkspace } from "@/components/editor/workspace-provider";
@@ -137,6 +139,7 @@ export function WritingWorkspace({
     registerCancelSave,
     tastingPick,
     reportChapterMeasure,
+    publishTastingPassage,
   } = useManuscript();
   const { mode, setMode } = useWorkspace();
   const writing = isWritingMode(mode);
@@ -146,6 +149,11 @@ export function WritingWorkspace({
   const lastTotalRef = useRef<number | null>(null);
   const hydratedIdRef = useRef<string | null>(null);
   const [forceBubble, setForceBubble] = useState(false);
+  const [tastingPassage, setTastingPassage] = useState<{
+    content: JSONContent | null;
+    words?: number;
+    blocked?: string;
+  } | null>(null);
   const [bubbleVisible, setBubbleVisible] = useState(false);
   const [lexicon, setLexicon] = useState<{
     word: string;
@@ -676,6 +684,27 @@ export function WritingWorkspace({
     void saveUserPreferences(patch);
   }
 
+  function requestTastingPassage() {
+    if (!editor || editor.isDestroyed) return;
+    const content = selectedDocument(editor);
+    if (!content) {
+      setTastingPassage({
+        content: null,
+        blocked: "Selecione um trecho com texto.",
+      });
+      return;
+    }
+    const words = countWords(extractCountableText(content));
+    if (words <= 0) {
+      setTastingPassage({
+        content: null,
+        blocked: "Selecione um trecho com texto.",
+      });
+      return;
+    }
+    setTastingPassage({ content, words });
+  }
+
   return (
     <div
       data-writing-theme={mode === "write" ? preferences.theme : undefined}
@@ -814,6 +843,7 @@ export function WritingWorkspace({
           onConsult={(word, from, to) =>
             setLexicon({ word, from, to, context: passageAround(editor, from, to) })
           }
+          onPublishTasting={requestTastingPassage}
         />
       ) : null}
 
@@ -830,6 +860,21 @@ export function WritingWorkspace({
             if (from === to) return;
             ensureSelectionAnnotation(editor);
             setForceBubble(true);
+          }}
+          onPublishTasting={requestTastingPassage}
+        />
+      ) : null}
+
+      {tastingPassage ? (
+        <TastingContextDialog
+          blockedMessage={tastingPassage.blocked}
+          wordCount={tastingPassage.words}
+          onClose={() => setTastingPassage(null)}
+          onConfirm={async (input) => {
+            if (!tastingPassage.content) return { ok: false };
+            const result = await publishTastingPassage(tastingPassage.content, input);
+            if (result.ok) setTastingPassage(null);
+            return result;
           }}
         />
       ) : null}

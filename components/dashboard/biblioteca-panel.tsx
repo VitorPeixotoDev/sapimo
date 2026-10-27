@@ -12,10 +12,12 @@ import type { TastingListItem } from "@/lib/tasting/types";
 export function BibliotecaPanel({
   preferences,
   tastings,
+  betaTastings,
   savedTastings,
 }: {
   preferences: LiteraryPreferences;
   tastings: TastingListItem[];
+  betaTastings: TastingListItem[];
   savedTastings: TastingListItem[];
 }) {
   const { favorites, discover } = buildLibraryShelf(preferences.favoriteAuthors);
@@ -29,6 +31,7 @@ export function BibliotecaPanel({
     <>
       <div className="hidden min-h-0 flex-1 flex-col md:flex">
         <section id="biblioteca-degustacao" className="scroll-mt-6">
+          <BetaTastingHighlight items={betaTastings} />
           <TastingFeed items={tastings} reader={preferences} />
         </section>
         <SectionFrame
@@ -71,11 +74,29 @@ export function BibliotecaPanel({
       <BibliotecaMobile
         preferences={preferences}
         tastings={tastings}
+        betaTastings={betaTastings}
         savedTastings={savedTastings}
         favorites={favorites}
         discover={discover}
       />
     </>
+  );
+}
+
+function BetaTastingHighlight({ items }: { items: TastingListItem[] }) {
+  if (items.length === 0) return null;
+
+  return (
+    <div className="mb-10 rounded-3xl border border-ink/20 bg-white/80 p-4 shadow-sm shadow-black/5 ring-1 ring-ink/10">
+      <TastingShelf
+        id="degustacao-leitor-beta"
+        items={items}
+        compact
+        kicker="Destaque"
+        title="Leitor Beta"
+        caption="Espaço exclusivo para leitores beta."
+      />
+    </div>
   );
 }
 

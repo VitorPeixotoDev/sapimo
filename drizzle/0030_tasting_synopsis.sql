@@ -1,0 +1,1 @@
+ALTER TABLE "tastingChapters" ADD COLUMN "synopsis" text DEFAULT '' NOT NULL;

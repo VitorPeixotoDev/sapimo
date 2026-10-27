@@ -1,0 +1,1 @@
+ALTER TABLE "betaReaderInvites" ADD COLUMN "origin" varchar(16) DEFAULT 'invite' NOT NULL;

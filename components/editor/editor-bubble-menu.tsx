@@ -78,6 +78,7 @@ type EditorBubbleMenuProps = {
   onVisibleChange?: (visible: boolean) => void;
   onOpenStyle: () => void;
   onConsult: (word: string, from: number, to: number) => void;
+  onPublishTasting?: () => void;
 };
 
 type PanelId =
@@ -154,6 +155,7 @@ export function EditorBubbleMenu({
   onVisibleChange,
   onOpenStyle,
   onConsult,
+  onPublishTasting,
 }: EditorBubbleMenuProps) {
   const selection = useEditorState({
     editor,
@@ -733,6 +735,14 @@ export function EditorBubbleMenu({
             >
               <StickyNote className="size-4" strokeWidth={2.2} />
             </BubbleAction>
+            {onPublishTasting ? (
+              <BubbleAction
+                label="Disponibilizar para degustação"
+                onClick={onPublishTasting}
+              >
+                <BookOpenText className="size-4" strokeWidth={2.2} />
+              </BubbleAction>
+            ) : null}
             <div className="h-px w-10 bg-gray-200" />
           </div>
         ) : null}

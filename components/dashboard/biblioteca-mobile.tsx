@@ -30,12 +30,14 @@ type BibliotecaTab = (typeof TABS)[number]["id"];
 export function BibliotecaMobile({
   preferences,
   tastings,
+  betaTastings,
   savedTastings,
   favorites,
   discover,
 }: {
   preferences: LiteraryPreferences;
   tastings: TastingListItem[];
+  betaTastings: TastingListItem[];
   savedTastings: TastingListItem[];
   favorites: LibraryAuthor[];
   discover: LibraryAuthor[];
@@ -59,7 +61,20 @@ export function BibliotecaMobile({
     <div ref={rootRef} className="flex flex-col md:hidden">
       <div className="flex flex-col px-4">
         {tab === "degustacao" ? (
-          <TastingFeed items={tastings} reader={preferences} compact />
+          <>
+            {betaTastings.length > 0 ? (
+              <div className="mb-8 rounded-3xl border border-ink/20 bg-white/80 p-4 shadow-sm shadow-black/5 ring-1 ring-ink/10">
+                <TastingShelf
+                  items={betaTastings}
+                  compact
+                  kicker="Destaque"
+                  title="Leitor Beta"
+                  caption="Espaço exclusivo para leitores beta."
+                />
+              </div>
+            ) : null}
+            <TastingFeed items={tastings} reader={preferences} compact />
+          </>
         ) : null}
 
         {tab === "biblioteca" ? (
@@ -78,6 +93,7 @@ export function BibliotecaMobile({
           <BibliotecaSearch
             inputRef={searchRef}
             tastings={tastings}
+            betaTastings={betaTastings}
             savedTastings={savedTastings}
             favorites={favorites}
             discover={discover}
@@ -188,12 +204,14 @@ function LibraryShelf({ books }: { books: TastingListItem[] }) {
 function BibliotecaSearch({
   inputRef,
   tastings,
+  betaTastings,
   savedTastings,
   favorites,
   discover,
 }: {
   inputRef: RefObject<HTMLInputElement | null>;
   tastings: TastingListItem[];
+  betaTastings: TastingListItem[];
   savedTastings: TastingListItem[];
   favorites: LibraryAuthor[];
   discover: LibraryAuthor[];
@@ -204,12 +222,12 @@ function BibliotecaSearch({
   const tastingResults = useMemo(() => {
     if (!needle) return [];
     const seen = new Set<string>();
-    return [...tastings, ...savedTastings].filter((item) => {
+    return [...betaTastings, ...tastings, ...savedTastings].filter((item) => {
       if (seen.has(item.chapterId)) return false;
       seen.add(item.chapterId);
       return tastingMatches(item, needle);
     });
-  }, [needle, savedTastings, tastings]);
+  }, [betaTastings, needle, savedTastings, tastings]);
 
   const authorResults = useMemo(() => {
     if (!needle) return [];

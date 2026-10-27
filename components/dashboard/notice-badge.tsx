@@ -10,7 +10,9 @@ export function NoticeBadge({ count }: { count: number }) {
     <span
       className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#f4c7c3] px-1.5 text-[10px] font-medium text-[#7a3e3e] tabular-nums"
       aria-label={
-        count > 999 ? "Mais de 999 comentários novos" : `${count} comentários novos`
+        count > 999
+          ? "Mais de 999 avisos no Painel do Autor"
+          : `${count} ${count === 1 ? "aviso" : "avisos"} no Painel do Autor`
       }
     >
       {label}
