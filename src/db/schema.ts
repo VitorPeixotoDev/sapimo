@@ -18,6 +18,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { AuthorPageData } from "../../lib/author-site/page-data";
 import { documentStatuses } from "../../lib/documents/status";
+import { tastingAudiences } from "../../lib/tasting/audience";
 import { tastingCirculationStatuses } from "../../lib/tasting/circulation";
 import { shopChannelKinds } from "../../lib/shop/channels";
 import type { DocumentWorkspace } from "../../lib/documents/workspace";
@@ -233,8 +234,15 @@ export const tastingChapters = pgTable(
     authorName: text("authorName").notNull(),
     content: jsonb("content").$type<JSONContent>().notNull(),
     excerpt: text("excerpt").notNull(),
+    synopsis: text("synopsis").notNull().default(""),
     wordCount: integer("wordCount").notNull(),
     truncated: boolean("truncated").notNull().default(false),
+    audience: varchar("audience", {
+      length: 16,
+      enum: tastingAudiences,
+    })
+      .notNull()
+      .default("public"),
     status: varchar("status", {
       length: 16,
       enum: tastingCirculationStatuses,
@@ -253,6 +261,24 @@ export const tastingChapters = pgTable(
       table.status,
       table.updatedAt,
     ),
+    index("tastingChapters_audience_status_idx").on(table.audience, table.status),
+  ],
+);
+
+export const tastingBetaGrants = pgTable(
+  "tastingBetaGrants",
+  {
+    chapterId: text("chapterId")
+      .notNull()
+      .references(() => tastingChapters.chapterId, { onDelete: "cascade" }),
+    readerId: text("readerId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.chapterId, table.readerId] }),
+    index("tastingBetaGrants_readerId_idx").on(table.readerId),
   ],
 );
 
@@ -432,6 +458,9 @@ export const clubPostCovers = pgTable("clubPostCovers", {
 export const betaReaderInviteStatuses = ["pending", "accepted", "declined", "cancelled"] as const;
 export type BetaReaderInviteStatus = (typeof betaReaderInviteStatuses)[number];
 
+export const betaReaderInviteOrigins = ["invite", "request"] as const;
+export type BetaReaderInviteOrigin = (typeof betaReaderInviteOrigins)[number];
+
 export const betaReaderInvites = pgTable(
   "betaReaderInvites",
   {
@@ -450,6 +479,12 @@ export const betaReaderInvites = pgTable(
     })
       .notNull()
       .default("pending"),
+    origin: varchar("origin", {
+      length: 16,
+      enum: betaReaderInviteOrigins,
+    })
+      .notNull()
+      .default("invite"),
     createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
     updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
     respondedAt: timestamp("respondedAt", { mode: "date" }),

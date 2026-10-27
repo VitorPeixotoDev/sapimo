@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { AuthorLink } from "@/components/dashboard/author-link";
 import { LibrarySaveButton } from "@/components/dashboard/library-save-button";
 import { TastingBookActions } from "@/components/dashboard/tasting-book-actions";
+import { TastingSynopsisButton } from "@/components/dashboard/tasting-synopsis-button";
 import { TastingReader } from "@/components/dashboard/tasting-reader";
 import { tastingFormLabel } from "@/lib/tasting/categorize";
 import { MAX_TASTING_WORDS } from "@/lib/tasting/constants";
@@ -17,6 +18,7 @@ export function TastingShelf({
   kicker = "Disponíveis para degustação",
   title = "Trechos para ler agora",
   subtitle,
+  caption,
   emptyTitle = "Ainda não há degustações",
   emptyBody = "Quando um autor marcar um capítulo no editor, o trecho aparece aqui.",
   compact = false,
@@ -27,12 +29,15 @@ export function TastingShelf({
   kicker?: string;
   title?: string;
   subtitle?: string;
+  caption?: string;
   emptyTitle?: string;
   emptyBody?: string;
   compact?: boolean;
   layout?: "shelf" | "grid";
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  const [synopsisId, setSynopsisId] = useState<string | null>(null);
+  const closeSynopsis = useCallback(() => setSynopsisId(null), []);
   const description =
     subtitle ??
     `Capítulos inteiros liberados pelos autores, até ${MAX_TASTING_WORDS.toLocaleString("pt-BR")} palavras. Abertos para qualquer pessoa da SAPIMO.`;
@@ -41,10 +46,24 @@ export function TastingShelf({
     <>
       <section id={id} className={compact ? "scroll-mt-6" : "mb-10 scroll-mt-6"}>
         {compact ? (
-          kicker ? (
-            <p className="mb-4 text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
-              {kicker}
-            </p>
+          kicker || caption ? (
+            <div className="mb-4">
+              {kicker ? (
+                <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
+                  {kicker}
+                </p>
+              ) : null}
+              {caption ? (
+                <p
+                  className={cn(
+                    "max-w-lg text-sm leading-relaxed text-ink/65",
+                    kicker && "mt-2",
+                  )}
+                >
+                  {caption}
+                </p>
+              ) : null}
+            </div>
           ) : null
         ) : (
           <>
@@ -118,6 +137,15 @@ export function TastingShelf({
                       className="absolute inset-0 z-0"
                       aria-label={`Abrir degustação de ${item.bookTitle}`}
                     />
+                    <div className="absolute top-2 left-2 z-10">
+                      <TastingSynopsisButton
+                        bookTitle={item.bookTitle}
+                        synopsis={item.synopsis}
+                        open={synopsisId === item.chapterId}
+                        onOpen={() => setSynopsisId(item.chapterId)}
+                        onClose={closeSynopsis}
+                      />
+                    </div>
                     <div className="absolute top-2 right-2 z-10">
                       <LibrarySaveButton
                         chapterId={item.chapterId}

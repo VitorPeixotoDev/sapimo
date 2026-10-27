@@ -29,6 +29,7 @@ type EditorContextMenuProps = {
   enabled: boolean;
   onConsult: (word: string, from: number, to: number) => void;
   onAnnotate: () => void;
+  onPublishTasting?: () => void;
 };
 
 export function EditorContextMenu({
@@ -36,6 +37,7 @@ export function EditorContextMenu({
   enabled,
   onConsult,
   onAnnotate,
+  onPublishTasting,
 }: EditorContextMenuProps) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -243,6 +245,17 @@ export function EditorContextMenu({
       >
         Criar anotação
       </MenuItem>
+      {onPublishTasting ? (
+        <MenuItem
+          disabled={empty}
+          onClick={() => {
+            onPublishTasting();
+            setMenu(null);
+          }}
+        >
+          Disponibilizar para degustação
+        </MenuItem>
+      ) : null}
       <MenuItem
         disabled={!menu.text}
         onClick={() => {

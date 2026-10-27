@@ -223,6 +223,20 @@
   background: var(--word-desk);
 }
 
+/* Subir o ponteiro atravessa a margem da página e cai na superfície de
+   escrita, que herdava cursor:auto. Essa superfície inteira permanece
+   seletor de texto. Controles fora do miolo continuam com ponteiro. */
+.word-desk-surface,
+.word-desk-surface *,
+[data-editor-scroll]:has(.word-desk-surface) {
+  cursor: text !important;
+}
+
+.word-desk-surface :is(a, button, summary, [role="button"]),
+.word-desk-surface :is(a, button, [role="button"]) * {
+  cursor: pointer !important;
+}
+
 [data-writing-theme="night"] {
   --word-desk: #121110;
   --word-page-border: rgb(255 255 255 / 0.12);
@@ -338,6 +352,7 @@
   margin-top: var(--word-content-height);
   pointer-events: none;
   cursor: text;
+  -moz-user-select: none;
   user-select: none;
 }
 
@@ -352,6 +367,7 @@
   margin-right: calc(-1 * var(--word-page-margin));
   pointer-events: none;
   cursor: text;
+  -moz-user-select: none;
   user-select: none;
 }
 

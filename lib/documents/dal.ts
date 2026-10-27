@@ -13,6 +13,7 @@ import {
 import {
   collectChapterRecords,
   collectDocumentIds,
+  collectDocumentTitles,
   collectFolderIds,
   getProjectTemplate,
   getTemplateStyle,
@@ -25,6 +26,7 @@ import {
   type ManuscriptLayout,
   type ManuscriptStructure,
 } from "@/lib/manuscript";
+import { isUntitledChapterTitle } from "@/lib/tasting/titles";
 import {
   DEFAULT_DOCUMENT_WORKSPACE,
   sanitizeDocumentWorkspace,
@@ -173,6 +175,37 @@ export const listOwnedDocuments = cache(async (): Promise<DocumentListItem[]> =>
 
   return rows.map(toListItem);
 });
+
+export async function listOwnedManuscriptChapters(manuscriptId: string) {
+  const userId = await requireUserId();
+  if (!manuscriptId) return null;
+
+  const [row] = await db
+    .select({
+      title: documents.title,
+      structure: documents.structure,
+    })
+    .from(documents)
+    .where(and(eq(documents.id, manuscriptId), eq(documents.userId, userId)))
+    .limit(1);
+
+  if (!row) return null;
+
+  const structure = sanitizeStructure(row.structure);
+  const nodes = structure?.nodes ?? [];
+  const titles = collectDocumentTitles(nodes);
+
+  return {
+    title: row.title,
+    chapters: collectDocumentIds(nodes).map((id) => {
+      const raw = titles.get(id) ?? "";
+      return {
+        id,
+        title: isUntitledChapterTitle(raw) ? "Sem nome" : raw.trim(),
+      };
+    }),
+  };
+}
 
 export const getOwnedDocument = cache(
   async (docId: string): Promise<OwnedDocument | null> => {

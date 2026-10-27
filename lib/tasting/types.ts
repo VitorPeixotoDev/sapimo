@@ -9,6 +9,7 @@ export type TastingListItem = {
   authorName: string;
   authorImage: string | null;
   excerpt: string;
+  synopsis: string;
   wordCount: number;
   truncated: boolean;
   createdAt: string;

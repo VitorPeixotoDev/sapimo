@@ -250,7 +250,7 @@ export function AuthorPanel({
         <PanelSection
           title="Leitores Beta"
           titleId="painel-leitores"
-          meta={`${formatCount(betaDesk.betas.length)} ${betaDesk.betas.length === 1 ? "ativo" : "ativos"}`}
+          meta={betaDeskMeta(betaDesk)}
           embedded
           open={sections.leitores}
           onToggle={() => toggleSection("leitores")}
@@ -625,6 +625,13 @@ function EmptyNote({ title, body }: { title: string; body: string }) {
       <p className="mt-1 text-xs leading-relaxed text-[#8c8678]">{body}</p>
     </div>
   );
+}
+
+function betaDeskMeta(desk: AuthorBetaDesk) {
+  const active = `${formatCount(desk.betas.length)} ${desk.betas.length === 1 ? "ativo" : "ativos"}`;
+  if (desk.requests.length === 0) return active;
+  const asks = `${formatCount(desk.requests.length)} ${desk.requests.length === 1 ? "pedido" : "pedidos"}`;
+  return `${asks} · ${active}`;
 }
 
 function textLabel(text: AuthorPanelText) {

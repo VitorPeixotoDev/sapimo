@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { MouseCursorLog } from "@/components/editor/mouse-cursor-log";
 import { getOwnedDocument } from "@/lib/documents/dal";
 import { hasCompletedOnboarding } from "@/lib/onboarding";
 
@@ -23,5 +24,10 @@ export default async function EditorLayout({
     notFound();
   }
 
-  return children;
+  return (
+    <>
+      <MouseCursorLog />
+      {children}
+    </>
+  );
 }

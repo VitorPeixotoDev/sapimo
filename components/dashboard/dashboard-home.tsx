@@ -16,6 +16,7 @@ export function DashboardHome({
   preferences,
   section,
   tastings,
+  betaTastings = [],
   savedTastings,
   initialDrawer,
 }: {
@@ -26,6 +27,7 @@ export function DashboardHome({
   preferences: LiteraryPreferences;
   section: DashboardSection;
   tastings: TastingListItem[];
+  betaTastings?: TastingListItem[];
   savedTastings: TastingListItem[];
   initialDrawer?: typeof NOTES_DRAWER_ID;
 }) {
@@ -46,6 +48,7 @@ export function DashboardHome({
         <BibliotecaPanel
           preferences={preferences}
           tastings={tastings}
+          betaTastings={betaTastings}
           savedTastings={savedTastings}
         />
       )}

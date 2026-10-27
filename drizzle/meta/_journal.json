@@ -204,6 +204,27 @@
       "when": 1792624364919,
       "tag": "0028_featured_reader_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1793125583269,
+      "tag": "0029_beta_reader_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1793127935511,
+      "tag": "0030_tasting_synopsis",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1793130133400,
+      "tag": "0031_tasting_beta_audience",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { db } from "@/src/db";
+import { readerMayReadTasting } from "@/lib/tasting/access";
 import { librarySaves, tastingChapters } from "@/src/db/schema";
 
 async function requireUserId() {
@@ -25,6 +26,7 @@ export async function toggleOwnedLibrarySave(chapterId: string) {
     .select({
       chapterId: tastingChapters.chapterId,
       authorId: tastingChapters.authorId,
+      audience: tastingChapters.audience,
       status: tastingChapters.status,
     })
     .from(tastingChapters)
@@ -47,7 +49,10 @@ export async function toggleOwnedLibrarySave(chapterId: string) {
     )
     .limit(1);
 
-  if (tasting.status !== "active" && !existing) {
+  const readable =
+    tasting.status === "active" && (await readerMayReadTasting(tasting, userId));
+
+  if (!readable && !existing) {
     return {
       ok: false as const,
       saved: false,

@@ -9,7 +9,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-export type BetaInviteDecision = "accept" | "decline" | "withdraw" | "remove" | "leave";
+export type BetaInviteDecision =
+  | "accept"
+  | "decline"
+  | "withdraw"
+  | "remove"
+  | "leave"
+  | "accept-request"
+  | "decline-request"
+  | "cancel-request";
 
 export function betaInviteConfirmCopy(kind: BetaInviteDecision, name: string) {
   switch (kind) {
@@ -42,6 +50,24 @@ export function betaInviteConfirmCopy(kind: BetaInviteDecision, name: string) {
         title: "Encerrar",
         confirm: "Encerrar",
         description: `Deixar de ser Leitor Beta de ${name}?`,
+      };
+    case "accept-request":
+      return {
+        title: "Aceitar pedido",
+        confirm: "Aceitar",
+        description: `${name} passa a ser seu Leitor Beta.`,
+      };
+    case "decline-request":
+      return {
+        title: "Recusar pedido",
+        confirm: "Recusar",
+        description: `Recusar o pedido de ${name} para ser seu Leitor Beta?`,
+      };
+    case "cancel-request":
+      return {
+        title: "Retirar pedido",
+        confirm: "Retirar pedido",
+        description: `Retirar o pedido enviado a ${name}?`,
       };
   }
 }

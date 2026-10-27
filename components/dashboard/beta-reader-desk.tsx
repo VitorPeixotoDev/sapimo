@@ -11,14 +11,18 @@ import { ProfileLink } from "@/components/dashboard/profile-link";
 import type { AuthorBetaDesk, AuthorBetaPerson } from "@/lib/beta-reader/dal";
 import { cn } from "@/lib/utils";
 import {
+  cancelBetaReaderRequest,
   leaveBetaReaderInvite,
   respondBetaReaderInvite,
+  respondBetaReaderRequest,
   withdrawBetaReaderInvite,
 } from "@/src/actions/beta-reader";
 
 export function BetaReaderDesk({ desk }: { desk: AuthorBetaDesk }) {
   const router = useRouter();
   const [sent, setSent] = useState(desk.sent);
+  const [requests, setRequests] = useState(desk.requests);
+  const [sentRequests, setSentRequests] = useState(desk.sentRequests);
   const [betas, setBetas] = useState(desk.betas);
   const [received, setReceived] = useState(desk.received);
   const [error, setError] = useState<string>();
@@ -78,6 +82,39 @@ export function BetaReaderDesk({ desk }: { desk: AuthorBetaDesk }) {
       );
       return;
     }
+    if (kind === "accept-request") {
+      const person = requests.find((item) => item.inviteId === inviteId);
+      run(
+        inviteId,
+        () => respondBetaReaderRequest(inviteId, true),
+        () => {
+          setRequests((current) => current.filter((item) => item.inviteId !== inviteId));
+          if (person) {
+            setBetas((current) => [
+              { ...person, status: "accepted" },
+              ...current.filter((item) => item.inviteId !== inviteId),
+            ]);
+          }
+        },
+      );
+      return;
+    }
+    if (kind === "decline-request") {
+      run(
+        inviteId,
+        () => respondBetaReaderRequest(inviteId, false),
+        () => setRequests((current) => current.filter((item) => item.inviteId !== inviteId)),
+      );
+      return;
+    }
+    if (kind === "cancel-request") {
+      run(
+        inviteId,
+        () => cancelBetaReaderRequest(inviteId),
+        () => setSentRequests((current) => current.filter((item) => item.inviteId !== inviteId)),
+      );
+      return;
+    }
     if (kind === "accept") {
       run(
         inviteId,
@@ -103,8 +140,33 @@ export function BetaReaderDesk({ desk }: { desk: AuthorBetaDesk }) {
   return (
     <div className="flex flex-col gap-6">
       <p className="text-xs text-[#7b7567]">
-        Convites que você enviou, quem já confirmou como Leitor Beta e os convites de outros autores para você.
+        Pedidos de quem quer ser seu Leitor Beta, convites que você enviou, quem já confirmou e os convites de outros autores para você.
       </p>
+
+      <BetaGroup
+        title="Pedidos recebidos"
+        meta={requestLabel(requests.length)}
+        empty="Nenhum leitor pediu para ser seu Leitor Beta."
+        detail="Pediu para ser seu Leitor Beta"
+        people={requests}
+        renderAction={(person) => (
+          <div className="flex flex-wrap gap-2">
+            <DeskButton
+              tone="solid"
+              busy={busyId === person.inviteId}
+              onClick={() => ask(person, "accept-request")}
+            >
+              Aceitar
+            </DeskButton>
+            <DeskButton
+              busy={busyId === person.inviteId}
+              onClick={() => ask(person, "decline-request")}
+            >
+              Recusar
+            </DeskButton>
+          </div>
+        )}
+      />
 
       <BetaGroup
         title="Convites enviados"
@@ -139,15 +201,35 @@ export function BetaReaderDesk({ desk }: { desk: AuthorBetaDesk }) {
         )}
       />
 
+      <div className="flex flex-col gap-4">
+      <BetaGroup
+        variant="panel"
+        title="Pedidos enviados"
+        meta={requestLabel(sentRequests.length)}
+        empty="Nenhum pedido aguardando o aceite de um autor. O pedido é feito no perfil dele."
+        detail="Aguardando o aceite do autor"
+        people={sentRequests}
+        renderAction={(person) => (
+          <DeskButton
+            busy={busyId === person.inviteId}
+            onClick={() => ask(person, "cancel-request")}
+          >
+            Retirar pedido
+          </DeskButton>
+        )}
+      />
       <BetaGroup
         variant="panel"
         title="Convites recebidos"
         empty="Nenhum convite recebido de outros autores no momento."
-        detail={(person) =>
-          received.find((item) => item.inviteId === person.inviteId)?.status === "accepted"
-            ? "Você confirmou este convite"
-            : "Aguardando o seu aceite"
-        }
+        detail={(person) => {
+          const item = received.find((entry) => entry.inviteId === person.inviteId);
+          if (item?.status === "accepted" && item.origin === "request") {
+            return "Este autor aceitou o seu pedido";
+          }
+          if (item?.status === "accepted") return "Você confirmou este convite";
+          return "Aguardando o seu aceite";
+        }}
         people={received}
         renderAction={(person) => {
           const status = received.find((item) => item.inviteId === person.inviteId)?.status;
@@ -181,6 +263,7 @@ export function BetaReaderDesk({ desk }: { desk: AuthorBetaDesk }) {
         }}
       />
       </div>
+      </div>
 
       {error && !confirm ? <p className="text-xs text-[#a63b2c]">{error}</p> : null}
       {confirm ? (
@@ -197,6 +280,10 @@ export function BetaReaderDesk({ desk }: { desk: AuthorBetaDesk }) {
       ) : null}
     </div>
   );
+}
+
+function requestLabel(count: number) {
+  return `${count.toLocaleString("pt-BR")} ${count === 1 ? "pedido" : "pedidos"}`;
 }
 
 function confirmFields(kind: BetaInviteDecision, name: string) {

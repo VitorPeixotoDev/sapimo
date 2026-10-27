@@ -153,7 +153,18 @@ function copyPageVars(from: HTMLElement, to: HTMLElement) {
   }
 }
 
+function neutralizeOverlayPiece(node: HTMLElement) {
+  // The painted margin sits above the text. A nested editing host there
+  // makes Firefox switch to the arrow while the pointer moves upward.
+  const elements = [node, ...node.querySelectorAll<HTMLElement>("*")];
+  for (const element of elements) {
+    element.removeAttribute("contenteditable");
+    element.removeAttribute("data-text-inert");
+  }
+}
+
 function placeOverlayPiece(node: HTMLElement, box: OverlayBox) {
+  neutralizeOverlayPiece(node);
   node.classList.add("word-page-overlay-piece");
   node.style.position = "absolute";
   node.style.left = `${box.left}px`;

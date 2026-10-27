@@ -37,6 +37,8 @@ export function Gaveteiro({
   initialDrawer,
   onDelete,
   onDeleteNote,
+  betaPick = false,
+  onBetaPick,
 }: {
   documents: DocumentListItem[];
   notes: NoteListItem[];
@@ -44,6 +46,8 @@ export function Gaveteiro({
   initialDrawer?: typeof NOTES_DRAWER_ID;
   onDelete: (doc: DocumentListItem) => Promise<void>;
   onDeleteNote: (note: NoteListItem) => Promise<void>;
+  betaPick?: boolean;
+  onBetaPick?: (doc: DocumentListItem) => void;
 }) {
   const router = useRouter();
   const baseId = useId();
@@ -155,8 +159,10 @@ export function Gaveteiro({
                             deleting={pendingId === doc.id}
                             moving={movingId === doc.id}
                             disabled={pendingId !== null || movingId !== null}
+                            betaPick={betaPick}
                             onDelete={onDelete}
-                            onMove={handleMove}
+                            onMove={betaPick ? undefined : handleMove}
+                            onBetaPick={onBetaPick}
                           />
                         </li>
                       ))}

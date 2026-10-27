@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Plus } from "lucide-react";
+import { Loader2, Plus, Users } from "lucide-react";
+import { BetaManuscriptDialog } from "@/components/dashboard/beta-manuscript-dialog";
 import { Gaveteiro } from "@/components/dashboard/gaveteiro";
 import { OriginaisMobile } from "@/components/dashboard/originais-mobile";
 import { SectionFrame } from "@/components/dashboard/section-frame";
@@ -46,6 +47,8 @@ export function OriginaisPanel({
   const [createError, setCreateError] = useState<string>();
   const [isImporting, setIsImporting] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [betaPick, setBetaPick] = useState(false);
+  const [betaDoc, setBetaDoc] = useState<DocumentListItem | null>(null);
   const importStarted = useRef(false);
 
   useEffect(() => {
@@ -153,8 +156,22 @@ export function OriginaisPanel({
     <SectionFrame
       kicker="Originais"
       title="Os seus textos, só seus"
-      subtitle="Rascunhos e obras em andamento. Nada daqui aparece na estante de outra pessoa."
+      subtitle={
+        betaPick
+          ? "Escolha o card do texto. Depois você libera a obra inteira ou só os capítulos para os leitores beta."
+          : "Rascunhos e obras em andamento. Nada daqui aparece na estante de outra pessoa."
+      }
       action={
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        <button
+          type="button"
+          aria-pressed={betaPick}
+          onClick={() => setBetaPick((current) => !current)}
+          className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl border border-white/50 bg-white/70 px-5 text-sm font-medium text-ink shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white"
+        >
+          <Users className="size-4" strokeWidth={1.6} />
+          {betaPick ? "Cancelar escolha" : "Leitores beta"}
+        </button>
         <button
           type="button"
           onClick={handleOpenPicker}
@@ -168,6 +185,7 @@ export function OriginaisPanel({
           )}
           Novo original
         </button>
+        </div>
       }
     >
       {isImporting ? (
@@ -179,6 +197,8 @@ export function OriginaisPanel({
           notes={notes}
           pendingId={pendingId}
           initialDrawer={initialDrawer}
+          betaPick={betaPick}
+          onBetaPick={setBetaDoc}
           onDelete={handleDelete}
           onDeleteNote={handleDeleteNote}
         />
@@ -194,10 +214,20 @@ export function OriginaisPanel({
         notes={notes}
         initialDrawer={initialDrawer}
         pendingId={pendingId}
+        betaPick={betaPick}
+        onToggleBetaPick={() => setBetaPick((current) => !current)}
+        onBetaPick={setBetaDoc}
         onOpenPicker={handleOpenPicker}
         onDelete={handleDelete}
         onDeleteNote={handleDeleteNote}
       />
+      {betaDoc ? (
+        <BetaManuscriptDialog
+          manuscriptId={betaDoc.id}
+          title={betaDoc.title}
+          onClose={() => setBetaDoc(null)}
+        />
+      ) : null}
       {pickerOpen ? (
         <TemplatePickerDialog
           pendingId={pendingTemplateId}

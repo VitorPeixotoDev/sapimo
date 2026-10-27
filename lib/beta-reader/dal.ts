@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray, or } from "drizzle-orm";
 import { auth } from "@/auth";
 import { avatarSrc } from "@/lib/avatar/constants";
 import { db } from "@/src/db";
@@ -7,6 +7,7 @@ import {
   userAvatars,
   userPreferences,
   users,
+  type BetaReaderInviteOrigin,
   type BetaReaderInviteStatus,
 } from "@/src/db/schema";
 
@@ -25,17 +26,29 @@ export type AuthorBetaPerson = {
   image: string | null;
   author: boolean;
   createdAt: string;
+  origin: BetaReaderInviteOrigin;
+  status: BetaReaderInviteStatus;
 };
 
 export type AuthorBetaDesk = {
   sent: AuthorBetaPerson[];
+  requests: AuthorBetaPerson[];
+  sentRequests: AuthorBetaPerson[];
   betas: AuthorBetaPerson[];
   received: (AuthorBetaPerson & { status: "pending" | "accepted" })[];
 };
 
+export type BetaReaderLink = {
+  id: string;
+  status: BetaReaderInviteStatus;
+};
+
 export type BetaReaderCardState = {
   canInvite: boolean;
-  outgoing: { id: string; status: BetaReaderInviteStatus } | null;
+  outgoing: BetaReaderLink | null;
+  canRequest: boolean;
+  request: BetaReaderLink | null;
+  petition: BetaReaderLink | null;
   incoming: BetaReaderInviteView[];
 };
 
@@ -47,14 +60,35 @@ export async function getBetaReaderCard(input: {
   const { viewerId, profileId, viewerIsAuthor } = input;
   const ownProfile = viewerId === profileId;
 
-  const [outgoing, incoming] = await Promise.all([
-    ownProfile ? Promise.resolve(null) : loadOutgoing(viewerId, profileId),
+  const [profile, authoredPair, readerPair, incoming] = await Promise.all([
+    db
+      .select({ role: userPreferences.primaryRole })
+      .from(userPreferences)
+      .where(eq(userPreferences.userId, profileId))
+      .limit(1),
+    ownProfile ? Promise.resolve(null) : loadPair(viewerId, profileId),
+    ownProfile ? Promise.resolve(null) : loadPair(profileId, viewerId),
     loadIncoming(viewerId, profileId, ownProfile),
   ]);
 
+  const outgoing = linkOf(authoredPair, "invite");
+  const petition = linkOf(authoredPair, "request");
+  const request = linkOf(readerPair, "request");
+  const profileIsAuthor = profile[0]?.role === "author";
+  const openIncoming = incoming.some(
+    (invite) =>
+      invite.authorId === profileId &&
+      (invite.status === "pending" || invite.status === "accepted"),
+  );
+  const requestOpen = request?.status === "pending" || request?.status === "accepted";
+  const petitionOpen = petition?.status === "pending" || petition?.status === "accepted";
+
   return {
-    canInvite: viewerIsAuthor && !ownProfile,
+    canInvite: viewerIsAuthor && !ownProfile && !petitionOpen,
     outgoing,
+    canRequest: profileIsAuthor && !ownProfile && !openIncoming && !requestOpen,
+    request,
+    petition,
     incoming,
   };
 }
@@ -62,20 +96,62 @@ export async function getBetaReaderCard(input: {
 const OPEN_BETA_STATUSES = ["pending", "accepted"] as const;
 
 export async function getAuthorBetaDesk(authorId: string): Promise<AuthorBetaDesk> {
-  const [outgoing, incoming] = await Promise.all([
+  const [asAuthor, asReader] = await Promise.all([
     listBetaPeople(authorId, "invited"),
     listBetaPeople(authorId, "inviting"),
   ]);
 
   return {
-    sent: outgoing.filter((person) => person.status === "pending"),
-    betas: outgoing.filter((person) => person.status === "accepted"),
-    received: incoming.flatMap((person) =>
-      person.status === "pending" || person.status === "accepted"
-        ? [{ ...person, status: person.status }]
-        : [],
+    sent: asAuthor.filter((person) => person.status === "pending" && person.origin === "invite"),
+    requests: asAuthor.filter(
+      (person) => person.status === "pending" && person.origin === "request",
     ),
+    betas: asAuthor.filter((person) => person.status === "accepted"),
+    sentRequests: asReader.filter(
+      (person) => person.status === "pending" && person.origin === "request",
+    ),
+    received: asReader.flatMap((person) => {
+      const invited =
+        person.origin === "invite" &&
+        (person.status === "pending" || person.status === "accepted");
+      const acceptedRequest = person.origin === "request" && person.status === "accepted";
+      if (!invited && !acceptedRequest) return [];
+      return [{ ...person, status: person.status === "accepted" ? "accepted" as const : "pending" as const }];
+    }),
   };
+}
+
+export async function countPendingBetaReaderRequests(authorId: string) {
+  if (!authorId) return 0;
+
+  const [row] = await db
+    .select({ value: count() })
+    .from(betaReaderInvites)
+    .where(
+      and(
+        eq(betaReaderInvites.authorId, authorId),
+        eq(betaReaderInvites.origin, "request"),
+        eq(betaReaderInvites.status, "pending"),
+      ),
+    );
+
+  const value = Number(row?.value ?? 0);
+  return Number.isFinite(value) ? value : 0;
+}
+
+export async function listOwnedAcceptedBetaReaders() {
+  const userId = await currentUserId();
+  if (!userId) return [];
+
+  const people = await listBetaPeople(userId, "invited");
+  return people
+    .filter((person) => person.status === "accepted")
+    .map((person) => ({
+      userId: person.userId,
+      name: person.name,
+      image: person.image,
+      author: person.author,
+    }));
 }
 
 export async function inviteOwnedBetaReader(readerId: string) {
@@ -99,62 +175,30 @@ export async function inviteOwnedBetaReader(readerId: string) {
   }
   if (!reader[0]) return fail("Não encontramos essa pessoa.");
 
-  const [existing] = await db
-    .select({
-      id: betaReaderInvites.id,
-      status: betaReaderInvites.status,
-    })
-    .from(betaReaderInvites)
-    .where(
-      and(eq(betaReaderInvites.authorId, userId), eq(betaReaderInvites.readerId, readerId)),
-    )
-    .limit(1);
-
-  if (existing?.status === "accepted" || existing?.status === "pending") {
-    return {
-      ok: true as const,
-      id: existing.id,
-      status: existing.status,
-      authorId: userId,
-      readerId,
-    };
-  }
-
-  if (existing) {
-    const [updated] = await db
-      .update(betaReaderInvites)
-      .set({ status: "pending", updatedAt: new Date(), respondedAt: null })
-      .where(eq(betaReaderInvites.id, existing.id))
-      .returning({ id: betaReaderInvites.id });
-    if (!updated) return fail("Não foi possível enviar o convite.");
-    return {
-      ok: true as const,
-      id: updated.id,
-      status: "pending" as const,
-      authorId: userId,
-      readerId,
-    };
-  }
-
-  const [created] = await db
-    .insert(betaReaderInvites)
-    .values({ authorId: userId, readerId, status: "pending" })
-    .returning({ id: betaReaderInvites.id });
-
-  if (!created) return fail("Não foi possível enviar o convite.");
-  return {
-    ok: true as const,
-    id: created.id,
-    status: "pending" as const,
-    authorId: userId,
-    readerId,
-  };
+  return saveBetaLink({ authorId: userId, readerId, origin: "invite" });
 }
 
-export async function respondOwnedBetaReaderInvite(
-  inviteId: string,
-  accept: boolean,
-) {
+export async function requestOwnedBetaReader(authorId: string) {
+  const readerId = await currentUserId();
+  if (!readerId) return fail("Entre para enviar o pedido.");
+  if (!authorId || authorId === readerId) {
+    return fail("Escolha um autor para enviar o pedido.");
+  }
+
+  const [author] = await db
+    .select({ role: userPreferences.primaryRole })
+    .from(userPreferences)
+    .where(eq(userPreferences.userId, authorId))
+    .limit(1);
+
+  if (author?.role !== "author") {
+    return fail("Só um autor pode aceitar um Leitor Beta.");
+  }
+
+  return saveBetaLink({ authorId, readerId, origin: "request" });
+}
+
+export async function respondOwnedBetaReaderInvite(inviteId: string, accept: boolean) {
   const userId = await currentUserId();
   if (!userId) return fail("Entre para responder o convite.");
   if (!inviteId) return fail("Não encontramos esse convite.");
@@ -167,6 +211,7 @@ export async function respondOwnedBetaReaderInvite(
       and(
         eq(betaReaderInvites.id, inviteId),
         eq(betaReaderInvites.readerId, userId),
+        eq(betaReaderInvites.origin, "invite"),
         eq(betaReaderInvites.status, "pending"),
       ),
     )
@@ -175,18 +220,102 @@ export async function respondOwnedBetaReaderInvite(
       status: betaReaderInvites.status,
       authorId: betaReaderInvites.authorId,
       readerId: betaReaderInvites.readerId,
+      origin: betaReaderInvites.origin,
     });
 
   if (!updated) return fail("Esse convite não está mais pendente.");
   return { ok: true as const, ...updated };
 }
 
+export async function respondOwnedBetaReaderRequest(inviteId: string, accept: boolean) {
+  const userId = await currentUserId();
+  if (!userId) return fail("Entre para responder o pedido.");
+  if (!inviteId) return fail("Não encontramos esse pedido.");
+
+  const status: BetaReaderInviteStatus = accept ? "accepted" : "declined";
+  const [updated] = await db
+    .update(betaReaderInvites)
+    .set({ status, updatedAt: new Date(), respondedAt: new Date() })
+    .where(
+      and(
+        eq(betaReaderInvites.id, inviteId),
+        eq(betaReaderInvites.authorId, userId),
+        eq(betaReaderInvites.origin, "request"),
+        eq(betaReaderInvites.status, "pending"),
+      ),
+    )
+    .returning({
+      id: betaReaderInvites.id,
+      status: betaReaderInvites.status,
+      authorId: betaReaderInvites.authorId,
+      readerId: betaReaderInvites.readerId,
+      origin: betaReaderInvites.origin,
+    });
+
+  if (!updated) return fail("Esse pedido não está mais pendente.");
+  return { ok: true as const, ...updated };
+}
+
 export async function withdrawOwnedBetaReaderInvite(inviteId: string) {
-  return closeOwnedBetaReaderInvite(inviteId, "author", "cancelled", ["pending", "accepted"]);
+  const userId = await currentUserId();
+  if (!userId) return fail("Entre para alterar o convite.");
+  if (!inviteId) return fail("Não encontramos esse convite.");
+
+  const [updated] = await db
+    .update(betaReaderInvites)
+    .set({ status: "cancelled", updatedAt: new Date(), respondedAt: new Date() })
+    .where(
+      and(
+        eq(betaReaderInvites.id, inviteId),
+        eq(betaReaderInvites.authorId, userId),
+        or(
+          and(eq(betaReaderInvites.status, "pending"), eq(betaReaderInvites.origin, "invite")),
+          eq(betaReaderInvites.status, "accepted"),
+        ),
+      ),
+    )
+    .returning({
+      id: betaReaderInvites.id,
+      status: betaReaderInvites.status,
+      authorId: betaReaderInvites.authorId,
+      readerId: betaReaderInvites.readerId,
+      origin: betaReaderInvites.origin,
+    });
+
+  if (!updated) return fail("Não foi possível atualizar esse convite.");
+  return { ok: true as const, ...updated };
 }
 
 export async function leaveOwnedBetaReaderInvite(inviteId: string) {
   return closeOwnedBetaReaderInvite(inviteId, "reader", "declined", ["accepted"]);
+}
+
+export async function cancelOwnedBetaReaderRequest(inviteId: string) {
+  const userId = await currentUserId();
+  if (!userId) return fail("Entre para alterar o pedido.");
+  if (!inviteId) return fail("Não encontramos esse pedido.");
+
+  const [updated] = await db
+    .update(betaReaderInvites)
+    .set({ status: "cancelled", updatedAt: new Date(), respondedAt: new Date() })
+    .where(
+      and(
+        eq(betaReaderInvites.id, inviteId),
+        eq(betaReaderInvites.readerId, userId),
+        eq(betaReaderInvites.origin, "request"),
+        eq(betaReaderInvites.status, "pending"),
+      ),
+    )
+    .returning({
+      id: betaReaderInvites.id,
+      status: betaReaderInvites.status,
+      authorId: betaReaderInvites.authorId,
+      readerId: betaReaderInvites.readerId,
+      origin: betaReaderInvites.origin,
+    });
+
+  if (!updated) return fail("Não foi possível retirar esse pedido.");
+  return { ok: true as const, ...updated };
 }
 
 async function closeOwnedBetaReaderInvite(
@@ -216,10 +345,129 @@ async function closeOwnedBetaReaderInvite(
       status: betaReaderInvites.status,
       authorId: betaReaderInvites.authorId,
       readerId: betaReaderInvites.readerId,
+      origin: betaReaderInvites.origin,
     });
 
   if (!updated) return fail("Não foi possível atualizar esse convite.");
   return { ok: true as const, ...updated };
+}
+
+async function saveBetaLink(input: {
+  authorId: string;
+  readerId: string;
+  origin: BetaReaderInviteOrigin;
+}) {
+  const [existing] = await db
+    .select({
+      id: betaReaderInvites.id,
+      status: betaReaderInvites.status,
+      origin: betaReaderInvites.origin,
+    })
+    .from(betaReaderInvites)
+    .where(
+      and(
+        eq(betaReaderInvites.authorId, input.authorId),
+        eq(betaReaderInvites.readerId, input.readerId),
+      ),
+    )
+    .limit(1);
+
+  if (existing?.status === "accepted") {
+    return {
+      ok: true as const,
+      id: existing.id,
+      status: existing.status,
+      origin: existing.origin,
+      authorId: input.authorId,
+      readerId: input.readerId,
+    };
+  }
+
+  if (existing?.status === "pending" && existing.origin === input.origin) {
+    return {
+      ok: true as const,
+      id: existing.id,
+      status: existing.status,
+      origin: existing.origin,
+      authorId: input.authorId,
+      readerId: input.readerId,
+    };
+  }
+
+  if (existing?.status === "pending" && existing.origin === "request" && input.origin === "invite") {
+    const [updated] = await db
+      .update(betaReaderInvites)
+      .set({ status: "accepted", updatedAt: new Date(), respondedAt: new Date() })
+      .where(eq(betaReaderInvites.id, existing.id))
+      .returning({ id: betaReaderInvites.id });
+    if (!updated) return fail("Não foi possível aceitar o pedido.");
+    return {
+      ok: true as const,
+      id: updated.id,
+      status: "accepted" as const,
+      origin: "request" as const,
+      authorId: input.authorId,
+      readerId: input.readerId,
+    };
+  }
+
+  if (existing?.status === "pending" && existing.origin === "invite" && input.origin === "request") {
+    return fail("Este autor já convidou você. Aceite o convite para ser Leitor Beta.");
+  }
+
+  if (existing) {
+    const [updated] = await db
+      .update(betaReaderInvites)
+      .set({
+        status: "pending",
+        origin: input.origin,
+        updatedAt: new Date(),
+        respondedAt: null,
+      })
+      .where(eq(betaReaderInvites.id, existing.id))
+      .returning({ id: betaReaderInvites.id });
+    if (!updated) {
+      return fail(
+        input.origin === "request"
+          ? "Não foi possível enviar o pedido."
+          : "Não foi possível enviar o convite.",
+      );
+    }
+    return {
+      ok: true as const,
+      id: updated.id,
+      status: "pending" as const,
+      origin: input.origin,
+      authorId: input.authorId,
+      readerId: input.readerId,
+    };
+  }
+
+  const [created] = await db
+    .insert(betaReaderInvites)
+    .values({
+      authorId: input.authorId,
+      readerId: input.readerId,
+      status: "pending",
+      origin: input.origin,
+    })
+    .returning({ id: betaReaderInvites.id });
+
+  if (!created) {
+    return fail(
+      input.origin === "request"
+        ? "Não foi possível enviar o pedido."
+        : "Não foi possível enviar o convite.",
+    );
+  }
+  return {
+    ok: true as const,
+    id: created.id,
+    status: "pending" as const,
+    origin: input.origin,
+    authorId: input.authorId,
+    readerId: input.readerId,
+  };
 }
 
 async function listBetaPeople(authorId: string, side: "invited" | "inviting") {
@@ -234,6 +482,7 @@ async function listBetaPeople(authorId: string, side: "invited" | "inviting") {
     .select({
       inviteId: betaReaderInvites.id,
       status: betaReaderInvites.status,
+      origin: betaReaderInvites.origin,
       createdAt: betaReaderInvites.createdAt,
       userId: users.id,
       name: users.name,
@@ -248,22 +497,33 @@ async function listBetaPeople(authorId: string, side: "invited" | "inviting") {
     .where(and(scope, inArray(betaReaderInvites.status, [...OPEN_BETA_STATUSES])))
     .orderBy(desc(betaReaderInvites.createdAt));
 
+  const seat = side === "invited" ? "reader" : "author";
+
   return rows.map((row) => ({
     inviteId: row.inviteId,
     status: row.status,
+    origin: row.origin,
     userId: row.userId,
-    name: row.name?.trim() || (row.primaryRole === "author" ? "Autor" : "Leitor"),
+    name: personName(row.name, seat, row.primaryRole),
     image: row.avatarUpdatedAt ? avatarSrc(row.userId, row.avatarUpdatedAt) : row.oauthImage,
     author: row.primaryRole === "author",
     createdAt: row.createdAt.toISOString(),
   }));
 }
 
-async function loadOutgoing(authorId: string, readerId: string) {
+function personName(name: string | null, seat: "reader" | "author", role: string | null) {
+  const trimmed = name?.trim();
+  if (trimmed) return trimmed;
+  if (seat === "reader") return "Leitor";
+  return role === "author" ? "Autor" : "Leitor";
+}
+
+async function loadPair(authorId: string, readerId: string) {
   const [row] = await db
     .select({
       id: betaReaderInvites.id,
       status: betaReaderInvites.status,
+      origin: betaReaderInvites.origin,
     })
     .from(betaReaderInvites)
     .where(
@@ -272,6 +532,14 @@ async function loadOutgoing(authorId: string, readerId: string) {
     .limit(1);
 
   return row ?? null;
+}
+
+function linkOf(
+  pair: { id: string; status: BetaReaderInviteStatus; origin: BetaReaderInviteOrigin } | null,
+  origin: BetaReaderInviteOrigin,
+) {
+  if (!pair || pair.origin !== origin) return null;
+  return { id: pair.id, status: pair.status };
 }
 
 async function loadIncoming(viewerId: string, profileId: string, ownProfile: boolean) {
@@ -288,12 +556,15 @@ async function loadIncoming(viewerId: string, profileId: string, ownProfile: boo
     .innerJoin(users, eq(users.id, betaReaderInvites.authorId))
     .leftJoin(userAvatars, eq(userAvatars.userId, betaReaderInvites.authorId))
     .where(
-      ownProfile
-        ? eq(betaReaderInvites.readerId, viewerId)
-        : and(
-            eq(betaReaderInvites.authorId, profileId),
-            eq(betaReaderInvites.readerId, viewerId),
-          ),
+      and(
+        ownProfile
+          ? eq(betaReaderInvites.readerId, viewerId)
+          : and(
+              eq(betaReaderInvites.authorId, profileId),
+              eq(betaReaderInvites.readerId, viewerId),
+            ),
+        eq(betaReaderInvites.origin, "invite"),
+      ),
     )
     .orderBy(desc(betaReaderInvites.createdAt));
 

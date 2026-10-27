@@ -23,7 +23,9 @@ import {
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import { EditorSectionTabs } from "@/components/editor/editor-section-tabs";
+import { TastingContextDialog } from "@/components/editor/tasting-context-dialog";
 import { useManuscript } from "@/components/editor/manuscript-provider";
+import type { TastingPublishInput } from "@/lib/tasting/audience";
 import { MAX_TASTING_WORDS, tastingBundleChapterId } from "@/lib/tasting/constants";
 import type { TastingMeasure } from "@/lib/tasting/measure";
 import {
@@ -395,10 +397,11 @@ export function OutlineNav({ docId }: { docId: string }) {
           tasting={tastingChapterIds.has(menuChapter.id)}
           bundleTasting={tastingChapterIds.has(tastingBundleChapterId(docId))}
           onClose={() => setMenuChapter(null)}
-          onToggleTasting={async (available) => {
+          onToggleTasting={async (available, input) => {
             const result = await setChapterAvailableForTasting(
               menuChapter.id,
               available,
+              input,
             );
             return result;
           }}
@@ -422,10 +425,11 @@ export function OutlineNav({ docId }: { docId: string }) {
               current ? { ...current, actLabel: actLabel ?? undefined } : current,
             );
           }}
-          onToggleTasting={async (available) => {
+          onToggleTasting={async (available, input) => {
             const result = await setSectionAvailableForTasting(
               menuSection.id,
               available,
+              input,
             );
             return result;
           }}
@@ -676,6 +680,7 @@ function TastingPickNote({
     tastingChapterIds,
   } = useManuscript();
   const [pending, setPending] = useState<"publish" | "withdraw" | null>(null);
+  const [contextOpen, setContextOpen] = useState(false);
   const words = selectionWordCount(nodes, tastingSelection, measures);
   const coverTitleIsDefault = isCreationDefaultBookTitle(documentTitle);
   const overLimit = words > MAX_TASTING_WORDS;
@@ -683,17 +688,19 @@ function TastingPickNote({
     tastingSelection.size > 0 && !coverTitleIsDefault && pending === null;
   const published = tastingChapterIds.size > 0;
 
-  async function publish() {
-    if (!canPublish) return;
+  async function publish(input: TastingPublishInput) {
+    if (!canPublish) return { ok: false as const, error: "Marque ao menos um capítulo." };
     setPending("publish");
     onError(undefined);
     try {
-      const result = await publishTastingSelection();
+      const result = await publishTastingSelection(input);
       if (!result.ok) {
         onError(result.error ?? "Não foi possível disponibilizar a seleção.");
-        return;
+        return result;
       }
+      setContextOpen(false);
       toggleTastingPick();
+      return result;
     } finally {
       setPending(null);
     }
@@ -747,6 +754,11 @@ function TastingPickNote({
             : "Escolha se entra só o capítulo aberto ou vários."}
       </p>
       <p className="mt-1">
+        Para um trecho do texto, selecione no editor e use Disponibilizar para
+        degustação. No público, o trecho cabe em 5.000 palavras. Para leitores
+        beta, não há esse limite.
+      </p>
+      <p className="mt-1">
         Um capítulo pode ficar sem nome. O nome que veio da estrutura automática
         continua inacessível: troque ou apague. Se escrever um nome, use pelo
         menos 5 caracteres.
@@ -766,12 +778,12 @@ function TastingPickNote({
       </p>
       <p className={cn("mt-1", overLimit ? "text-amber-800" : "text-ink/55")}>
         {overLimit
-          ? `O texto cabe até ${formatWordCount(MAX_TASTING_WORDS)} palavras. O restante fica de fora, na ordem da barra.`
-          : `O conjunto cabe até ${formatWordCount(MAX_TASTING_WORDS)} palavras.`}
+          ? `No público, entram até ${formatWordCount(MAX_TASTING_WORDS)} palavras. Para leitores beta, o texto vai inteiro.`
+          : `No público, o limite é ${formatWordCount(MAX_TASTING_WORDS)} palavras. Para leitores beta, não há esse limite.`}
       </p>
       <button
         type="button"
-        onClick={() => void publish()}
+        onClick={() => setContextOpen(true)}
         disabled={!canPublish}
         className="mt-3 inline-flex h-9 w-full items-center justify-center rounded-xl bg-ink px-3 text-[12px] font-medium text-paper transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
       >
@@ -788,6 +800,15 @@ function TastingPickNote({
         </button>
       ) : null}
       {error ? <p className="mt-2 text-rose-700">{error}</p> : null}
+      {contextOpen ? (
+        <TastingContextDialog
+          onClose={() => {
+            if (pending) return;
+            setContextOpen(false);
+          }}
+          onConfirm={publish}
+        />
+      ) : null}
     </div>
   );
 }
@@ -1337,7 +1358,7 @@ function ChapterMenuDialog({
   tasting: boolean;
   bundleTasting: boolean;
   onClose: () => void;
-  onToggleTasting: (available: boolean) => Promise<{
+  onToggleTasting: (available: boolean, input?: TastingPublishInput) => Promise<{
     ok: boolean;
     tasting: boolean;
     error?: string;
@@ -1352,29 +1373,36 @@ function ChapterMenuDialog({
   const [error, setError] = useState<string>();
   const [truncated, setTruncated] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape" || pending) return;
+      if (event.key !== "Escape" || pending || contextOpen) return;
       if (confirmingDelete) setConfirmingDelete(false);
       else onClose();
     }
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [confirmingDelete, onClose, pending]);
+  }, [confirmingDelete, contextOpen, onClose, pending]);
 
-  async function handleToggle() {
+  async function handleToggle(input?: TastingPublishInput) {
     if (pending) return;
+    if (!tasting && input === undefined) {
+      setContextOpen(true);
+      return;
+    }
     setPending(true);
     setError(undefined);
     try {
-      const result = await onToggleTasting(!tasting);
+      const result = await onToggleTasting(!tasting, input);
       if (!result.ok) {
         setError(result.error ?? "Não foi possível atualizar a degustação.");
-        return;
+        return result;
       }
       setTruncated(Boolean(result.tasting && result.truncated));
+      setContextOpen(false);
+      return result;
     } finally {
       setPending(false);
     }
@@ -1409,7 +1437,9 @@ function ChapterMenuDialog({
     onClose();
   }
 
-  return createPortal(
+  return (
+    <>
+    {createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink/25 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
@@ -1472,8 +1502,8 @@ function ChapterMenuDialog({
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-ink/65">
               {tasting
-                ? "Este capítulo está visível na Biblioteca para qualquer pessoa da SAPIMO, até o limite de 5.000 palavras."
-                : "Disponibilize o capítulo inteiro para degustação. Fica à vista de qualquer pessoa na Biblioteca, até o limite de 5.000 palavras."}
+                ? "Este capítulo está em degustação. No público, vale o limite de 5.000 palavras. Para leitores beta, o texto vai inteiro."
+                : "Disponibilize o capítulo para degustação. No público, entram até 5.000 palavras. Para leitores beta, o texto vai inteiro."}
             </p>
             {truncated ? (
               <p className="mt-2 text-sm leading-relaxed text-ink/55">
@@ -1529,6 +1559,17 @@ function ChapterMenuDialog({
       </div>
     </div>,
     document.body,
+  )}
+      {contextOpen ? (
+        <TastingContextDialog
+          onClose={() => {
+            if (pending) return;
+            setContextOpen(false);
+          }}
+          onConfirm={handleToggle}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -1550,7 +1591,7 @@ function SectionMenuDialog({
   isActTaken: (label: string) => boolean;
   onClose: () => void;
   onSetActLabel: (actLabel: string | null) => void;
-  onToggleTasting: (available: boolean) => Promise<{
+  onToggleTasting: (available: boolean, input?: TastingPublishInput) => Promise<{
     ok: boolean;
     tasting: boolean;
     error?: string;
@@ -1563,6 +1604,7 @@ function SectionMenuDialog({
   const [error, setError] = useState<string>();
   const [truncated, setTruncated] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
   const [actDraft, setActDraft] = useState(
     () => parseActNumber(actLabel)?.toString() ?? "",
   );
@@ -1575,26 +1617,32 @@ function SectionMenuDialog({
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape" || pending) return;
+      if (event.key !== "Escape" || pending || contextOpen) return;
       if (confirmingDelete) setConfirmingDelete(false);
       else onClose();
     }
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [confirmingDelete, onClose, pending]);
+  }, [confirmingDelete, contextOpen, onClose, pending]);
 
-  async function handleToggle() {
+  async function handleToggle(input?: TastingPublishInput) {
     if (pending) return;
+    if (!tasting && input === undefined) {
+      setContextOpen(true);
+      return;
+    }
     setPending(true);
     setError(undefined);
     try {
-      const result = await onToggleTasting(!tasting);
+      const result = await onToggleTasting(!tasting, input);
       if (!result.ok) {
         setError(result.error ?? "Não foi possível atualizar a degustação.");
-        return;
+        return result;
       }
       setTruncated(Boolean(result.tasting && result.truncated));
+      setContextOpen(false);
+      return result;
     } finally {
       setPending(false);
     }
@@ -1627,7 +1675,9 @@ function SectionMenuDialog({
     onSetActLabel(label);
   }
 
-  return createPortal(
+  return (
+    <>
+    {createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink/25 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
@@ -1719,8 +1769,8 @@ function SectionMenuDialog({
               <>
                 <p className="mt-4 text-sm leading-relaxed text-ink/65">
                   {tasting
-                    ? "Esta seção está visível na Biblioteca para qualquer pessoa da SAPIMO, até o limite de 5.000 palavras."
-                    : "Disponibilize a seção inteira para degustação. Os arquivos entram em ordem, até o limite de 5.000 palavras."}
+                    ? "Esta seção está em degustação. No público, vale o limite de 5.000 palavras. Para leitores beta, o texto vai inteiro."
+                    : "Disponibilize a seção para degustação. No público, entram até 5.000 palavras. Para leitores beta, o texto vai inteiro."}
                 </p>
                 {truncated ? (
                   <p className="mt-2 text-sm leading-relaxed text-ink/55">
@@ -1773,5 +1823,16 @@ function SectionMenuDialog({
       </div>
     </div>,
     document.body,
+  )}
+      {contextOpen ? (
+        <TastingContextDialog
+          onClose={() => {
+            if (pending) return;
+            setContextOpen(false);
+          }}
+          onConfirm={handleToggle}
+        />
+      ) : null}
+    </>
   );
 }

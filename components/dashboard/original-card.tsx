@@ -17,15 +17,19 @@ export function OriginalCard({
   deleting,
   moving,
   disabled,
+  betaPick,
   onDelete,
   onMove,
+  onBetaPick,
 }: {
   document: DocumentListItem;
   deleting: boolean;
   moving?: boolean;
   disabled: boolean;
+  betaPick?: boolean;
   onDelete: (doc: DocumentListItem) => Promise<void>;
   onMove?: (doc: DocumentListItem, status: DocumentStatus) => Promise<void>;
+  onBetaPick?: (doc: DocumentListItem) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -34,27 +38,29 @@ export function OriginalCard({
     <article
       className={cn(
         "relative h-full rounded-3xl border border-white/50 bg-white/50 shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/70",
+        betaPick && "border-ink/30 ring-1 ring-ink/15",
         moveOpen && "z-20",
       )}
     >
+      {betaPick ? (
+        <button
+          type="button"
+          onClick={() => onBetaPick?.(doc)}
+          className={cn(
+            "flex h-full w-full flex-col p-5 text-left",
+            onMove ? "pr-28" : "pr-14",
+          )}
+        >
+          <CardBody doc={doc} betaPick />
+        </button>
+      ) : (
       <Link
         href={`/editor/${doc.id}`}
         className={cn("flex h-full flex-col p-5", onMove ? "pr-28" : "pr-14")}
       >
-        <span className="text-[11px] font-medium tracking-[0.2em] text-ink/50 uppercase">
-          Original
-        </span>
-        <span className="mt-1.5 truncate text-lg font-medium tracking-tight text-ink">
-          {doc.title}
-        </span>
-        <time
-          className="mt-2 text-sm text-ink/60"
-          dateTime={doc.updatedAt}
-        >
-          {formatUpdatedAt(doc.updatedAt)}
-        </time>
-        <span className="mt-5 block h-1 w-10 rounded-full bg-ink/20" />
+        <CardBody doc={doc} />
       </Link>
+      )}
 
       <div className="absolute top-3.5 right-3.5 flex items-start gap-1.5">
         {onMove ? (
@@ -95,6 +101,29 @@ export function OriginalCard({
         />
       ) : null}
     </article>
+  );
+}
+
+function CardBody({
+  doc,
+  betaPick = false,
+}: {
+  doc: DocumentListItem;
+  betaPick?: boolean;
+}) {
+  return (
+    <>
+      <span className="text-[11px] font-medium tracking-[0.2em] text-ink/50 uppercase">
+        {betaPick ? "Toque para escolher" : "Original"}
+      </span>
+      <span className="mt-1.5 truncate text-lg font-medium tracking-tight text-ink">
+        {doc.title}
+      </span>
+      <time className="mt-2 text-sm text-ink/60" dateTime={doc.updatedAt}>
+        {formatUpdatedAt(doc.updatedAt)}
+      </time>
+      <span className="mt-5 block h-1 w-10 rounded-full bg-ink/20" />
+    </>
   );
 }
 

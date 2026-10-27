@@ -6,6 +6,7 @@ import { DashboardSidebar } from "@/components/dashboard/dashboard-sidebar";
 import { MobileDashboardHeader } from "@/components/dashboard/mobile-dashboard-header";
 import { PaperScene } from "@/components/shell/paper-scene";
 import type { AuthUser } from "@/lib/auth/types";
+import { countPendingBetaReaderRequests } from "@/lib/beta-reader/dal";
 import { countUnseenAuthorComments } from "@/lib/dashboard/author-panel";
 import { getDashboardNavSections } from "@/lib/dashboard/nav-preference";
 import { DASHBOARD_SCROLL } from "@/lib/navigation/place";
@@ -106,5 +107,9 @@ async function loadPanelNotices() {
   const session = await auth();
   const userId = session?.user?.id;
   if (!userId) return 0;
-  return countUnseenAuthorComments(userId);
+  const [comments, requests] = await Promise.all([
+    countUnseenAuthorComments(userId),
+    countPendingBetaReaderRequests(userId),
+  ]);
+  return comments + requests;
 }

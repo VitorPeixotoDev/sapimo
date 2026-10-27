@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, Globe, Loader2, PenLine, Plus, Store, type LucideIcon } from "lucide-react";
+import { BookOpen, Globe, Loader2, PenLine, Plus, Store, Users, type LucideIcon } from "lucide-react";
 import { Gaveteiro } from "@/components/dashboard/gaveteiro";
 import { WritingActivityMobile } from "@/components/dashboard/writing-activity-mobile";
 import {
@@ -29,6 +29,9 @@ export function OriginaisMobile({
   isImporting,
   pendingId,
   initialDrawer,
+  betaPick,
+  onToggleBetaPick,
+  onBetaPick,
   onOpenPicker,
   onDelete,
   onDeleteNote,
@@ -40,6 +43,9 @@ export function OriginaisMobile({
   isImporting: boolean;
   pendingId: string | null;
   initialDrawer?: typeof NOTES_DRAWER_ID;
+  betaPick: boolean;
+  onToggleBetaPick: () => void;
+  onBetaPick: (doc: DocumentListItem) => void;
   onOpenPicker: () => void;
   onDelete: (doc: DocumentListItem) => Promise<void>;
   onDeleteNote: (note: NoteListItem) => Promise<void>;
@@ -57,9 +63,19 @@ export function OriginaisMobile({
             Os seus textos, só seus
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-ink/65">
-            Rascunhos e obras em andamento. Nada daqui aparece na estante de
-            outra pessoa.
+            {betaPick
+              ? "Escolha o card do texto. Depois você libera a obra inteira ou só os capítulos para os leitores beta."
+              : "Rascunhos e obras em andamento. Nada daqui aparece na estante de outra pessoa."}
           </p>
+          <button
+            type="button"
+            aria-pressed={betaPick}
+            onClick={onToggleBetaPick}
+            className="mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-white/50 bg-white/70 px-5 text-sm font-medium text-ink shadow-sm shadow-black/5"
+          >
+            <Users className="size-4" strokeWidth={1.6} />
+            {betaPick ? "Cancelar escolha" : "Leitores beta"}
+          </button>
           <button
             type="button"
             onClick={onOpenPicker}
@@ -83,6 +99,8 @@ export function OriginaisMobile({
               notes={notes}
               pendingId={pendingId}
               initialDrawer={initialDrawer}
+              betaPick={betaPick}
+              onBetaPick={onBetaPick}
               onDelete={onDelete}
               onDeleteNote={onDeleteNote}
             />
