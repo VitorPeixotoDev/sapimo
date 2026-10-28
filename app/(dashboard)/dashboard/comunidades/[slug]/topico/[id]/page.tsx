@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { CommunityBackLink } from "@/components/communities/back-link";
+import { BackToTop } from "@/components/communities/back-to-top";
 import { TopicDiscussion } from "@/components/communities/topic-discussion";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { getTopicPage, getTopicTitle } from "@/lib/communities/dal";
@@ -32,8 +33,10 @@ export default async function TopicoPage({
 
   return (
     <DashboardShell user={viewer.user} preferences={viewer.preferences} section="comunidades">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 md:px-0 md:py-0">
-        <CommunityBackLink href={communityHref(slug)} label={page.community.name} />
+      <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-6 overflow-x-clip px-4 py-6 md:px-0 md:py-0">
+        <div className="sticky top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] z-20 -mx-4 bg-paper/90 px-4 py-2 backdrop-blur-md md:static md:top-auto md:mx-0 md:bg-transparent md:px-0 md:py-0 md:backdrop-blur-none">
+          <CommunityBackLink href={communityHref(slug)} label={page.community.name} />
+        </div>
         <TopicDiscussion
           viewerId={viewer.userId}
           community={page.community}
@@ -41,6 +44,7 @@ export default async function TopicoPage({
           replies={page.replies}
         />
       </div>
+      <BackToTop />
     </DashboardShell>
   );
 }

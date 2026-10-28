@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { DrizzleAdapter } from "@auth/drizzle-adapter";
 import NextAuth, { type DefaultSession } from "next-auth";
 import Google from "next-auth/providers/google";
@@ -17,7 +18,7 @@ declare module "next-auth" {
   }
 }
 
-export const { handlers, signIn, signOut, auth } = NextAuth({
+const nextAuth = NextAuth({
   adapter: DrizzleAdapter(db, {
     usersTable: users,
     accountsTable: accounts,
@@ -36,3 +37,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     },
   },
 });
+
+const readSession = cache(() => nextAuth.auth());
+
+export const handlers = nextAuth.handlers;
+export const signIn = nextAuth.signIn;
+export const signOut = nextAuth.signOut;
+
+export const auth = ((...args: unknown[]) => {
+  if (args.length === 0) return readSession();
+  return Reflect.apply(nextAuth.auth, nextAuth, args);
+}) as typeof nextAuth.auth;

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Plus, Search } from "lucide-react";
 import { CategoryMarks } from "@/components/communities/category-marks";
+import { BackToTop } from "@/components/communities/back-to-top";
 import { SectionFrame } from "@/components/dashboard/section-frame";
 import { COMUNIDADES_NOVA_HREF, communityHref, exploreHref } from "@/lib/communities/paths";
 import { COMMUNITY_CREATE_LIMIT } from "@/lib/communities/limits";
@@ -92,6 +93,7 @@ export function ExploreScreen({
           </ul>
         )}
       </SectionFrame>
+      <BackToTop />
     </div>
   );
 }

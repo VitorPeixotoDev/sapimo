@@ -4,21 +4,16 @@ import {
   normalizeDashboardNavSections,
   type DashboardNavSections,
 } from "@/lib/dashboard/nav-sections";
+import { getStoredNavSections } from "@/lib/onboarding";
 import { db } from "@/src/db";
 import { userPreferences } from "@/src/db/schema";
 
-export async function getDashboardNavSections(): Promise<DashboardNavSections> {
-  const session = await auth();
-  const userId = session?.user?.id;
-  if (!userId) return normalizeDashboardNavSections(null);
-
-  const [row] = await db
-    .select({ sections: userPreferences.dashboardNavSections })
-    .from(userPreferences)
-    .where(eq(userPreferences.userId, userId))
-    .limit(1);
-
-  return normalizeDashboardNavSections(row?.sections);
+export async function getDashboardNavSections(
+  userId?: string,
+): Promise<DashboardNavSections> {
+  const id = userId ?? (await auth())?.user?.id;
+  if (!id) return normalizeDashboardNavSections(null);
+  return normalizeDashboardNavSections(await getStoredNavSections(id));
 }
 
 export async function updateOwnedDashboardNavSections(sections: unknown) {

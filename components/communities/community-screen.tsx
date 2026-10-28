@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Lock, MessageSquare, Pin, Plus } from "lucide-react";
-import { AuthorLink } from "@/components/dashboard/author-link";
 import { CategoryMarks } from "@/components/communities/category-marks";
-import { MemberActions } from "@/components/communities/member-actions";
+import { BackToTop } from "@/components/communities/back-to-top";
+import { MemberList } from "@/components/communities/member-list";
 import { MembershipButton } from "@/components/communities/membership-button";
 import { isMember } from "@/lib/communities/access";
 import { editCommunityHref, newTopicHref, topicHref } from "@/lib/communities/paths";
@@ -10,7 +10,6 @@ import {
   formatCommunityDate,
   membersLabel,
   repliesLabel,
-  roleLabel,
 } from "@/lib/communities/text";
 import type {
   CommunityDetail,
@@ -35,7 +34,7 @@ export function CommunityScreen({
   const initial = community.name.slice(0, 1).toUpperCase() || "C";
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-4xl px-4 pb-10 md:px-0">
+    <div className="mx-auto w-full min-w-0 max-w-4xl overflow-x-clip px-4 pb-10 md:px-0">
       <header className="overflow-hidden rounded-[28px] border border-white/60 bg-white/75 shadow-sm shadow-black/5">
         <div className="relative z-0 h-40 bg-[linear-gradient(135deg,#e4dfd4_0%,#f7f4ee_55%,#d7cfc3_100%)] sm:h-52">
           {community.coverImage ? (
@@ -95,20 +94,20 @@ export function CommunityScreen({
         </div>
       </header>
 
-      <div className="mt-6 grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
-        <section>
-          <div className="flex items-end justify-between gap-3">
+      <div className="mt-6 grid w-full min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
+        <section className="min-w-0">
+          <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <h2 className="text-lg font-medium text-ink">Tópicos</h2>
             {joined ? (
               <Link
                 href={newTopicHref(community.slug)}
-                className="inline-flex h-11 items-center gap-2 rounded-2xl bg-ink px-4 text-sm font-medium text-paper"
+                className="inline-flex h-11 max-w-full shrink-0 items-center gap-2 rounded-2xl bg-ink px-4 text-sm font-medium text-paper"
               >
-                <Plus className="size-4" strokeWidth={1.8} />
+                <Plus className="size-4 shrink-0" strokeWidth={1.8} />
                 Novo tópico
               </Link>
             ) : (
-              <p className="text-sm text-ink/55">Participe para abrir um tópico.</p>
+              <p className="max-w-full text-sm text-ink/55">Participe para abrir um tópico.</p>
             )}
           </div>
 
@@ -123,7 +122,7 @@ export function CommunityScreen({
                   <Link
                     href={topicHref(community.slug, topic.id)}
                     className={cn(
-                      "flex gap-3 px-4 py-3.5 transition hover:bg-white",
+                      "flex min-w-0 gap-3 px-4 py-3.5 transition hover:bg-white",
                       topic.isPinned && "bg-[#f6f1e6]",
                     )}
                   >
@@ -137,7 +136,7 @@ export function CommunityScreen({
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-center gap-2">
+                      <span className="flex min-w-0 flex-wrap items-center gap-2">
                         {topic.isPinned ? (
                           <span className="text-[10px] font-medium tracking-[0.16em] text-ink/45 uppercase">
                             Fixado
@@ -148,7 +147,9 @@ export function CommunityScreen({
                             Trancado
                           </span>
                         ) : null}
-                        <span className="truncate text-sm font-medium text-ink">{topic.title}</span>
+                        <span className="min-w-0 basis-full break-words text-sm font-medium leading-snug text-ink">
+                          {topic.title}
+                        </span>
                       </span>
                       <span className="mt-1 block text-xs text-ink/50">
                         {topic.author.name} · {repliesLabel(topic.replyCount)} ·{" "}
@@ -167,28 +168,14 @@ export function CommunityScreen({
           ) : null}
         </section>
 
-        <aside className="h-fit rounded-[28px] border border-white/60 bg-white/75 p-4 shadow-sm shadow-black/5">
-          <h2 className="text-sm font-medium text-ink">Membros</h2>
-          <ul className="mt-3 space-y-3">
-            {members.map((member) => (
-              <li key={member.userId} className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <AuthorLink authorId={member.userId} name={member.name} image={member.image} />
-                  <span className="shrink-0 text-[11px] text-ink/45">{roleLabel(member.role)}</span>
-                </div>
-                {community.viewerRole === "owner" && member.role !== "owner" ? (
-                  <MemberActions slug={community.slug} userId={member.userId} role={member.role} />
-                ) : null}
-              </li>
-            ))}
-          </ul>
-          {community.memberCount > members.length ? (
-            <p className="mt-3 text-xs text-ink/45">
-              Mostrando {members.length} de {community.memberCount}.
-            </p>
-          ) : null}
-        </aside>
+        <MemberList
+          slug={community.slug}
+          viewerRole={community.viewerRole}
+          members={members}
+          memberCount={community.memberCount}
+        />
       </div>
+      <BackToTop />
     </div>
   );
 }

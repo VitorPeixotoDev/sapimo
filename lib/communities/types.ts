@@ -73,10 +73,14 @@ export type CommunityTopicDetail = {
 
 export type CommunityReplyView = {
   id: string;
+  parentId: string | null;
   content: string;
   createdAt: string;
   updatedAt: string;
+  likeCount: number;
+  likedByViewer: boolean;
   author: CommunityPerson;
+  replies: CommunityReplyView[];
 };
 
 export type ImageChange =

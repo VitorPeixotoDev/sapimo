@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ShoppingCart } from "lucide-react";
-import { auth } from "@/auth";
 import { DashboardSidebar } from "@/components/dashboard/dashboard-sidebar";
 import { MobileDashboardHeader } from "@/components/dashboard/mobile-dashboard-header";
 import { PaperScene } from "@/components/shell/paper-scene";
@@ -32,13 +31,14 @@ export async function DashboardShell({
   children: ReactNode;
 }) {
   const authorLayout = prefersAuthorLayout(preferences.primaryRole);
+  const userId = user.id;
   const [panelNotices, navSections] = await Promise.all([
     panelNoticesOverride !== undefined
       ? Promise.resolve(panelNoticesOverride)
-      : authorLayout
-        ? loadPanelNotices()
+      : authorLayout && userId
+        ? loadPanelNotices(userId)
         : Promise.resolve(0),
-    getDashboardNavSections(),
+    getDashboardNavSections(userId),
   ]);
   const hidesSidebarOnMobile =
     section === "biblioteca" ||
@@ -103,10 +103,7 @@ export async function DashboardShell({
   );
 }
 
-async function loadPanelNotices() {
-  const session = await auth();
-  const userId = session?.user?.id;
-  if (!userId) return 0;
+async function loadPanelNotices(userId: string) {
   const [comments, requests] = await Promise.all([
     countUnseenAuthorComments(userId),
     countPendingBetaReaderRequests(userId),

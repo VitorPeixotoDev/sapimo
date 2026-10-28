@@ -12,9 +12,11 @@ import {
   leaveCommunity as leaveCommunityRecord,
   removeMember as removeMemberRecord,
   searchCommunityCategories as searchCommunityCategoriesRecord,
+  searchCommunityMembers as searchCommunityMembersRecord,
   setMemberRole as setMemberRoleRecord,
   toggleLockTopic as toggleLockTopicRecord,
   togglePinTopic as togglePinTopicRecord,
+  toggleReplyLike as toggleReplyLikeRecord,
   updateCommunity as updateCommunityRecord,
   updateReply as updateReplyRecord,
   updateTopic as updateTopicRecord,
@@ -120,8 +122,18 @@ export async function deleteTopic(topicId: string) {
   return result;
 }
 
-export async function createReply(topicId: string, content: string) {
-  const result = await createReplyRecord(topicId, content);
+export async function createReply(
+  topicId: string,
+  content: string,
+  parentId: string | null = null,
+) {
+  const result = await createReplyRecord(topicId, content, parentId);
+  if (result.ok) refreshCommunity(result.slug, result.topicId);
+  return result;
+}
+
+export async function toggleReplyLike(replyId: string) {
+  const result = await toggleReplyLikeRecord(replyId);
   if (result.ok) refreshCommunity(result.slug, result.topicId);
   return result;
 }
@@ -148,4 +160,8 @@ export async function toggleLockTopic(topicId: string) {
   const result = await toggleLockTopicRecord(topicId);
   if (result.ok) refreshCommunity(result.slug, result.topicId);
   return result;
+}
+
+export async function searchCommunityMembers(slug: string, query: string) {
+  return searchCommunityMembersRecord(slug, query);
 }

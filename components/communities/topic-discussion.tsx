@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Lock, Pin } from "lucide-react";
+import { Heart, Loader2, Lock, Pin } from "lucide-react";
 import { AuthorLink } from "@/components/dashboard/author-link";
 import { canEditPost, canModerate, isMember } from "@/lib/communities/access";
 import { REPLY_CONTENT_MAX, TOPIC_CONTENT_MAX, TOPIC_TITLE_MAX } from "@/lib/communities/limits";
 import { communityHref } from "@/lib/communities/paths";
 import { formatCommunityDate, wasEdited } from "@/lib/communities/text";
+import { cn } from "@/lib/utils";
 import type {
   CommunityDetail,
   CommunityReplyView,
@@ -19,9 +20,12 @@ import {
   deleteTopic,
   toggleLockTopic,
   togglePinTopic,
+  toggleReplyLike,
   updateReply,
   updateTopic,
 } from "@/src/actions/communities";
+
+const REPLY_INDENT_CAP = 4;
 
 export function TopicDiscussion({
   viewerId,
@@ -42,9 +46,48 @@ export function TopicDiscussion({
   const [title, setTitle] = useState(topic.title);
   const [draft, setDraft] = useState("");
   const [reply, setReply] = useState("");
+  const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [nestedReply, setNestedReply] = useState("");
+  const [likes, setLikes] = useState<Record<string, { liked: boolean; count: number }>>({});
+
+  useEffect(() => {
+    setLikes({});
+  }, [replies]);
 
   const moderator = canModerate(community.viewerRole);
   const member = isMember(community.viewerRole);
+
+  function likeOf(item: CommunityReplyView) {
+    return likes[item.id] ?? { liked: item.likedByViewer, count: item.likeCount };
+  }
+
+  function like(item: CommunityReplyView) {
+    const current = likeOf(item);
+    const optimistic = {
+      liked: !current.liked,
+      count: Math.max(0, current.count + (current.liked ? -1 : 1)),
+    };
+    setLikes((map) => ({ ...map, [item.id]: optimistic }));
+    setPending(`like:${item.id}`);
+    setError(null);
+    void toggleReplyLike(item.id).then((result) => {
+      setPending(null);
+      if (!result.ok) {
+        setLikes((map) => {
+          const next = { ...map };
+          delete next[item.id];
+          return next;
+        });
+        setError(result.error);
+        return;
+      }
+      setLikes((map) => ({
+        ...map,
+        [item.id]: { liked: result.liked, count: result.likeCount },
+      }));
+      router.refresh();
+    });
+  }
 
   function run(
     key: string,
@@ -61,7 +104,11 @@ export function TopicDiscussion({
       }
       setEditing(null);
       setConfirmDelete(null);
-      if (key === "reply") setReply("");
+      if (key === "reply" || key.startsWith("reply:")) {
+        setReply("");
+        setNestedReply("");
+        setReplyTo(null);
+      }
       if (after === "leave") {
         router.push(communityHref(community.slug));
       }
@@ -94,7 +141,7 @@ export function TopicDiscussion({
                 className="mt-2 h-12 w-full rounded-2xl border border-ink/15 bg-white/80 px-4 text-lg text-ink outline-none"
               />
             ) : (
-              <h1 className="mt-2 text-2xl font-medium tracking-tight text-ink sm:text-3xl">
+              <h1 className="mt-2 text-2xl font-medium tracking-tight break-words text-ink sm:text-3xl">
                 {topic.title}
               </h1>
             )}
@@ -165,51 +212,47 @@ export function TopicDiscussion({
         ) : null}
       </article>
 
-      <section className="space-y-3">
-        {replies.map((item, index) => (
-          <article
+      <section className="min-w-0 space-y-3">
+        {replies.map((item) => (
+          <ReplyThread
             key={item.id}
-            className="rounded-[28px] border border-white/60 bg-white/70 p-5 shadow-sm shadow-black/5"
-          >
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="text-xs text-ink/35">#{index + 1}</span>
-              <AuthorLink authorId={item.author.id} name={item.author.name} image={item.author.image} />
-              <span className="text-xs text-ink/45">{formatCommunityDate(item.createdAt)}</span>
-              {wasEdited(item.createdAt, item.updatedAt) ? (
-                <span className="text-xs text-ink/40">editado</span>
-              ) : null}
-            </div>
-            {editing === item.id ? (
-              <textarea
-                value={draft}
-                maxLength={REPLY_CONTENT_MAX}
-                rows={5}
-                onChange={(event) => setDraft(event.target.value)}
-                className="mt-3 w-full rounded-2xl border border-ink/15 bg-white/80 px-4 py-3 text-sm leading-relaxed text-ink outline-none"
-              />
-            ) : (
-              <p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap text-ink/80">
-                {item.content}
-              </p>
-            )}
-            {canEditPost(community.viewerRole, item.author.id, viewerId) ? (
-              <PostControls
-                editing={editing === item.id}
-                confirming={confirmDelete === item.id}
-                pending={pending === item.id}
-                onEdit={() => {
-                  setEditing(item.id);
-                  setDraft(item.content);
-                  setConfirmDelete(null);
-                }}
-                onCancel={() => setEditing(null)}
-                onSave={() => run(item.id, updateReply(item.id, draft))}
-                onAskDelete={() => setConfirmDelete(item.id)}
-                onCancelDelete={() => setConfirmDelete(null)}
-                onDelete={() => run(item.id, deleteReply(item.id))}
-              />
-            ) : null}
-          </article>
+            item={item}
+            depth={0}
+            viewerId={viewerId}
+            community={community}
+            member={member}
+            locked={topic.isLocked}
+            editing={editing}
+            draft={draft}
+            confirmDelete={confirmDelete}
+            pending={pending}
+            replyTo={replyTo}
+            nestedReply={nestedReply}
+            likeOf={likeOf}
+            onLike={like}
+            onDraft={setDraft}
+            onEdit={(id, content) => {
+              setEditing(id);
+              setDraft(content);
+              setConfirmDelete(null);
+            }}
+            onCancelEdit={() => setEditing(null)}
+            onSave={(id) => run(id, updateReply(id, draft))}
+            onAskDelete={setConfirmDelete}
+            onCancelDelete={() => setConfirmDelete(null)}
+            onDelete={(id) => run(id, deleteReply(id))}
+            onStartReply={(id) => {
+              setReplyTo(id);
+              setNestedReply("");
+              setError(null);
+            }}
+            onCancelReply={() => {
+              setReplyTo(null);
+              setNestedReply("");
+            }}
+            onNestedReply={setNestedReply}
+            onPublishReply={(id) => run(`reply:${id}`, createReply(topic.id, nestedReply, id))}
+          />
         ))}
       </section>
 
@@ -222,11 +265,11 @@ export function TopicDiscussion({
           className="rounded-[28px] border border-white/60 bg-white/75 p-5 shadow-sm shadow-black/5"
           onSubmit={(event) => {
             event.preventDefault();
-            run("reply", createReply(topic.id, reply));
+            run("reply", createReply(topic.id, reply, null));
           }}
         >
           <label className="text-sm font-medium text-ink" htmlFor="topic-reply">
-            Responder
+            Responder ao tópico
           </label>
           <textarea
             id="topic-reply"
@@ -251,6 +294,223 @@ export function TopicDiscussion({
       )}
 
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
+    </div>
+  );
+}
+
+function ReplyThread({
+  item,
+  depth,
+  viewerId,
+  community,
+  member,
+  locked,
+  editing,
+  draft,
+  confirmDelete,
+  pending,
+  replyTo,
+  nestedReply,
+  likeOf,
+  onLike,
+  onDraft,
+  onEdit,
+  onCancelEdit,
+  onSave,
+  onAskDelete,
+  onCancelDelete,
+  onDelete,
+  onStartReply,
+  onCancelReply,
+  onNestedReply,
+  onPublishReply,
+}: {
+  item: CommunityReplyView;
+  depth: number;
+  viewerId: string;
+  community: CommunityDetail;
+  member: boolean;
+  locked: boolean;
+  editing: string | null;
+  draft: string;
+  confirmDelete: string | null;
+  pending: string | null;
+  replyTo: string | null;
+  nestedReply: string;
+  likeOf: (item: CommunityReplyView) => { liked: boolean; count: number };
+  onLike: (item: CommunityReplyView) => void;
+  onDraft: (value: string) => void;
+  onEdit: (id: string, content: string) => void;
+  onCancelEdit: () => void;
+  onSave: (id: string) => void;
+  onAskDelete: (id: string) => void;
+  onCancelDelete: () => void;
+  onDelete: (id: string) => void;
+  onStartReply: (id: string) => void;
+  onCancelReply: () => void;
+  onNestedReply: (value: string) => void;
+  onPublishReply: (id: string) => void;
+}) {
+  const like = likeOf(item);
+  const nested = depth > 0 && depth <= REPLY_INDENT_CAP;
+  const canEdit = canEditPost(community.viewerRole, item.author.id, viewerId);
+
+  return (
+    <div className={cn("min-w-0", nested && "ml-3 border-l border-ink/10 pl-3 sm:ml-4")}>
+      <article
+        className={cn(
+          "min-w-0 rounded-[28px] border border-white/60 bg-white/70 shadow-sm shadow-black/5",
+          depth === 0 ? "p-5" : "p-4",
+        )}
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <AuthorLink authorId={item.author.id} name={item.author.name} image={item.author.image} />
+          <span className="text-xs text-ink/45">{formatCommunityDate(item.createdAt)}</span>
+          {wasEdited(item.createdAt, item.updatedAt) ? (
+            <span className="text-xs text-ink/40">editado</span>
+          ) : null}
+        </div>
+        {editing === item.id ? (
+          <textarea
+            value={draft}
+            maxLength={REPLY_CONTENT_MAX}
+            rows={5}
+            onChange={(event) => onDraft(event.target.value)}
+            className="mt-3 w-full min-w-0 rounded-2xl border border-ink/15 bg-white/80 px-4 py-3 text-sm leading-relaxed text-ink outline-none"
+          />
+        ) : (
+          <p className="mt-3 text-sm leading-relaxed break-words whitespace-pre-wrap text-ink/80">
+            {item.content}
+          </p>
+        )}
+        <div className="mt-3 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+          {member ? (
+            <button
+              type="button"
+              aria-pressed={like.liked}
+              aria-label={like.liked ? "Descurtir" : "Curtir"}
+              disabled={pending !== null}
+              onClick={() => onLike(item)}
+              className={cn(
+                "inline-flex items-center gap-1.5 text-xs text-ink/55 disabled:opacity-40",
+                like.liked && "text-ink",
+              )}
+            >
+              {pending === `like:${item.id}` ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Heart className={cn("size-3.5", like.liked && "fill-current")} strokeWidth={1.7} />
+              )}
+              <span className="tabular-nums">{like.count}</span>
+            </button>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-xs text-ink/45">
+              <Heart className="size-3.5" strokeWidth={1.7} />
+              <span className="tabular-nums">{like.count}</span>
+            </span>
+          )}
+          {member && !locked ? (
+            replyTo === item.id ? (
+              <button type="button" onClick={onCancelReply} className="text-xs text-ink/55">
+                Cancelar
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onStartReply(item.id)}
+                className="text-xs font-medium text-ink/55"
+              >
+                Responder
+              </button>
+            )
+          ) : null}
+        </div>
+        {canEdit && confirmDelete === item.id && item.replies.length > 0 ? (
+          <p className="mt-3 text-xs text-ink/55">
+            Apagar também remove as respostas abaixo desta.
+          </p>
+        ) : null}
+        {canEdit ? (
+          <PostControls
+            editing={editing === item.id}
+            confirming={confirmDelete === item.id}
+            pending={pending === item.id}
+            onEdit={() => onEdit(item.id, item.content)}
+            onCancel={onCancelEdit}
+            onSave={() => onSave(item.id)}
+            onAskDelete={() => onAskDelete(item.id)}
+            onCancelDelete={onCancelDelete}
+            onDelete={() => onDelete(item.id)}
+          />
+        ) : null}
+        {replyTo === item.id ? (
+          <form
+            className="mt-3 min-w-0"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onPublishReply(item.id);
+            }}
+          >
+            <label className="sr-only" htmlFor={`reply-${item.id}`}>
+              Responder a {item.author.name}
+            </label>
+            <textarea
+              id={`reply-${item.id}`}
+              value={nestedReply}
+              maxLength={REPLY_CONTENT_MAX}
+              rows={3}
+              placeholder={`Responder a ${item.author.name}`}
+              onChange={(event) => onNestedReply(event.target.value)}
+              className="w-full min-w-0 rounded-2xl border border-ink/15 bg-white/80 px-4 py-3 text-sm leading-relaxed text-ink outline-none"
+            />
+            <button
+              type="submit"
+              disabled={pending !== null || nestedReply.trim().length < 1}
+              className="mt-2 inline-flex h-10 items-center rounded-2xl bg-ink px-4 text-sm font-medium text-paper disabled:opacity-40"
+            >
+              {pending === `reply:${item.id}` ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                "Enviar resposta"
+              )}
+            </button>
+          </form>
+        ) : null}
+      </article>
+      {item.replies.length > 0 ? (
+        <div className="mt-3 min-w-0 space-y-3">
+          {item.replies.map((child) => (
+            <ReplyThread
+              key={child.id}
+              item={child}
+              depth={depth + 1}
+              viewerId={viewerId}
+              community={community}
+              member={member}
+              locked={locked}
+              editing={editing}
+              draft={draft}
+              confirmDelete={confirmDelete}
+              pending={pending}
+              replyTo={replyTo}
+              nestedReply={nestedReply}
+              likeOf={likeOf}
+              onLike={onLike}
+              onDraft={onDraft}
+              onEdit={onEdit}
+              onCancelEdit={onCancelEdit}
+              onSave={onSave}
+              onAskDelete={onAskDelete}
+              onCancelDelete={onCancelDelete}
+              onDelete={onDelete}
+              onStartReply={onStartReply}
+              onCancelReply={onCancelReply}
+              onNestedReply={onNestedReply}
+              onPublishReply={onPublishReply}
+            />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
