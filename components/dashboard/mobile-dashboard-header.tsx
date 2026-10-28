@@ -18,10 +18,12 @@ export function MobileDashboardHeader({
   user,
   preferences,
   panelNotices = 0,
+  communityNotices = 0,
 }: {
   user: AuthUser;
   preferences: LiteraryPreferences;
   panelNotices?: number;
+  communityNotices?: number;
 }) {
   const pathname = usePathname();
   const onCart = matchesDashboardPath(pathname, CARRINHO_HREF);
@@ -34,6 +36,7 @@ export function MobileDashboardHeader({
             <MobileAreaMenu
               authorLayout={prefersAuthorLayout(preferences.primaryRole)}
               panelNotices={panelNotices}
+              communityNotices={communityNotices}
             />
             {onCart ? null : (
               <Link

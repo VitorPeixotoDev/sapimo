@@ -67,12 +67,14 @@ export function DashboardSidebar({
   preferences,
   section,
   panelNotices = 0,
+  communityNotices = 0,
   sections: initialSections,
 }: {
   user: AuthUser;
   preferences: LiteraryPreferences;
   section: DashboardChrome;
   panelNotices?: number;
+  communityNotices?: number;
   sections: DashboardNavSections;
 }) {
   const authorLayout = prefersAuthorLayout(preferences.primaryRole);
@@ -171,7 +173,15 @@ export function DashboardSidebar({
                   hint={item.hint}
                   icon={PRESENCE_ICONS[item.id]}
                   active={section === item.id}
-                  notices={item.id === "painel" ? panelNotices : 0}
+                  notices={
+                    item.id === "painel"
+                      ? panelNotices
+                      : item.id === "comunidade"
+                        ? communityNotices
+                        : 0
+                  }
+                  noticeArea={item.id === "comunidade" ? "nas Comunidades" : undefined}
+                  noticeNoun={item.id === "comunidade" ? "notificação" : undefined}
                 />
               ))}
             </div>
@@ -251,12 +261,20 @@ export function DashboardSidebar({
                             {directory.hint}
                           </span>
                         </span>
-                        <span
-                          className={cn(
-                            "ml-auto hidden h-1 w-6 rounded-full transition-colors md:block",
-                            directoryActive ? "bg-ink" : "bg-ink/20",
-                          )}
-                        />
+                        {directory.id === "comunidades" && communityNotices > 0 ? (
+                          <NoticeBadge
+                            count={communityNotices}
+                            area="nas Comunidades"
+                            noun="notificação"
+                          />
+                        ) : (
+                          <span
+                            className={cn(
+                              "ml-auto hidden h-1 w-6 rounded-full transition-colors md:block",
+                              directoryActive ? "bg-ink" : "bg-ink/20",
+                            )}
+                          />
+                        )}
                       </Link>
                     );
                   })}
@@ -333,6 +351,8 @@ function PresenceLink({
   icon: Icon,
   active = false,
   notices = 0,
+  noticeArea,
+  noticeNoun,
 }: {
   href: string;
   label: string;
@@ -340,6 +360,8 @@ function PresenceLink({
   icon: LucideIcon;
   active?: boolean;
   notices?: number;
+  noticeArea?: string;
+  noticeNoun?: "aviso" | "notificação";
 }) {
   return (
     <Link
@@ -360,7 +382,7 @@ function PresenceLink({
         </span>
       </span>
       {notices > 0 ? (
-        <NoticeBadge count={notices} />
+        <NoticeBadge count={notices} area={noticeArea} noun={noticeNoun} />
       ) : (
         <span
           className={cn(

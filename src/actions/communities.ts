@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { acknowledgeCommunityTopic as acknowledgeCommunityTopicRecord } from "@/lib/communities/notices";
 import {
   createCommunity as createCommunityRecord,
   createReply as createReplyRecord,
@@ -164,4 +165,10 @@ export async function toggleLockTopic(topicId: string) {
 
 export async function searchCommunityMembers(slug: string, query: string) {
   return searchCommunityMembersRecord(slug, query);
+}
+
+export async function acknowledgeCommunityTopic(topicId: string) {
+  const result = await acknowledgeCommunityTopicRecord(topicId);
+  if (result.ok) refreshCommunity(result.slug);
+  return result;
 }

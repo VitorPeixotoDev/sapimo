@@ -70,7 +70,7 @@ export function AuthorShop({ books: initialBooks }: { books: ShopBook[] }) {
                   onClick={() => setEditing(book)}
                   className="w-full text-left"
                 >
-                  <span className="relative block aspect-2/3 overflow-hidden rounded-2xl border border-white/70 bg-ink/5 shadow-sm shadow-black/5">
+                  <span className="relative block aspect-2/3 overflow-hidden rounded-md border border-white/70 bg-ink/5 shadow-sm shadow-black/5">
                     {book.hasCover ? (
                       <img
                         src={shopCoverSrc(book.id, book.updatedAt)}

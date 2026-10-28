@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { CategoryMarks } from "@/components/communities/category-marks";
+import { CommunityShareButton } from "@/components/communities/community-share-button";
 import { SectionFrame } from "@/components/dashboard/section-frame";
+import { NoticeBadge } from "@/components/dashboard/notice-badge";
 import { COMMUNITY_CREATE_LIMIT } from "@/lib/communities/limits";
 import { COMUNIDADES_NOVA_HREF, communityHref, editCommunityHref } from "@/lib/communities/paths";
 import { membersLabel, topicsLabel } from "@/lib/communities/text";
@@ -84,8 +86,15 @@ function OwnedCommunityRow({ community }: { community: OwnedCommunity }) {
               <h2 className="truncate text-lg font-medium tracking-tight text-ink">
                 {community.name}
               </h2>
-              <p className="mt-1 text-xs text-ink/45">
-                {membersLabel(community.memberCount)} · {topicsLabel(community.topicCount)}
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink/45">
+                <span>
+                  {membersLabel(community.memberCount)} · {topicsLabel(community.topicCount)}
+                </span>
+                <NoticeBadge
+                  count={community.noticeCount}
+                  area="nesta comunidade"
+                  noun="notificação"
+                />
               </p>
             </div>
           </div>
@@ -106,6 +115,12 @@ function OwnedCommunityRow({ community }: { community: OwnedCommunity }) {
             >
               Editar
             </Link>
+            <CommunityShareButton
+              slug={community.slug}
+              name={community.name}
+              description={community.description}
+              className="size-10"
+            />
           </div>
         </div>
       </div>

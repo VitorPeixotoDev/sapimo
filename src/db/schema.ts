@@ -794,6 +794,23 @@ export const communityReplyLikes = pgTable(
   ],
 );
 
+export const communityTopicReads = pgTable(
+  "communityTopicReads",
+  {
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    topicId: text("topicId")
+      .notNull()
+      .references(() => communityTopics.id, { onDelete: "cascade" }),
+    seenAt: timestamp("seenAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.topicId] }),
+    index("communityTopicReads_topicId_idx").on(table.topicId),
+  ],
+);
+
 export const communityCategories = pgTable(
   "communityCategories",
   {

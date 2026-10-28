@@ -7,12 +7,14 @@ import { AlignLeft } from "lucide-react";
 export function TastingSynopsisButton({
   bookTitle,
   synopsis,
+  publishedAt,
   open,
   onOpen,
   onClose,
 }: {
   bookTitle: string;
   synopsis: string;
+  publishedAt: string;
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -36,7 +38,12 @@ export function TastingSynopsisButton({
         <AlignLeft className="size-4" strokeWidth={1.6} />
       </button>
       {open ? (
-        <SynopsisModal bookTitle={bookTitle} synopsis={text} onClose={onClose} />
+        <SynopsisModal
+          bookTitle={bookTitle}
+          synopsis={text}
+          publishedAt={publishedAt}
+          onClose={onClose}
+        />
       ) : null}
     </>
   );
@@ -45,10 +52,12 @@ export function TastingSynopsisButton({
 function SynopsisModal({
   bookTitle,
   synopsis,
+  publishedAt,
   onClose,
 }: {
   bookTitle: string;
   synopsis: string;
+  publishedAt: string;
   onClose: () => void;
 }) {
   const titleId = useId();
@@ -86,6 +95,7 @@ function SynopsisModal({
         <h2 id={titleId} className="mt-2 text-xl font-medium tracking-tight text-ink">
           {bookTitle}
         </h2>
+        <p className="mt-2 text-sm text-ink/55">{formatTastingPublishedAt(publishedAt)}</p>
         <p className="mt-4 text-sm leading-relaxed text-ink/80">{synopsis}</p>
         <button
           type="button"
@@ -98,4 +108,11 @@ function SynopsisModal({
     </div>,
     document.body,
   );
+}
+
+function formatTastingPublishedAt(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Data de degustação indisponível.";
+  const formatted = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long" }).format(date);
+  return `Posto em degustação em ${formatted}.`;
 }

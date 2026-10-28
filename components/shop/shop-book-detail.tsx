@@ -48,7 +48,7 @@ export function ShopBookDetail({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-6 sm:px-8 sm:pb-8">
           <div className="grid gap-6 sm:grid-cols-[11rem_minmax(0,1fr)]">
-            <div className="aspect-2/3 overflow-hidden rounded-2xl bg-ink/5">
+            <div className="aspect-2/3 overflow-hidden rounded-md bg-ink/5">
               {book.hasCover ? (
                 <img
                   src={shopCoverSrc(book.id, book.updatedAt)}

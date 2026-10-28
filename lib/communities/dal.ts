@@ -54,6 +54,7 @@ import type {
   ImageChange,
   OwnedCommunity,
 } from "@/lib/communities/types";
+import { loadCommunityNoticeIndex } from "@/lib/communities/notices";
 import { requireDashboardViewer } from "@/lib/dashboard/viewer";
 import { db } from "@/src/db";
 import {
@@ -123,7 +124,10 @@ export async function listCommunities(
     .orderBy(desc(communities.createdAt))
     .limit(COMMUNITY_LIST_LIMIT);
 
-  const categoryMap = await categoriesByCommunity(rows.map((row) => row.id));
+  const [categoryMap, notices] = await Promise.all([
+    categoriesByCommunity(rows.map((row) => row.id)),
+    loadCommunityNoticeIndex(viewerId),
+  ]);
 
   return rows.map((row) => ({
     id: row.id,
@@ -133,6 +137,7 @@ export async function listCommunities(
     coverImage: row.coverImage,
     avatarImage: row.avatarImage,
     memberCount: Number(row.memberCount ?? 0),
+    noticeCount: notices.byCommunity.get(row.id) ?? 0,
     categories: categoryMap.get(row.id) ?? [],
   })) satisfies CommunityCard[];
 }
@@ -147,7 +152,7 @@ export async function getCommunityPage(slug: string, viewerId: string) {
 
   const [categories, topicPage, members] = await Promise.all([
     categoriesForCommunity(core.id),
-    listTopics(core.id),
+    listTopics(core.id, viewerId),
     listMembers(core.id),
   ]);
 
@@ -229,9 +234,10 @@ export async function listOwnedCommunities(userId: string): Promise<OwnedCommuni
   if (rows.length === 0) return [];
 
   const ids = rows.map((row) => row.id);
-  const [categoryMap, topicCounts] = await Promise.all([
+  const [categoryMap, topicCounts, notices] = await Promise.all([
     categoriesByCommunity(ids),
     topicCountsByCommunity(ids),
+    loadCommunityNoticeIndex(userId),
   ]);
 
   return rows.map((row) => ({
@@ -242,6 +248,7 @@ export async function listOwnedCommunities(userId: string): Promise<OwnedCommuni
     coverImage: row.coverImage,
     avatarImage: row.avatarImage,
     memberCount: Number(row.memberCount ?? 0),
+    noticeCount: notices.byCommunity.get(row.id) ?? 0,
     topicCount: topicCounts.get(row.id) ?? 0,
     categories: categoryMap.get(row.id) ?? [],
   }));
@@ -860,7 +867,7 @@ async function findBySlug(slug: string) {
   return row ?? null;
 }
 
-async function listTopics(communityId: string) {
+async function listTopics(communityId: string, viewerId: string) {
   const rows = await db
     .select({
       id: communityTopics.id,
@@ -886,8 +893,14 @@ async function listTopics(communityId: string) {
     .orderBy(desc(communityTopics.isPinned), desc(communityTopics.updatedAt))
     .limit(TOPIC_LIST_LIMIT + 1);
 
+  const notices = await loadCommunityNoticeIndex(viewerId);
+  const visible = rows.slice(0, TOPIC_LIST_LIMIT);
+
   return {
-    topics: rows.slice(0, TOPIC_LIST_LIMIT).map(toTopicItem),
+    topics: visible.map((row) => ({
+      ...toTopicItem(row),
+      noticeCount: notices.byTopic.get(row.id) ?? 0,
+    })),
     hasMoreTopics: rows.length > TOPIC_LIST_LIMIT,
   };
 }
@@ -1467,6 +1480,7 @@ function toTopicItem(row: {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     replyCount: Number(row.replyCount ?? 0),
+    noticeCount: 0,
     author: toPerson(row.authorId, row.authorName, row.authorImage, row.avatarUpdatedAt),
   };
 }

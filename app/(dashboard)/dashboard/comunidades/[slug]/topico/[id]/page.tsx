@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { CommunityBackLink } from "@/components/communities/back-link";
 import { BackToTop } from "@/components/communities/back-to-top";
 import { TopicDiscussion } from "@/components/communities/topic-discussion";
+import { TopicReadMarker } from "@/components/communities/topic-read-marker";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { getTopicPage, getTopicTitle } from "@/lib/communities/dal";
 import { isCommunityId, isCommunitySlug } from "@/lib/communities/limits";
@@ -37,6 +38,7 @@ export default async function TopicoPage({
         <div className="sticky top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] z-20 -mx-4 bg-paper/90 px-4 py-2 backdrop-blur-md md:static md:top-auto md:mx-0 md:bg-transparent md:px-0 md:py-0 md:backdrop-blur-none">
           <CommunityBackLink href={communityHref(slug)} label={page.community.name} />
         </div>
+        <TopicReadMarker topicId={page.topic.id} />
         <TopicDiscussion
           viewerId={viewer.userId}
           community={page.community}

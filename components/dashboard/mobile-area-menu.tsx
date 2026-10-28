@@ -61,9 +61,11 @@ const DIRECTORY_ICONS = {
 export function MobileAreaMenu({
   authorLayout = true,
   panelNotices = 0,
+  communityNotices = 0,
 }: {
   authorLayout?: boolean;
   panelNotices?: number;
+  communityNotices?: number;
 }) {
   const pathname = usePathname();
   const directoryId =
@@ -132,13 +134,21 @@ export function MobileAreaMenu({
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={toggle}
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink transition hover:bg-white/60"
+        className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink transition hover:bg-white/60"
       >
         {open ? (
           <X className="size-5" strokeWidth={1.6} />
         ) : (
           <Menu className="size-5" strokeWidth={1.6} />
         )}
+        {communityNotices > 0 ? (
+          <NoticeBadge
+            count={communityNotices}
+            area="nas Comunidades"
+            noun="notificação"
+            className="absolute top-1 right-1"
+          />
+        ) : null}
       </button>
       {open && menuBox
         ? createPortal(
@@ -152,6 +162,7 @@ export function MobileAreaMenu({
               presenceId={presenceId}
               directoryId={directoryId}
               panelNotices={panelNotices}
+              communityNotices={communityNotices}
               siteActive={matchesDashboardPath(pathname, SITE_HREF)}
               onClose={close}
             />,
@@ -172,6 +183,7 @@ function AreaMenu({
   presenceId,
   directoryId,
   panelNotices,
+  communityNotices,
   siteActive,
   onClose,
 }: {
@@ -184,6 +196,7 @@ function AreaMenu({
   presenceId: PresencePageId | null;
   directoryId: ReaderDirectoryId | null;
   panelNotices: number;
+  communityNotices: number;
   siteActive: boolean;
   onClose: () => void;
 }) {
@@ -248,7 +261,15 @@ function AreaMenu({
                     hint={item.hint}
                     icon={PRESENCE_ICONS[item.id]}
                     active={presenceId === item.id}
-                    notices={item.id === "painel" ? panelNotices : 0}
+                    notices={
+                      item.id === "painel"
+                        ? panelNotices
+                        : item.id === "comunidade"
+                          ? communityNotices
+                          : 0
+                    }
+                    noticeArea={item.id === "comunidade" ? "nas Comunidades" : undefined}
+                    noticeNoun={item.id === "comunidade" ? "notificação" : undefined}
                     onClose={onClose}
                   />
                 </li>
@@ -281,6 +302,9 @@ function AreaMenu({
                 hint={item.hint}
                 icon={DIRECTORY_ICONS[item.id]}
                 active={directoryId === item.id}
+                notices={item.id === "comunidades" ? communityNotices : 0}
+                noticeArea={item.id === "comunidades" ? "nas Comunidades" : undefined}
+                noticeNoun={item.id === "comunidades" ? "notificação" : undefined}
                 onClose={onClose}
               />
             </li>
@@ -298,6 +322,8 @@ function AreaLink({
   icon: Icon,
   active,
   notices = 0,
+  noticeArea,
+  noticeNoun,
   onClose,
 }: {
   href: string;
@@ -306,6 +332,8 @@ function AreaLink({
   icon: LucideIcon;
   active: boolean;
   notices?: number;
+  noticeArea?: string;
+  noticeNoun?: "aviso" | "notificação";
   onClose: () => void;
 }) {
   return (
@@ -325,7 +353,7 @@ function AreaLink({
         <span className="block text-[11px] text-ink/50">{hint}</span>
       </span>
       {notices > 0 ? (
-        <NoticeBadge count={notices} />
+        <NoticeBadge count={notices} area={noticeArea} noun={noticeNoun} />
       ) : (
         <span
           className={cn(

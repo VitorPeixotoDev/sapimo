@@ -16,13 +16,7 @@ export function MembershipButton({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (role === "owner") {
-    return (
-      <p className="max-w-40 text-right text-sm leading-snug text-ink/55 sm:max-w-none">
-        Você criou esta comunidade.
-      </p>
-    );
-  }
+  if (role === "owner") return null;
 
   const joined = role !== null;
 

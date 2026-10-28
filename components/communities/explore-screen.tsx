@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Plus, Search } from "lucide-react";
 import { CategoryMarks } from "@/components/communities/category-marks";
 import { BackToTop } from "@/components/communities/back-to-top";
+import { CommunityShareButton } from "@/components/communities/community-share-button";
+import { NoticeBadge } from "@/components/dashboard/notice-badge";
 import { SectionFrame } from "@/components/dashboard/section-frame";
 import { COMUNIDADES_NOVA_HREF, communityHref, exploreHref } from "@/lib/communities/paths";
 import { COMMUNITY_CREATE_LIMIT } from "@/lib/communities/limits";
@@ -125,38 +127,53 @@ function CommunityCardView({ community }: { community: CommunityCard }) {
   const initial = community.name.slice(0, 1).toUpperCase() || "C";
 
   return (
-    <Link
-      href={communityHref(community.slug)}
-      className="block overflow-hidden rounded-[28px] border border-white/60 bg-white/75 shadow-sm shadow-black/5 transition hover:bg-white"
-    >
-      <div className="relative z-0 h-28 bg-[linear-gradient(135deg,#e4dfd4_0%,#f7f4ee_55%,#d7cfc3_100%)]">
-        {community.coverImage ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={community.coverImage} alt="" className="size-full object-cover" />
-        ) : null}
-      </div>
-      <div className="px-4 pb-4">
-        <div className="relative z-10 -mt-6">
-          {community.avatarImage ? (
+    <div className="relative">
+      <Link
+        href={communityHref(community.slug)}
+        className="block overflow-hidden rounded-[28px] border border-white/60 bg-white/75 shadow-sm shadow-black/5 transition hover:bg-white"
+      >
+        <div className="relative z-0 h-28 bg-[linear-gradient(135deg,#e4dfd4_0%,#f7f4ee_55%,#d7cfc3_100%)]">
+          {community.coverImage ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={community.avatarImage}
-              alt=""
-              className="size-12 rounded-full border-2 border-white bg-white object-cover shadow-sm"
-            />
-          ) : (
-            <span className="flex size-12 items-center justify-center rounded-full border-2 border-white bg-[#f3efe6] text-lg font-medium text-ink shadow-sm">
-              {initial}
-            </span>
-          )}
+            <img src={community.coverImage} alt="" className="size-full object-cover" />
+          ) : null}
         </div>
-        <h2 className="mt-3 truncate text-base font-medium text-ink">{community.name}</h2>
-        <p className="mt-1 line-clamp-2 min-h-10 text-sm leading-relaxed text-ink/60">
-          {community.description || "Sem descrição."}
-        </p>
-        <CategoryMarks categories={community.categories} />
-        <p className="mt-3 text-xs text-ink/45">{membersLabel(community.memberCount)}</p>
-      </div>
-    </Link>
+        <div className="px-4 pb-4">
+          <div className="relative z-10 -mt-6">
+            {community.avatarImage ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={community.avatarImage}
+                alt=""
+                className="size-12 rounded-full border-2 border-white bg-white object-cover shadow-sm"
+              />
+            ) : (
+              <span className="flex size-12 items-center justify-center rounded-full border-2 border-white bg-[#f3efe6] text-lg font-medium text-ink shadow-sm">
+                {initial}
+              </span>
+            )}
+          </div>
+          <h2 className="mt-3 truncate text-base font-medium text-ink">{community.name}</h2>
+          <p className="mt-1 line-clamp-2 min-h-10 text-sm leading-relaxed text-ink/60">
+            {community.description || "Sem descrição."}
+          </p>
+          <CategoryMarks categories={community.categories} />
+          <div className="mt-3 flex items-center gap-2 pr-12">
+            <p className="text-xs text-ink/45">{membersLabel(community.memberCount)}</p>
+            <NoticeBadge
+              count={community.noticeCount}
+              area="nesta comunidade"
+              noun="notificação"
+            />
+          </div>
+        </div>
+      </Link>
+      <CommunityShareButton
+        slug={community.slug}
+        name={community.name}
+        description={community.description}
+        className="absolute right-3 bottom-3 size-9 bg-white"
+      />
+    </div>
   );
 }
