@@ -9,6 +9,10 @@ import { TastingReader } from "@/components/dashboard/tasting-reader";
 import { tastingFormLabel } from "@/lib/tasting/categorize";
 import { MAX_TASTING_WORDS } from "@/lib/tasting/constants";
 import { bookThumbSrc } from "@/lib/tasting/covers";
+import {
+  markTastingOpenedInSession,
+  useTastingIsNew,
+} from "@/lib/tasting/opened-session";
 import type { TastingListItem } from "@/lib/tasting/types";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +42,10 @@ export function TastingShelf({
   const [openId, setOpenId] = useState<string | null>(null);
   const [synopsisId, setSynopsisId] = useState<string | null>(null);
   const closeSynopsis = useCallback(() => setSynopsisId(null), []);
+  const openChapter = useCallback((chapterId: string) => {
+    markTastingOpenedInSession(chapterId);
+    setOpenId(chapterId);
+  }, []);
   const description =
     subtitle ??
     `Capítulos inteiros liberados pelos autores, até ${MAX_TASTING_WORDS.toLocaleString("pt-BR")} palavras. Abertos para qualquer pessoa da SAPIMO.`;
@@ -112,63 +120,13 @@ export function TastingShelf({
                 key={item.chapterId}
                 className={layout === "grid" ? "min-w-0" : "w-40 shrink-0 snap-start"}
               >
-                <article className="flex h-full flex-col gap-2">
-                  <header className="min-w-0">
-                    <AuthorLink
-                      authorId={item.authorId}
-                      name={item.authorName}
-                      image={item.authorImage}
-                    />
-                  </header>
-                  <div className="relative aspect-2/3 overflow-hidden rounded-r-xl rounded-l-md bg-ink shadow-lg shadow-black/20">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={bookThumbSrc(item.chapterId)}
-                      alt=""
-                      className="absolute inset-0 size-full object-cover"
-                    />
-                    <span
-                      aria-hidden
-                      className="pointer-events-none absolute inset-y-0 left-0 w-1.5 bg-ink/25"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setOpenId(item.chapterId)}
-                      className="absolute inset-0 z-0"
-                      aria-label={`Abrir degustação de ${item.bookTitle}`}
-                    />
-                    <div className="absolute top-2 left-2 z-10">
-                      <TastingSynopsisButton
-                        bookTitle={item.bookTitle}
-                        synopsis={item.synopsis}
-                        open={synopsisId === item.chapterId}
-                        onOpen={() => setSynopsisId(item.chapterId)}
-                        onClose={closeSynopsis}
-                      />
-                    </div>
-                    <div className="absolute top-2 right-2 z-10">
-                      <LibrarySaveButton
-                        chapterId={item.chapterId}
-                        saved={item.saved}
-                        tone="cover"
-                      />
-                    </div>
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-2 pl-3">
-                      <div className="rounded-md bg-ink/90 px-2.5 py-2 text-paper shadow-sm shadow-black/20">
-                        <p className="text-[10px] font-medium tracking-[0.18em] text-paper/70 uppercase">
-                          {tastingFormLabel(item.templateId)}
-                        </p>
-                        <p className="mt-1 line-clamp-3 text-[13px] leading-snug font-medium tracking-tight">
-                          {item.bookTitle}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                  <TastingBookActions
-                    item={item}
-                    onOpen={() => setOpenId(item.chapterId)}
-                  />
-                </article>
+                <TastingThumb
+                  item={item}
+                  synopsisOpen={synopsisId === item.chapterId}
+                  onOpenSynopsis={() => setSynopsisId(item.chapterId)}
+                  onCloseSynopsis={closeSynopsis}
+                  onOpen={() => openChapter(item.chapterId)}
+                />
               </li>
             ))}
           </ul>
@@ -183,5 +141,88 @@ export function TastingShelf({
         />
       ) : null}
     </>
+  );
+}
+
+function TastingThumb({
+  item,
+  synopsisOpen,
+  onOpenSynopsis,
+  onCloseSynopsis,
+  onOpen,
+}: {
+  item: TastingListItem;
+  synopsisOpen: boolean;
+  onOpenSynopsis: () => void;
+  onCloseSynopsis: () => void;
+  onOpen: () => void;
+}) {
+  const isNew = useTastingIsNew(item.chapterId);
+
+  return (
+    <article className="flex h-full flex-col gap-2">
+      <header className="min-w-0">
+        <AuthorLink
+          authorId={item.authorId}
+          name={item.authorName}
+          image={item.authorImage}
+        />
+      </header>
+      <div className="relative aspect-2/3 overflow-hidden rounded-r-xl rounded-l-md bg-ink shadow-lg shadow-black/20">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={bookThumbSrc(item.chapterId)}
+          alt=""
+          className="absolute inset-0 size-full object-cover"
+        />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 left-0 w-1.5 bg-ink/25"
+        />
+        <button
+          type="button"
+          onClick={onOpen}
+          className="absolute inset-0 z-0"
+          aria-label={
+            isNew
+              ? `Abrir degustação de ${item.bookTitle}, novo`
+              : `Abrir degustação de ${item.bookTitle}`
+          }
+        />
+        {isNew ? (
+          <span className="pointer-events-none absolute top-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-paper px-2 py-0.5 text-[10px] font-medium tracking-[0.16em] text-ink uppercase shadow-md shadow-black/25">
+            Novo
+          </span>
+        ) : null}
+        <div className="absolute top-2 left-2 z-10">
+          <TastingSynopsisButton
+            bookTitle={item.bookTitle}
+            synopsis={item.synopsis}
+            publishedAt={item.createdAt}
+            open={synopsisOpen}
+            onOpen={onOpenSynopsis}
+            onClose={onCloseSynopsis}
+          />
+        </div>
+        <div className="absolute top-2 right-2 z-10">
+          <LibrarySaveButton
+            chapterId={item.chapterId}
+            saved={item.saved}
+            tone="cover"
+          />
+        </div>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-2 pl-3">
+          <div className="rounded-md bg-ink/90 px-2.5 py-2 text-paper shadow-sm shadow-black/20">
+            <p className="text-[10px] font-medium tracking-[0.18em] text-paper/70 uppercase">
+              {tastingFormLabel(item.templateId)}
+            </p>
+            <p className="mt-1 line-clamp-3 text-[13px] leading-snug font-medium tracking-tight">
+              {item.bookTitle}
+            </p>
+          </div>
+        </div>
+      </div>
+      <TastingBookActions item={item} onOpen={onOpen} />
+    </article>
   );
 }

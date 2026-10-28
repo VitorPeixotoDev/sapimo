@@ -20,6 +20,7 @@ export type CommunityCard = {
   coverImage: string | null;
   avatarImage: string | null;
   memberCount: number;
+  noticeCount: number;
   categories: CommunityCategoryRef[];
 };
 
@@ -49,6 +50,7 @@ export type CommunityTopicItem = {
   createdAt: string;
   updatedAt: string;
   replyCount: number;
+  noticeCount: number;
   author: CommunityPerson;
 };
 

@@ -14,7 +14,6 @@ import { StructureSkeleton } from "@/lib/editor/structure-skeleton-extension";
 import { TextCursor } from "@/lib/editor/text-cursor";
 import { SuggestionDock } from "@/components/editor/suggestion-dock";
 import { TastingContextDialog } from "@/components/editor/tasting-context-dialog";
-import { selectedDocument } from "@/lib/editor/selection-slice";
 import { ArrowLeft, Bold, Italic, Monitor, Type } from "lucide-react";
 import { DrawerStatusMenu } from "@/components/editor/drawer-status-menu";
 import { SaveStateLabel, type SaveState } from "@/components/editor/editor-status-bar";
@@ -34,6 +33,17 @@ import { readLocalDraft } from "@/lib/documents/draft-storage";
 import type { DocumentStatus } from "@/lib/documents/status";
 import { EMPTY_DOCUMENT_CONTENT } from "@/lib/documents/types";
 import { stripInvalidAnnotationMarksFromJSON } from "@/lib/editor/annotation";
+import {
+  holdReadingPlace,
+  readRememberedReadingPlace,
+  restoreReadingPlace,
+  usePersistReadingPlace,
+} from "@/lib/editor/reading-place";
+import { seedDocumentWorkspace } from "@/lib/documents/workspace-store";
+import type { DocumentWorkspace } from "@/lib/documents/workspace";
+import { findDocumentNode } from "@/lib/manuscript";
+import { MAX_TASTING_WORDS } from "@/lib/tasting/constants";
+import { truncateJsonContent } from "@/lib/tasting/content";
 import { addDailyWords, countManuscriptWords } from "@/lib/writing-activity";
 import type { ManuscriptNode } from "@/lib/manuscript/types";
 import { updateOwnedDocument } from "@/src/actions/documents";
@@ -43,11 +53,14 @@ export function MobileWritingEditor({
   documentId,
   initialTitle,
   initialStatus,
+  initialWorkspace,
 }: {
   documentId: string;
   initialTitle: string;
   initialStatus: DocumentStatus;
+  initialWorkspace?: DocumentWorkspace;
 }) {
+  seedDocumentWorkspace(documentId, initialWorkspace);
   const {
     nodes,
     activeNodeId,
@@ -81,6 +94,16 @@ export function MobileWritingEditor({
   useEffect(() => {
     activeNodeIdRef.current = activeNodeId;
   }, [activeNodeId]);
+
+  const placeBootRef = useRef(false);
+  useEffect(() => {
+    if (placeBootRef.current) return;
+    placeBootRef.current = true;
+    const place = readRememberedReadingPlace(documentId);
+    if (!place || place.chapterId === activeNodeIdRef.current) return;
+    if (!findDocumentNode(nodesRef.current, place.chapterId)) return;
+    selectNode(place.chapterId);
+  }, [documentId, selectNode]);
 
   useEffect(() => {
     nodesRef.current = nodes;
@@ -137,6 +160,8 @@ export function MobileWritingEditor({
     },
   });
 
+  usePersistReadingPlace(documentId, activeNodeId, editor);
+
   useEffect(() => {
     if (!editor) return;
     return registerContentSource(() => editor.getJSON());
@@ -159,9 +184,11 @@ export function MobileWritingEditor({
 
     function applyContent(content: JSONContent, dirty = false) {
       if (cancelled || instance.isDestroyed) return;
+      holdReadingPlace(documentId);
       instance.commands.setContent(stripInvalidAnnotationMarksFromJSON(content), {
         emitUpdate: false,
       });
+      restoreReadingPlace(instance, documentId, activeNodeId);
       rememberChapterContent(
         activeNodeId,
         instance.getJSON(),
@@ -253,7 +280,10 @@ export function MobileWritingEditor({
         />
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div
+        data-editor-scroll
+        className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+      >
         <div className="flex gap-3 rounded-3xl border border-white/50 bg-white/70 p-4 shadow-sm shadow-black/5">
           <Monitor className="mt-0.5 size-4 shrink-0 text-ink/55" strokeWidth={1.6} />
           <p className="text-sm leading-relaxed text-ink/70">
@@ -288,7 +318,7 @@ export function MobileWritingEditor({
           </p>
         )}
 
-        <div className="mt-3 flex items-center gap-1">
+        <div className="mt-3 flex flex-wrap items-center gap-1">
           <FormatButton
             label="Negrito"
             active={marks?.bold ?? false}
@@ -314,25 +344,25 @@ export function MobileWritingEditor({
             type="button"
             onClick={() => {
               if (!editor || editor.isDestroyed) return;
-              const content = selectedDocument(editor);
-              if (!content) {
+              const full = editor.getJSON();
+              if (countWords(extractCountableText(full)) <= 0) {
                 setTastingPassage({
                   content: null,
-                  blocked: "Selecione um trecho com texto.",
+                  blocked: "Este capítulo ainda não tem texto.",
                 });
                 return;
               }
-              const words = countWords(extractCountableText(content));
-              if (words <= 0) {
+              const slice = truncateJsonContent(full, MAX_TASTING_WORDS);
+              if (slice.wordCount <= 0) {
                 setTastingPassage({
                   content: null,
-                  blocked: "Selecione um trecho com texto.",
+                  blocked: "Este capítulo ainda não tem texto.",
                 });
                 return;
               }
-              setTastingPassage({ content, words });
+              setTastingPassage({ content: slice.content, words: slice.wordCount });
             }}
-            className="inline-flex h-11 items-center rounded-2xl px-3 text-sm font-medium text-ink/75"
+            className="inline-flex h-11 items-center rounded-2xl bg-ink px-4 text-sm font-medium text-paper shadow-lg shadow-black/15"
           >
             Degustação
           </button>

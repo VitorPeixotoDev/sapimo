@@ -1,5 +1,5 @@
-import { NavigationSkeleton } from "@/components/shell/navigation-skeleton";
+import { CommunityRouteSkeleton } from "@/components/communities/route-skeleton";
 
 export default function ComunidadesLoading() {
-  return <NavigationSkeleton variant="dashboard" />;
+  return <CommunityRouteSkeleton />;
 }

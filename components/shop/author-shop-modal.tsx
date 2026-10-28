@@ -102,13 +102,13 @@ export function AuthorShopModal({
             <ul className="flex flex-col gap-3">
               {books.map((book) => (
                 <li key={book.id}>
-                  <article className="flex items-center gap-3 rounded-2xl border border-ink/10 bg-white/70 p-2">
+                  <article className="flex items-center gap-3 rounded-lg border border-ink/10 bg-white/70 p-2">
                     <button
                       type="button"
                       onClick={() => setSelected(book)}
                       className="flex min-w-0 flex-1 items-center gap-3 text-left"
                     >
-                      <span className="block aspect-2/3 w-14 shrink-0 overflow-hidden rounded-xl bg-ink/5">
+                      <span className="block aspect-2/3 w-14 shrink-0 overflow-hidden rounded-md bg-ink/5">
                         {book.hasCover ? (
                           <img
                             src={shopCoverSrc(book.id, book.updatedAt)}

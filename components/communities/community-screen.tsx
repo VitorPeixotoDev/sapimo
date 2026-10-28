@@ -2,8 +2,10 @@ import Link from "next/link";
 import { Lock, MessageSquare, Pin, Plus } from "lucide-react";
 import { CategoryMarks } from "@/components/communities/category-marks";
 import { BackToTop } from "@/components/communities/back-to-top";
+import { CommunityShareButton } from "@/components/communities/community-share-button";
 import { MemberList } from "@/components/communities/member-list";
 import { MembershipButton } from "@/components/communities/membership-button";
+import { NoticeBadge } from "@/components/dashboard/notice-badge";
 import { isMember } from "@/lib/communities/access";
 import { editCommunityHref, newTopicHref, topicHref } from "@/lib/communities/paths";
 import {
@@ -32,6 +34,14 @@ export function CommunityScreen({
 }) {
   const joined = isMember(community.viewerRole);
   const initial = community.name.slice(0, 1).toUpperCase() || "C";
+  const share = (
+    <CommunityShareButton
+      slug={community.slug}
+      name={community.name}
+      description={community.description}
+      className="size-10 shadow-none"
+    />
+  );
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-4xl overflow-x-clip px-4 pb-10 md:px-0">
@@ -60,32 +70,45 @@ export function CommunityScreen({
                 {initial}
               </span>
             )}
-            <MembershipButton slug={community.slug} role={community.viewerRole} />
+            {community.viewerRole === "owner" ? null : (
+              <MembershipButton slug={community.slug} role={community.viewerRole} />
+            )}
           </div>
-          <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
-                Comunidade
-              </p>
-              <h1 className="mt-1 text-3xl font-medium tracking-tight break-words text-ink">{community.name}</h1>
+          <div className="mt-4">
+            <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
+              Comunidade
+            </p>
+            <div className="mt-1 flex items-start justify-between gap-3">
+              <h1 className="min-w-0 text-3xl font-medium tracking-tight break-words text-ink">
+                {community.name}
+              </h1>
+              {community.viewerRole === "owner" ? null : share}
             </div>
-            {community.viewerRole === "owner" ? (
-              <div className="flex shrink-0 items-center gap-4">
-                <Link
-                  href={COMUNIDADE_HREF}
-                  className="text-sm text-ink/60 underline-offset-4 hover:underline"
-                >
-                  Suas comunidades
-                </Link>
-                <Link
-                  href={editCommunityHref(community.slug)}
-                  className="text-sm text-ink/60 underline-offset-4 hover:underline"
-                >
-                  Editar
-                </Link>
-              </div>
-            ) : null}
           </div>
+          {community.viewerRole === "owner" ? (
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <p className="min-w-0 text-sm leading-relaxed text-ink/60">
+                Você criou esta comunidade.
+              </p>
+              {share}
+            </div>
+          ) : null}
+          {community.viewerRole === "owner" ? (
+            <div className="mt-3 flex items-center gap-4">
+              <Link
+                href={COMUNIDADE_HREF}
+                className="text-sm text-ink/60 underline-offset-4 hover:underline"
+              >
+                Suas comunidades
+              </Link>
+              <Link
+                href={editCommunityHref(community.slug)}
+                className="text-sm text-ink/60 underline-offset-4 hover:underline"
+              >
+                Editar
+              </Link>
+            </div>
+          ) : null}
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink/70">
             {community.description || "Este espaço ainda não tem uma descrição."}
           </p>
@@ -156,6 +179,11 @@ export function CommunityScreen({
                         {formatCommunityDate(topic.updatedAt)}
                       </span>
                     </span>
+                    <NoticeBadge
+                      count={topic.noticeCount}
+                      area="neste tópico"
+                      noun="notificação"
+                    />
                   </Link>
                 </li>
               ))}

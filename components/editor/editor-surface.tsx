@@ -39,6 +39,7 @@ export function EditorSurface({
         documentId={document.id}
         initialTitle={document.title}
         initialStatus={document.status}
+        initialWorkspace={document.workspace}
       />
     );
   }

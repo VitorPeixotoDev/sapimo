@@ -6,6 +6,7 @@ import { ImagePlus, Loader2, X } from "lucide-react";
 import { compressSiteImage } from "@/lib/author-site/compress-site-image";
 import { ClubBanner, type ClubBannerState } from "@/components/club/club-banner";
 import { ClubPost, PostCharacterCount } from "@/components/club/club-post";
+import { BackToTop } from "@/components/communities/back-to-top";
 import { authorProfileHref } from "@/lib/authors/paths";
 import { CLUB_POST_MAX } from "@/lib/club/limits";
 import type { ClubPageData, ClubPostView } from "@/lib/club/types";
@@ -134,6 +135,7 @@ export function ClubScreen({
             onSaved={setBanner}
           />
           {feed}
+          <BackToTop />
         </>
       ) : (
         <CreateClub defaultName={defaultName} />

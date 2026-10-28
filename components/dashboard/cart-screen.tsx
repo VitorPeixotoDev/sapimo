@@ -175,13 +175,13 @@ export function CartScreen({
           <ul className="mt-8 flex max-w-lg flex-col gap-3 md:hidden">
             {visible.map((book) => (
               <li key={book.id}>
-                <article className="flex items-center gap-3 rounded-2xl border border-ink/10 bg-white/70 p-2">
+                <article className="flex items-center gap-3 rounded-lg border border-ink/10 bg-white/70 p-2">
                   <button
                     type="button"
                     onClick={() => setSelected(book)}
                     className="flex min-w-0 flex-1 items-center gap-3 text-left"
                   >
-                    <span className="block aspect-2/3 w-14 shrink-0 overflow-hidden rounded-xl bg-ink/5">
+                    <span className="block aspect-2/3 w-14 shrink-0 overflow-hidden rounded-md bg-ink/5">
                       {book.hasCover ? (
                         <img
                           src={shopCoverSrc(book.id, book.updatedAt)}
@@ -255,7 +255,7 @@ function DesktopBookCard({
   return (
     <article className="group relative">
       <button type="button" onClick={onOpen} className="w-full text-left">
-        <span className="relative block aspect-2/3 overflow-hidden rounded-2xl border border-white/70 bg-ink/5 shadow-sm shadow-black/5">
+        <span className="relative block aspect-2/3 overflow-hidden rounded-md border border-white/70 bg-ink/5 shadow-sm shadow-black/5">
           {book.hasCover ? (
             <img
               src={shopCoverSrc(book.id, book.updatedAt)}

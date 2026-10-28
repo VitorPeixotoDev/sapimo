@@ -183,11 +183,11 @@ export function WorkspaceToolbar() {
   return (
     <>
       <div
-        className="pointer-events-none sticky top-4 z-30 h-0"
+        className="pointer-events-none sticky top-4 z-50 h-0"
         data-preserve-editor-focus
       >
         {toolbarVisible ? null : (
-          <div ref={menuRef} className="pointer-events-auto ml-3 flex items-start gap-2">
+          <div ref={menuRef} className="pointer-events-auto relative ml-3 w-max">
             <button
               type="button"
               aria-label={menuOpen ? "Fechar modos do editor" : "Abrir modos do editor"}
@@ -201,10 +201,10 @@ export function WorkspaceToolbar() {
             <div
               id={menuId}
               className={cn(
-                "origin-left transition-all duration-200",
+                "absolute top-0 left-12 origin-left transition-all duration-200",
                 menuOpen
                   ? "translate-x-0 scale-100 opacity-100"
-                  : "pointer-events-none -translate-x-2 scale-95 opacity-0",
+                  : "pointer-events-none invisible",
               )}
             >
               <ModeButtons orientation="col" onSelect={() => setMenuOpen(false)} />

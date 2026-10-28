@@ -62,7 +62,8 @@ export function FindReplaceBar({
   return (
     <div
       data-preserve-editor-focus
-      className="pointer-events-auto sticky top-16 z-30 mx-auto mt-3 w-[min(100%-2rem,34rem)] rounded-3xl border border-white/50 bg-white/80 p-2 shadow-sm shadow-black/5 backdrop-blur-md"
+      data-allow-editor-blur
+      className="pointer-events-auto sticky top-16 z-[70] mx-auto mt-3 w-[min(100%-2rem,34rem)] rounded-3xl border border-white/50 bg-white/80 p-2 shadow-sm shadow-black/5 backdrop-blur-md"
     >
       <div className="flex items-center gap-1.5">
         <input
@@ -103,7 +104,18 @@ export function FindReplaceBar({
         >
           Substituir
         </button>
-        <IconButton label="Fechar" onClick={onClose}>
+        <IconButton
+          label="Fechar"
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+          }}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+        >
           <X className="size-4" />
         </IconButton>
       </div>
@@ -171,10 +183,12 @@ export function FindReplaceBar({
 function IconButton({
   label,
   onClick,
+  onPointerDown,
   children,
 }: {
   label: string;
-  onClick: () => void;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onPointerDown?: (event: React.PointerEvent<HTMLButtonElement>) => void;
   children: React.ReactNode;
 }) {
   return (
@@ -182,6 +196,7 @@ function IconButton({
       type="button"
       aria-label={label}
       title={label}
+      onPointerDown={onPointerDown}
       onClick={onClick}
       className="inline-flex size-9 items-center justify-center rounded-2xl text-ink/70 transition hover:bg-white/80 hover:text-ink"
     >

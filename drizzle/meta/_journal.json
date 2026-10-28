@@ -246,6 +246,20 @@
       "when": 1793209968558,
       "tag": "0034_community_reply_threads",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1793222584567,
+      "tag": "0035_lean_captain_britain",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1793222700000,
+      "tag": "0036_community_topic_reads_pending",
+      "breakpoints": true
     }
   ]
 }

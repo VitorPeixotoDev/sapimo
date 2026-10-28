@@ -6,6 +6,7 @@ import { MobileDashboardHeader } from "@/components/dashboard/mobile-dashboard-h
 import { PaperScene } from "@/components/shell/paper-scene";
 import type { AuthUser } from "@/lib/auth/types";
 import { countPendingBetaReaderRequests } from "@/lib/beta-reader/dal";
+import { countCommunityNotices } from "@/lib/communities/notices";
 import { countUnseenAuthorComments } from "@/lib/dashboard/author-panel";
 import { getDashboardNavSections } from "@/lib/dashboard/nav-preference";
 import { DASHBOARD_SCROLL } from "@/lib/navigation/place";
@@ -32,12 +33,13 @@ export async function DashboardShell({
 }) {
   const authorLayout = prefersAuthorLayout(preferences.primaryRole);
   const userId = user.id;
-  const [panelNotices, navSections] = await Promise.all([
+  const [panelNotices, communityNotices, navSections] = await Promise.all([
     panelNoticesOverride !== undefined
       ? Promise.resolve(panelNoticesOverride)
       : authorLayout && userId
         ? loadPanelNotices(userId)
         : Promise.resolve(0),
+    userId ? countCommunityNotices(userId) : Promise.resolve(0),
     getDashboardNavSections(userId),
   ]);
   const hidesSidebarOnMobile =
@@ -65,6 +67,7 @@ export async function DashboardShell({
           preferences={preferences}
           section={section}
           panelNotices={panelNotices}
+          communityNotices={communityNotices}
           sections={navSections}
         />
         <div
@@ -85,6 +88,7 @@ export async function DashboardShell({
               user={user}
               preferences={preferences}
               panelNotices={panelNotices}
+              communityNotices={communityNotices}
             />
           )}
           {children}

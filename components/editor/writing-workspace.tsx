@@ -11,6 +11,7 @@ import { EditorContextMenu } from "@/components/editor/editor-context-menu";
 import { useEditorChrome } from "@/components/editor/editor-shell";
 import { EditorBubbleMenu } from "@/components/editor/editor-bubble-menu";
 import { FindReplaceBar } from "@/components/editor/find-replace-bar";
+import { WriteSeekButton } from "@/components/editor/write-seek-button";
 import { LexiconDialog } from "@/components/editor/lexicon-dialog";
 import { useManuscript } from "@/components/editor/manuscript-provider";
 import { PublisherExportBar } from "@/components/editor/publisher-export-bar";
@@ -69,6 +70,12 @@ import { WriterClipboard } from "@/lib/editor/clipboard-extension";
 import { WriterKeymap } from "@/lib/editor/writer-keymap";
 import { FormatPainter } from "@/lib/editor/format-painter-extension";
 import { FindReplace, setFindDecorations } from "@/lib/editor/find-replace-extension";
+import {
+  holdReadingPlace,
+  readRememberedReadingPlace,
+  restoreReadingPlace,
+  usePersistReadingPlace,
+} from "@/lib/editor/reading-place";
 import {
   collectFindMatches,
   nextFindIndex,
@@ -133,6 +140,7 @@ export function WritingWorkspace({
     activeNodeId,
     activeDocument,
     documentTitle,
+    selectNode,
     saveActiveContent,
     applyChapterContents,
     registerContentSource,
@@ -202,6 +210,16 @@ export function WritingWorkspace({
   useEffect(() => {
     activeNodeIdRef.current = activeNodeId;
   }, [activeNodeId]);
+
+  const placeBootRef = useRef(false);
+  useEffect(() => {
+    if (placeBootRef.current) return;
+    placeBootRef.current = true;
+    const place = readRememberedReadingPlace(docId);
+    if (!place || place.chapterId === activeNodeIdRef.current) return;
+    if (!findDocumentNode(nodesRef.current, place.chapterId)) return;
+    selectNode(place.chapterId);
+  }, [docId, selectNode]);
 
   const queueChapterSaveRef = useRef(queueChapterSave);
   const scheduleCloudSaveRef = useRef(scheduleCloudSave);
@@ -277,6 +295,8 @@ export function WritingWorkspace({
     },
     [docId],
   );
+
+  usePersistReadingPlace(docId, activeNodeId, editor);
 
   const snapshot = useEditorState({
     editor,
@@ -355,6 +375,24 @@ export function WritingWorkspace({
     });
   }, [editor, findOpen, findQuery, findMatchCase, findWholeWord, countableText]);
 
+  const seekText = useCallback(
+    (query: string) => {
+      const trimmed = query.trim();
+      if (!trimmed) return;
+      setFindQuery(trimmed);
+      setFindIndex(0);
+      setReplaceOpen(false);
+      setFindOpen(true);
+      if (!editor || editor.isDestroyed) return;
+      const match = collectFindMatches(editor.state.doc, trimmed, {
+        caseSensitive: findMatchCase,
+        wholeWord: findWholeWord,
+      })[0];
+      if (match) selectFindMatch(editor, match);
+    },
+    [editor, findMatchCase, findWholeWord],
+  );
+
   const goToPage = useCallback(
     (page: number) => {
       const next = Math.min(Math.max(1, page), Math.max(1, pageCount));
@@ -405,10 +443,13 @@ export function WritingWorkspace({
 
     function applyContent(content: JSONContent, dirty = false) {
       if (cancelled || instance.isDestroyed) return;
+      holdReadingPlace(docId);
       instance.commands.setContent(stripInvalidAnnotationMarksFromJSON(content), {
         emitUpdate: false,
       });
+      const restored = restoreReadingPlace(instance, docId, activeNodeId);
       if (
+        !restored &&
         instance.state.selection.empty &&
         (instance.state.selection.from === 0 ||
           !instance.state.selection.$from.parent.isTextblock)
@@ -718,7 +759,7 @@ export function WritingWorkspace({
 
       {mode === "publisher" ? (
         <div
-          className="sticky top-4 z-40 flex justify-end px-4 pb-1"
+          className="sticky top-4 z-30 mr-4 mb-1 ml-auto w-fit"
           data-preserve-editor-focus
         >
           <PublisherExportBar
@@ -904,6 +945,15 @@ export function WritingWorkspace({
             zoom={zoom}
           />
         </div>
+      ) : null}
+
+      {mode === "write" ? (
+        <WriteSeekButton
+          currentPage={currentPage}
+          pageCount={pageCount}
+          onFindText={seekText}
+          onGoToPage={goToPage}
+        />
       ) : null}
 
       {mode === "settings" ? (

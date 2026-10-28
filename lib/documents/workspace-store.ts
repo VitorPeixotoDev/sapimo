@@ -3,7 +3,9 @@
 import {
   DEFAULT_DOCUMENT_WORKSPACE,
   sanitizeDocumentWorkspace,
+  sanitizeReadingPlace,
   type DocumentWorkspace,
+  type ReadingPlace,
 } from "@/lib/documents/workspace";
 import { updateDocumentWorkspace } from "@/src/actions/documents";
 
@@ -117,11 +119,44 @@ export function patchDocumentWorkspace(
     pageSetup: patch.pageSetup
       ? { ...current.pageSetup, ...patch.pageSetup }
       : current.pageSetup,
+    readingPlace:
+      patch.readingPlace === undefined ? current.readingPlace : patch.readingPlace,
   });
   cache.set(documentId, next);
   schedulePersist(documentId, next);
   notify(documentId);
   return next;
+}
+
+const READING_PLACE_PREFIX = "sapimo:reading-place:";
+
+export function rememberReadingPlace(documentId: string, place: ReadingPlace) {
+  const safe = sanitizeReadingPlace(place);
+  if (!safe) return;
+  const current = getDocumentWorkspace(documentId);
+  const next = sanitizeDocumentWorkspace({ ...current, readingPlace: safe });
+  cache.set(documentId, next);
+  schedulePersist(documentId, next);
+  try {
+    localStorage.setItem(`${READING_PLACE_PREFIX}${documentId}`, JSON.stringify(safe));
+  } catch {
+    // The server copy still lands on the next flush.
+  }
+}
+
+export function readRememberedReadingPlace(documentId: string): ReadingPlace | null {
+  const remote = getDocumentWorkspace(documentId).readingPlace;
+  let local: ReadingPlace | null = null;
+  try {
+    local = sanitizeReadingPlace(
+      JSON.parse(localStorage.getItem(`${READING_PLACE_PREFIX}${documentId}`) ?? "null"),
+    );
+  } catch {
+    local = null;
+  }
+  if (!local) return remote;
+  if (!remote) return local;
+  return local.at >= remote.at ? local : remote;
 }
 
 export function flushDocumentWorkspace(documentId: string) {
