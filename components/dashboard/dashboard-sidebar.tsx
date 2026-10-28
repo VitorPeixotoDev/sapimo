@@ -18,6 +18,7 @@ import {
   type BibliotecaAnchor,
 } from "@/components/dashboard/biblioteca-section-nav";
 import { NoticeBadge } from "@/components/dashboard/notice-badge";
+import { DesktopInstallControl } from "@/components/pwa/desktop-install-control";
 import { ProfileEditor } from "@/components/dashboard/profile-editor";
 import type { AuthUser } from "@/lib/auth/types";
 import { buildLibraryShelf } from "@/lib/dashboard/library";
@@ -265,6 +266,7 @@ export function DashboardSidebar({
           );
         })}
       </nav>
+      <DesktopInstallControl />
     </aside>
   );
 }

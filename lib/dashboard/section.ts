@@ -38,7 +38,7 @@ export const PRESENCE_NAV = [
     id: "comunidade",
     href: COMUNIDADE_HREF,
     label: "Comunidade",
-    hint: "Entre autores",
+    hint: "Suas comunidades",
   },
 ] as const;
 
@@ -55,7 +55,7 @@ export const READER_DIRECTORIES = [
     id: "comunidades",
     href: COMUNIDADES_HREF,
     label: "Comunidades",
-    hint: "As comunidades",
+    hint: "Fóruns de idéias",
   },
 ] as const;
 

@@ -225,6 +225,20 @@
       "when": 1793130133400,
       "tag": "0031_tasting_beta_audience",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1793199530150,
+      "tag": "0032_forum_communities",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1793201442364,
+      "tag": "0033_community_categories",
+      "breakpoints": true
     }
   ]
 }

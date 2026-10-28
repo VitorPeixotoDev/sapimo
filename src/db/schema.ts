@@ -651,3 +651,155 @@ export const authorShopChannels = pgTable(
     uniqueIndex("authorShopChannels_bookId_kind_idx").on(table.bookId, table.kind),
   ],
 );
+
+export const communityMemberRoles = ["owner", "moderator", "member"] as const;
+export type CommunityMemberRole = (typeof communityMemberRoles)[number];
+
+export const communities = pgTable(
+  "communities",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    name: varchar("name", { length: 80 }).notNull(),
+    slug: varchar("slug", { length: 80 }).notNull(),
+    description: text("description").notNull().default(""),
+    coverImage: text("coverImage"),
+    avatarImage: text("avatarImage"),
+    creatorId: text("creatorId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("communities_slug_idx").on(table.slug),
+    index("communities_createdAt_idx").on(table.createdAt),
+  ],
+);
+
+export const communityCovers = pgTable("communityCovers", {
+  communityId: text("communityId")
+    .primaryKey()
+    .references(() => communities.id, { onDelete: "cascade" }),
+  bytes: bytea("bytes").notNull(),
+  mime: varchar("mime", { length: 32 }).notNull(),
+  updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const communityAvatars = pgTable("communityAvatars", {
+  communityId: text("communityId")
+    .primaryKey()
+    .references(() => communities.id, { onDelete: "cascade" }),
+  bytes: bytea("bytes").notNull(),
+  mime: varchar("mime", { length: 32 }).notNull(),
+  updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const communityMembers = pgTable(
+  "communityMembers",
+  {
+    communityId: text("communityId")
+      .notNull()
+      .references(() => communities.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: varchar("role", {
+      length: 16,
+      enum: communityMemberRoles,
+    })
+      .notNull()
+      .default("member"),
+    joinedAt: timestamp("joinedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.communityId, table.userId] }),
+    index("communityMembers_userId_idx").on(table.userId),
+  ],
+);
+
+export const communityTopics = pgTable(
+  "communityTopics",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    communityId: text("communityId")
+      .notNull()
+      .references(() => communities.id, { onDelete: "cascade" }),
+    authorId: text("authorId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 160 }).notNull(),
+    content: text("content").notNull(),
+    isPinned: boolean("isPinned").notNull().default(false),
+    isLocked: boolean("isLocked").notNull().default(false),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("communityTopics_communityId_idx").on(table.communityId),
+    index("communityTopics_communityId_pinned_updated_idx").on(
+      table.communityId,
+      table.isPinned,
+      table.updatedAt,
+    ),
+  ],
+);
+
+export const communityReplies = pgTable(
+  "communityReplies",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    topicId: text("topicId")
+      .notNull()
+      .references(() => communityTopics.id, { onDelete: "cascade" }),
+    authorId: text("authorId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    content: text("content").notNull(),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("communityReplies_topicId_idx").on(table.topicId),
+    index("communityReplies_topicId_createdAt_idx").on(
+      table.topicId,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const communityCategories = pgTable(
+  "communityCategories",
+  {
+    id: text("id").primaryKey(),
+    label: varchar("label", { length: 60 }).notNull(),
+    labelKey: varchar("labelKey", { length: 80 }).notNull(),
+    group: varchar("group", { length: 40 }).notNull(),
+    sort: integer("sort").notNull().default(1000),
+    createdBy: text("createdBy").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("communityCategories_labelKey_idx").on(table.labelKey)],
+);
+
+export const communityCategoryLinks = pgTable(
+  "communityCategoryLinks",
+  {
+    communityId: text("communityId")
+      .notNull()
+      .references(() => communities.id, { onDelete: "cascade" }),
+    categoryId: text("categoryId")
+      .notNull()
+      .references(() => communityCategories.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.communityId, table.categoryId] }),
+    index("communityCategoryLinks_categoryId_idx").on(table.categoryId),
+  ],
+);

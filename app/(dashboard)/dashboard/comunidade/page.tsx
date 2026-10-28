@@ -1,30 +1,23 @@
-import { CommunityCreate } from "@/components/community/community-create";
-import { CommunityView } from "@/components/community/community-view";
+import { ManageScreen } from "@/components/communities/manage-screen";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
-import { getAuthorCommunity } from "@/lib/community/dal";
-import { defaultCommunityName } from "@/lib/community/text";
+import { listOwnedCommunities } from "@/lib/communities/dal";
+import { COMMUNITY_CREATE_LIMIT } from "@/lib/communities/limits";
 import { requireAuthorWorkspace } from "@/lib/dashboard/viewer";
 
 export const metadata = {
-  title: "Comunidade · SAPIMO",
+  title: "Suas comunidades · SAPIMO",
 };
 
 export default async function ComunidadePage() {
   const viewer = await requireAuthorWorkspace();
-  const community = await getAuthorCommunity(viewer.userId);
+  const communities = await listOwnedCommunities(viewer.userId);
 
   return (
     <DashboardShell user={viewer.user} preferences={viewer.preferences} section="comunidade">
-      <div className="mx-auto w-full max-w-2xl px-4 py-6 md:px-0 md:py-0">
-        {community ? (
-          <CommunityView
-            name={community.name}
-            authorName={viewer.user.name?.trim() || "Autor"}
-          />
-        ) : (
-          <CommunityCreate defaultName={defaultCommunityName(viewer.user.name)} />
-        )}
-      </div>
+      <ManageScreen
+        communities={communities}
+        canCreate={communities.length < COMMUNITY_CREATE_LIMIT}
+      />
     </DashboardShell>
   );
 }
