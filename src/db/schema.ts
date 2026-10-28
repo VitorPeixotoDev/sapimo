@@ -760,6 +760,9 @@ export const communityReplies = pgTable(
     authorId: text("authorId")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    parentId: text("parentId").references((): AnyPgColumn => communityReplies.id, {
+      onDelete: "cascade",
+    }),
     content: text("content").notNull(),
     createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
     updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
@@ -770,6 +773,24 @@ export const communityReplies = pgTable(
       table.topicId,
       table.createdAt,
     ),
+    index("communityReplies_parentId_idx").on(table.parentId),
+  ],
+);
+
+export const communityReplyLikes = pgTable(
+  "communityReplyLikes",
+  {
+    replyId: text("replyId")
+      .notNull()
+      .references(() => communityReplies.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.replyId, table.userId] }),
+    index("communityReplyLikes_userId_idx").on(table.userId),
   ],
 );
 

@@ -23,7 +23,10 @@ export async function requireDashboardViewer(): Promise<DashboardViewer> {
     redirect("/login");
   }
 
-  const preferences = await getLiteraryPreferences(session.user.id);
+  const [preferences, image] = await Promise.all([
+    getLiteraryPreferences(session.user.id),
+    resolveUserImage(session.user.id, session.user.image),
+  ]);
 
   if (!preferences) {
     redirect("/onboarding");
@@ -32,8 +35,6 @@ export async function requireDashboardViewer(): Promise<DashboardViewer> {
   if (prefersAuthorLayout(preferences.primaryRole)) {
     void countUnseenAuthorComments(session.user.id).catch(() => undefined);
   }
-
-  const image = await resolveUserImage(session.user.id, session.user.image);
 
   return {
     userId: session.user.id,

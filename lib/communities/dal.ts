@@ -64,6 +64,7 @@ import {
   communityCovers,
   communityMembers,
   communityReplies,
+  communityReplyLikes,
   communityTopics,
   userAvatars,
   users,
@@ -100,13 +101,11 @@ export async function listCommunities(
   }
 
   if (filter === "minhas") {
-    const mine = await db
-      .select({ id: communityMembers.communityId })
-      .from(communityMembers)
-      .where(eq(communityMembers.userId, viewerId));
-    const ids = mine.map((row) => row.id);
-    if (ids.length === 0) return [];
-    filters.push(inArray(communities.id, ids));
+    filters.push(sql`exists (
+      select 1 from "communityMembers"
+      where "communityMembers"."communityId" = ${communities.id}
+        and "communityMembers"."userId" = ${viewerId}
+    )`);
   }
 
   const rows = await db
@@ -117,12 +116,10 @@ export async function listCommunities(
       description: communities.description,
       coverImage: communities.coverImage,
       avatarImage: communities.avatarImage,
-      memberCount: sql<number>`count(${communityMembers.userId})::int`,
+      memberCount: memberCountSql(),
     })
     .from(communities)
-    .leftJoin(communityMembers, eq(communityMembers.communityId, communities.id))
     .where(filters.length > 0 ? and(...filters) : undefined)
-    .groupBy(communities.id)
     .orderBy(desc(communities.createdAt))
     .limit(COMMUNITY_LIST_LIMIT);
 
@@ -145,16 +142,17 @@ export async function getCommunity(slug: string, viewerId: string) {
 }
 
 export async function getCommunityPage(slug: string, viewerId: string) {
-  const community = await loadCommunity(slug, viewerId);
-  if (!community) return null;
+  const core = await findCommunityCore(slug, viewerId);
+  if (!core) return null;
 
-  const [topicPage, members] = await Promise.all([
-    listTopics(community.id),
-    listMembers(community.id),
+  const [categories, topicPage, members] = await Promise.all([
+    categoriesForCommunity(core.id),
+    listTopics(core.id),
+    listMembers(core.id),
   ]);
 
   return {
-    community,
+    community: toCommunityDetail(core, categories),
     topics: topicPage.topics,
     hasMoreTopics: topicPage.hasMoreTopics,
     members,
@@ -164,14 +162,17 @@ export async function getCommunityPage(slug: string, viewerId: string) {
 export async function getTopicPage(slug: string, topicId: string, viewerId: string) {
   if (!isCommunitySlug(slug) || !isCommunityId(topicId)) return null;
 
-  const community = await loadCommunity(slug, viewerId);
-  if (!community) return null;
+  const core = await findCommunityCore(slug, viewerId);
+  if (!core) return null;
 
-  const topic = await loadTopic(topicId, community.id);
+  const [categories, topic, replies] = await Promise.all([
+    categoriesForCommunity(core.id),
+    loadTopic(topicId, core.id),
+    listReplies(topicId, viewerId),
+  ]);
   if (!topic) return null;
 
-  const replies = await listReplies(topic.id);
-  return { community, topic, replies };
+  return { community: toCommunityDetail(core, categories), topic, replies };
 }
 
 export async function getCommunityCover(communityId: string) {
@@ -219,12 +220,10 @@ export async function listOwnedCommunities(userId: string): Promise<OwnedCommuni
       description: communities.description,
       coverImage: communities.coverImage,
       avatarImage: communities.avatarImage,
-      memberCount: sql<number>`count(${communityMembers.userId})::int`,
+      memberCount: memberCountSql(),
     })
     .from(communities)
-    .leftJoin(communityMembers, eq(communityMembers.communityId, communities.id))
     .where(eq(communities.creatorId, userId))
-    .groupBy(communities.id)
     .orderBy(desc(communities.createdAt));
 
   if (rows.length === 0) return [];
@@ -604,6 +603,7 @@ export async function deleteTopic(
 export async function createReply(
   topicId: string,
   content: string,
+  parentId: string | null = null,
 ): Promise<CommunityResult<{ slug: string; topicId: string }>> {
   const viewer = await requireDashboardViewer();
   const topic = await findTopic(topicId);
@@ -613,6 +613,15 @@ export async function createReply(
   const role = await membership(topic.communityId, viewer.userId);
   if (!role) return { ok: false, error: "Entre na comunidade para responder." };
 
+  const parent = parentId?.trim() || null;
+  if (parent) {
+    if (!isCommunityId(parent)) return { ok: false, error: "Resposta não encontrada." };
+    const target = await findReply(parent);
+    if (!target || target.topicId !== topic.id) {
+      return { ok: false, error: "Resposta não encontrada." };
+    }
+  }
+
   const normalized = normalizeReplyContent(content);
   const contentError = replyContentError(normalized);
   if (contentError) return { ok: false, error: contentError };
@@ -620,6 +629,7 @@ export async function createReply(
   const now = new Date();
   await db.insert(communityReplies).values({
     topicId: topic.id,
+    parentId: parent,
     authorId: viewer.userId,
     content: normalized,
     createdAt: now,
@@ -675,6 +685,56 @@ export async function deleteReply(
   return { ok: true, slug: reply.slug, topicId: reply.topicId };
 }
 
+export async function toggleReplyLike(
+  replyId: string,
+): Promise<CommunityResult<{ slug: string; topicId: string; liked: boolean; likeCount: number }>> {
+  const viewer = await requireDashboardViewer();
+  const reply = await findReply(replyId);
+  if (!reply) return { ok: false, error: "Resposta não encontrada." };
+
+  const role = await membership(reply.communityId, viewer.userId);
+  if (!role) return { ok: false, error: "Entre na comunidade para curtir." };
+
+  const [existing] = await db
+    .select({ replyId: communityReplyLikes.replyId })
+    .from(communityReplyLikes)
+    .where(
+      and(
+        eq(communityReplyLikes.replyId, reply.id),
+        eq(communityReplyLikes.userId, viewer.userId),
+      ),
+    )
+    .limit(1);
+
+  if (existing) {
+    await db
+      .delete(communityReplyLikes)
+      .where(
+        and(
+          eq(communityReplyLikes.replyId, reply.id),
+          eq(communityReplyLikes.userId, viewer.userId),
+        ),
+      );
+  } else {
+    await db
+      .insert(communityReplyLikes)
+      .values({
+        replyId: reply.id,
+        userId: viewer.userId,
+      })
+      .onConflictDoNothing();
+  }
+
+  const likeCount = await countReplyLikes(reply.id);
+  return {
+    ok: true,
+    slug: reply.slug,
+    topicId: reply.topicId,
+    liked: !existing,
+    likeCount,
+  };
+}
+
 export async function togglePinTopic(
   topicId: string,
 ): Promise<CommunityResult<{ slug: string; topicId: string; isPinned: boolean }>> {
@@ -718,15 +778,46 @@ export async function toggleLockTopic(
 }
 
 async function loadCommunity(slug: string, viewerId: string): Promise<CommunityDetail | null> {
-  const row = await findBySlug(slug);
-  if (!row) return null;
+  const core = await findCommunityCore(slug, viewerId);
+  if (!core) return null;
+  return toCommunityDetail(core, await categoriesForCommunity(core.id));
+}
 
-  const [role, memberCount, categories] = await Promise.all([
-    membership(row.id, viewerId),
-    countMembers(row.id),
-    categoriesForCommunity(row.id),
-  ]);
+async function findCommunityCore(slug: string, viewerId: string) {
+  if (!isCommunitySlug(slug) || RESERVED_COMMUNITY_SLUGS.has(slug)) return null;
+  const [row] = await db
+    .select({
+      id: communities.id,
+      name: communities.name,
+      slug: communities.slug,
+      description: communities.description,
+      coverImage: communities.coverImage,
+      avatarImage: communities.avatarImage,
+      creatorId: communities.creatorId,
+      createdAt: communities.createdAt,
+      viewerRole: sql<string | null>`(
+        select "communityMembers"."role"
+        from "communityMembers"
+        where "communityMembers"."communityId" = ${communities.id}
+          and "communityMembers"."userId" = ${viewerId}
+        limit 1
+      )`,
+      memberCount: memberCountSql(),
+    })
+    .from(communities)
+    .where(eq(communities.slug, slug))
+    .limit(1);
+  return row ?? null;
+}
 
+function toCommunityDetail(
+  row: NonNullable<Awaited<ReturnType<typeof findCommunityCore>>>,
+  categories: CommunityCategoryRef[],
+): CommunityDetail {
+  const viewerRole =
+    row.viewerRole === "owner" || row.viewerRole === "moderator" || row.viewerRole === "member"
+      ? row.viewerRole
+      : null;
   return {
     id: row.id,
     name: row.name,
@@ -735,11 +826,19 @@ async function loadCommunity(slug: string, viewerId: string): Promise<CommunityD
     coverImage: row.coverImage,
     avatarImage: row.avatarImage,
     creatorId: row.creatorId,
-    memberCount,
-    viewerRole: role,
+    memberCount: Number(row.memberCount ?? 0),
+    viewerRole,
     createdAt: row.createdAt.toISOString(),
     categories,
   };
+}
+
+function memberCountSql() {
+  return sql<number>`(
+    select count(*)::int
+    from "communityMembers"
+    where "communityMembers"."communityId" = ${communities.id}
+  )`;
 }
 
 async function findBySlug(slug: string) {
@@ -774,20 +873,16 @@ async function listTopics(communityId: string) {
       authorName: users.name,
       authorImage: users.image,
       avatarUpdatedAt: userAvatars.updatedAt,
-      replyCount: sql<number>`count(${communityReplies.id})::int`,
+      replyCount: sql<number>`(
+        select count(*)::int
+        from "communityReplies"
+        where "communityReplies"."topicId" = ${communityTopics.id}
+      )`,
     })
     .from(communityTopics)
     .innerJoin(users, eq(users.id, communityTopics.authorId))
     .leftJoin(userAvatars, eq(userAvatars.userId, users.id))
-    .leftJoin(communityReplies, eq(communityReplies.topicId, communityTopics.id))
     .where(eq(communityTopics.communityId, communityId))
-    .groupBy(
-      communityTopics.id,
-      users.id,
-      users.name,
-      users.image,
-      userAvatars.updatedAt,
-    )
     .orderBy(desc(communityTopics.isPinned), desc(communityTopics.updatedAt))
     .limit(TOPIC_LIST_LIMIT + 1);
 
@@ -797,7 +892,11 @@ async function listTopics(communityId: string) {
   };
 }
 
-async function listMembers(communityId: string) {
+async function listMembers(communityId: string, query = "") {
+  const term = query.replace(/\s+/g, " ").trim().slice(0, 80);
+  const filters = [eq(communityMembers.communityId, communityId)];
+  if (term) filters.push(ilike(users.name, likeContains(term)));
+
   const rows = await db
     .select({
       userId: users.id,
@@ -810,7 +909,7 @@ async function listMembers(communityId: string) {
     .from(communityMembers)
     .innerJoin(users, eq(users.id, communityMembers.userId))
     .leftJoin(userAvatars, eq(userAvatars.userId, users.id))
-    .where(eq(communityMembers.communityId, communityId))
+    .where(and(...filters))
     .orderBy(
       sql`case ${communityMembers.role} when 'owner' then 0 when 'moderator' then 1 else 2 end`,
       asc(communityMembers.joinedAt),
@@ -826,6 +925,19 @@ async function listMembers(communityId: string) {
       joinedAt: row.joinedAt.toISOString(),
     }),
   );
+}
+
+export async function searchCommunityMembers(
+  slug: string,
+  query: string,
+): Promise<CommunityResult<{ members: CommunityMemberView[] }>> {
+  await requireDashboardViewer();
+  if (!isCommunitySlug(slug)) return { ok: false, error: "Comunidade não encontrada." };
+
+  const community = await findBySlug(slug);
+  if (!community) return { ok: false, error: "Comunidade não encontrada." };
+
+  return { ok: true, members: await listMembers(community.id, query) };
 }
 
 async function loadTopic(
@@ -865,10 +977,30 @@ async function loadTopic(
   };
 }
 
-async function listReplies(topicId: string) {
+async function listReplies(topicId: string, viewerId: string) {
+  const likes = db
+    .select({
+      replyId: communityReplyLikes.replyId,
+      likeCount: sql<number>`count(*)::int`.as("like_count"),
+      likedByViewer: sql<boolean>`bool_or(${communityReplyLikes.userId} = ${viewerId})`.as(
+        "liked_by_viewer",
+      ),
+    })
+    .from(communityReplyLikes)
+    .where(
+      sql`${communityReplyLikes.replyId} in (
+        select "communityReplies"."id"
+        from "communityReplies"
+        where "communityReplies"."topicId" = ${topicId}
+      )`,
+    )
+    .groupBy(communityReplyLikes.replyId)
+    .as("reply_likes");
+
   const rows = await db
     .select({
       id: communityReplies.id,
+      parentId: communityReplies.parentId,
       content: communityReplies.content,
       createdAt: communityReplies.createdAt,
       updatedAt: communityReplies.updatedAt,
@@ -876,23 +1008,54 @@ async function listReplies(topicId: string) {
       authorName: users.name,
       authorImage: users.image,
       avatarUpdatedAt: userAvatars.updatedAt,
+      likeCount: likes.likeCount,
+      likedByViewer: likes.likedByViewer,
     })
     .from(communityReplies)
     .innerJoin(users, eq(users.id, communityReplies.authorId))
     .leftJoin(userAvatars, eq(userAvatars.userId, users.id))
+    .leftJoin(likes, eq(likes.replyId, communityReplies.id))
     .where(eq(communityReplies.topicId, topicId))
     .orderBy(asc(communityReplies.createdAt))
     .limit(REPLY_LIST_LIMIT);
 
-  return rows.map(
-    (row): CommunityReplyView => ({
+  return threadReplies(
+    rows.map((row) => ({
       id: row.id,
+      parentId: row.parentId,
       content: row.content,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
+      likeCount: Number(row.likeCount ?? 0),
+      likedByViewer: ["true", "t", "1"].includes(String(row.likedByViewer)),
       author: toPerson(row.authorId, row.authorName, row.authorImage, row.avatarUpdatedAt),
-    }),
+    })),
   );
+}
+
+function threadReplies(
+  rows: Array<Omit<CommunityReplyView, "replies">>,
+): CommunityReplyView[] {
+  const nodes = new Map<string, CommunityReplyView>();
+  for (const row of rows) nodes.set(row.id, { ...row, replies: [] });
+
+  const roots: CommunityReplyView[] = [];
+  for (const row of rows) {
+    const node = nodes.get(row.id);
+    if (!node) continue;
+    const parent = row.parentId ? nodes.get(row.parentId) : undefined;
+    if (parent) parent.replies.push(node);
+    else roots.push(node);
+  }
+  return roots;
+}
+
+async function countReplyLikes(replyId: string) {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(communityReplyLikes)
+    .where(eq(communityReplyLikes.replyId, replyId));
+  return Number(row?.count ?? 0);
 }
 
 async function findTopic(topicId: string) {
