@@ -26,6 +26,7 @@ import {
   SaveStateLabel,
   type WriterChrome,
 } from "@/components/editor/editor-status-bar";
+import { DesktopInstallControl } from "@/components/pwa/desktop-install-control";
 import { ORIGINAIS_HREF } from "@/lib/dashboard/section";
 import {
   sanitizeDocumentWorkspace,
@@ -198,6 +199,7 @@ export function EditorShell({
               onSave={writerChrome?.flushSave}
             />
             <WordCountGoal records={dailyWords} />
+            <DesktopInstallControl variant="toolbar" />
             {userMenu}
           </header>
           <div className="flex min-h-0 min-w-0 flex-1">

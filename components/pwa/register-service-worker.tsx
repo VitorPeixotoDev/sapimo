@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect } from "react";
+import { ensureDesktopInstallListener } from "@/lib/pwa/desktop-install";
+
+ensureDesktopInstallListener();
 
 export function RegisterServiceWorker() {
   useEffect(() => {
+    ensureDesktopInstallListener();
     if (!("serviceWorker" in navigator)) return;
 
     if (process.env.NODE_ENV !== "production") {

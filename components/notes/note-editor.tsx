@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Loader2 } from "lucide-react";
+import { DesktopInstallControl } from "@/components/pwa/desktop-install-control";
 import { ORIGINAIS_HREF } from "@/lib/dashboard/section";
 import { NOTES_DRAWER_HREF, type OwnedNote } from "@/lib/notes/types";
 import { createOwnedNote, updateOwnedNote } from "@/src/actions/notes";
@@ -51,20 +52,23 @@ export function NoteEditor({ note }: { note?: OwnedNote }) {
           <ArrowLeft className="size-4" strokeWidth={1.6} />
           Originais
         </Link>
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex h-11 items-center justify-center rounded-2xl bg-ink px-5 text-sm font-medium text-paper shadow-lg shadow-black/10 transition hover:opacity-90 disabled:opacity-50"
-        >
-          {saving ? (
-            <span className="inline-flex items-center gap-2">
-              <Loader2 className="size-4 animate-spin" />
-              Salvando…
-            </span>
-          ) : (
-            "Salvar"
-          )}
-        </button>
+        <div className="flex items-center gap-2">
+          <DesktopInstallControl variant="toolbar" />
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex h-11 items-center justify-center rounded-2xl bg-ink px-5 text-sm font-medium text-paper shadow-lg shadow-black/10 transition hover:opacity-90 disabled:opacity-50"
+          >
+            {saving ? (
+              <span className="inline-flex items-center gap-2">
+                <Loader2 className="size-4 animate-spin" />
+                Salvando…
+              </span>
+            ) : (
+              "Salvar"
+            )}
+          </button>
+        </div>
       </header>
 
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-5 pb-12 sm:px-8">
