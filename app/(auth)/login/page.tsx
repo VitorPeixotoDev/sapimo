@@ -1,4 +1,10 @@
-import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
+import type { Metadata } from "next";
+import { LandingPage } from "@/components/landing/landing-page";
+
+export const metadata: Metadata = {
+  title: "Entrar · Sapimo",
+  description: "Use sua conta Google para acessar seus documentos na Sapimo.",
+};
 
 export default async function LoginPage({
   searchParams,
@@ -11,18 +17,5 @@ export default async function LoginPage({
       ? callbackUrl
       : "/";
 
-  return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center px-6 py-16">
-      <p className="text-muted-foreground text-sm tracking-wide uppercase">
-        SAPIMO
-      </p>
-      <h1 className="mt-1 text-2xl font-medium tracking-tight">Entrar</h1>
-      <p className="text-muted-foreground mt-2 text-sm">
-        Use sua conta Google para acessar seus documentos.
-      </p>
-      <div className="mt-8">
-        <GoogleSignInButton callbackUrl={redirectTo} />
-      </div>
-    </main>
-  );
+  return <LandingPage loginOpen callbackUrl={redirectTo} />;
 }

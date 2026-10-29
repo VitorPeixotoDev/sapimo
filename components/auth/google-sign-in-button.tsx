@@ -1,11 +1,23 @@
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { signInWithGoogle } from "@/lib/auth/actions";
 
-export function GoogleSignInButton({ callbackUrl }: { callbackUrl?: string }) {
+export function GoogleSignInButton({
+  callbackUrl,
+  className,
+}: {
+  callbackUrl?: string;
+  className?: string;
+}) {
   return (
     <form action={signInWithGoogle} className="w-full">
       <input type="hidden" name="callbackUrl" value={callbackUrl || "/"} />
-      <Button type="submit" variant="outline" size="lg" className="w-full gap-2">
+      <Button
+        type="submit"
+        variant="outline"
+        size="lg"
+        className={cn("w-full gap-2", className)}
+      >
         <GoogleMark />
         Continuar com Google
       </Button>
