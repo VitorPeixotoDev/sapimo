@@ -49,6 +49,29 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  --color-landing-surface: #fdf9f3;
+  --color-landing-surface-low: #f7f3ed;
+  --color-landing-surface-container: #f1ede7;
+  --color-landing-surface-high: #ece8e2;
+  --color-landing-surface-highest: #e6e2dc;
+  --color-landing-surface-dim: #ddd9d4;
+  --color-landing-primary: #0a0907;
+  --color-landing-primary-container: #22201e;
+  --color-landing-on-primary: #ffffff;
+  --color-landing-ink: #1c1c18;
+  --color-landing-muted: #4b4640;
+  --color-landing-outline: #7d766f;
+  --color-landing-line: #cec5bd;
+  --color-landing-secondary: #476552;
+  --color-landing-secondary-container: #c6e8cf;
+  --color-landing-on-secondary: #4b6956;
+  --color-landing-terracotta: #cd6d51;
+  --color-landing-blush: #ffdbd1;
+  --color-landing-dot-rose: #e5b5a8;
+  --color-landing-dot-sand: #e2d2bc;
+  --color-landing-dot-sage: #b8d5c2;
+  --font-landing-display: var(--font-literata), Georgia, "Times New Roman", serif;
+  --font-landing-ui: var(--font-plus-jakarta), var(--font-sans), sans-serif;
 }
 
 :root {
@@ -139,6 +162,20 @@
 
   html {
     @apply font-sans;
+  }
+}
+
+.landing {
+  scroll-padding-top: 5.5rem;
+}
+
+.landing :where(section[id]) {
+  scroll-margin-top: 5.5rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing {
+    scroll-behavior: smooth;
   }
 }
 

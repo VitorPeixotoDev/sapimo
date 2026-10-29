@@ -46,6 +46,7 @@ export const ebGaramond = EB_Garamond({
 export const literata = Literata({
   variable: "--font-literata",
   subsets: ["latin", "latin-ext"],
+  style: ["normal", "italic"],
   display: "swap",
   preload: false,
 });

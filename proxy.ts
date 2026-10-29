@@ -7,6 +7,7 @@ function isLoginPath(pathname: string) {
 
 function isPublicPath(pathname: string) {
   return (
+    pathname === "/" ||
     isLoginPath(pathname) ||
     pathname === "/autor" ||
     pathname.startsWith("/autor/") ||
