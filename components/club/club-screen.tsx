@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ImagePlus, Loader2, X } from "lucide-react";
+import { ArrowLeft, ImagePlus, Loader2, X } from "lucide-react";
 import { compressSiteImage } from "@/lib/author-site/compress-site-image";
 import { ClubBanner, type ClubBannerState } from "@/components/club/club-banner";
 import { ClubPost, PostCharacterCount } from "@/components/club/club-post";
+import { ClubPostReel } from "@/components/club/club-post-reel";
 import { BackToTop } from "@/components/communities/back-to-top";
 import { authorProfileHref } from "@/lib/authors/paths";
 import { CLUB_POST_MAX } from "@/lib/club/limits";
@@ -41,6 +42,8 @@ export function ClubScreen({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
+  const [openPostId, setOpenPostId] = useState<string | null>(null);
+  const router = useRouter();
 
   useEffect(() => {
     setPosts((current) => {
@@ -110,6 +113,7 @@ export function ClubScreen({
       onOpenComposer={setComposerOpen}
       onPublish={() => void publish()}
       onLoadMore={() => void loadMore()}
+      onOpenPost={setOpenPostId}
       onUpdatePost={updatePost}
       onDeletePost={(postId) =>
         setPosts((current) => current.filter((post) => post.id !== postId))
@@ -122,10 +126,29 @@ export function ClubScreen({
     />
   );
 
+  function goBack() {
+    if (window.history.length > 1) {
+      router.back();
+      return;
+    }
+    router.push(authorProfileHref(data.authorId));
+  }
+
   return (
     <div className={cn("mx-auto w-full max-w-2xl", !data.club && "px-4 py-6 md:px-0 md:py-0")}>
       {data.club ? (
         <>
+          <div className="sticky top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] z-30 md:static md:top-auto">
+        <button
+          type="button"
+          onClick={goBack}
+          aria-label="Voltar"
+          className="m-3 inline-flex size-11 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md md:m-0 md:mb-4 md:size-auto md:h-11 md:gap-1.5 md:bg-transparent md:px-0 md:text-sm md:text-ink/55 md:backdrop-blur-none md:hover:text-ink"
+        >
+              <ArrowLeft className="size-5" />
+              <span className="hidden md:inline">Voltar</span>
+            </button>
+          </div>
           <ClubBanner
             authorId={data.authorId}
             isOwner={data.isOwner}
@@ -136,6 +159,19 @@ export function ClubScreen({
           />
           {feed}
           <BackToTop />
+          {openPostId ? (
+            <ClubPostReel
+              posts={posts}
+              authorId={data.authorId}
+              authorName={data.authorName}
+              viewerId={viewerId}
+              isOwner={data.isOwner}
+              following={following}
+              initialId={openPostId}
+              onChange={updatePost}
+              onClose={() => setOpenPostId(null)}
+            />
+          ) : null}
         </>
       ) : (
         <CreateClub defaultName={defaultName} />
@@ -163,6 +199,7 @@ function ClubFeed({
   onOpenComposer,
   onPublish,
   onLoadMore,
+  onOpenPost,
   onUpdatePost,
   onDeletePost,
   onRename,
@@ -186,6 +223,7 @@ function ClubFeed({
   onOpenComposer: (open: boolean) => void;
   onPublish: () => void;
   onLoadMore: () => void;
+  onOpenPost: (postId: string) => void;
   onUpdatePost: (post: ClubPostView) => void;
   onDeletePost: (postId: string) => void;
   onRename: (name: string) => void;
@@ -265,6 +303,7 @@ function ClubFeed({
               following={following}
               onChange={onUpdatePost}
               onDelete={onDeletePost}
+              onOpenCover={onOpenPost}
             />
           ))}
         </div>

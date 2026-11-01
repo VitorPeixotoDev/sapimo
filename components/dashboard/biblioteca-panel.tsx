@@ -29,8 +29,8 @@ export function BibliotecaPanel({
 
   return (
     <>
-      <div className="hidden min-h-0 flex-1 flex-col md:flex">
-        <section id="biblioteca-degustacao" className="scroll-mt-6">
+      <div className="hidden min-h-0 w-full min-w-0 max-w-full flex-1 flex-col md:flex">
+        <section id="biblioteca-degustacao" className="min-w-0 scroll-mt-6">
           <BetaTastingHighlight items={betaTastings} />
           <TastingFeed items={tastings} reader={preferences} />
         </section>
