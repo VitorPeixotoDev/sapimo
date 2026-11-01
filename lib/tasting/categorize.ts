@@ -2,9 +2,12 @@ import {
   findCatalogAuthor,
   normalizeSearch,
 } from "@/lib/onboarding/authors";
-import { GENRE_OPTIONS } from "@/lib/onboarding/options";
 import type { LiteraryPreferences } from "@/lib/onboarding";
-import { getTemplateStyle } from "@/lib/manuscript/templates";
+import {
+  getProjectTemplate,
+  getTemplateStyle,
+  TEMPLATE_STYLES,
+} from "@/lib/manuscript/templates";
 import type { TastingListItem } from "@/lib/tasting/types";
 
 export type TastingShelfGroup = {
@@ -13,132 +16,137 @@ export type TastingShelfGroup = {
   title: string;
   subtitle: string;
   items: TastingListItem[];
+  vacant?: boolean;
+  suggestions?: TastingListItem[];
 };
 
-const ROMANCE_STYLE = "romance";
-const STORY_STYLE = "short_story";
+const FOLDED_INTO_STYLE = new Set([
+  "romance_3_acts",
+  "chronicle_observational",
+]);
 
 export function tastingFormLabel(templateId: string) {
   return getTemplateStyle(templateId)?.name ?? "Degustação";
 }
 
+export function sortTastingsByNewest(items: TastingListItem[]) {
+  return [...items].sort(compareTastingsByNewest);
+}
+
+export function compareTastingsByNewest(a: TastingListItem, b: TastingListItem) {
+  const aTime = Date.parse(a.createdAt);
+  const bTime = Date.parse(b.createdAt);
+  const aValid = Number.isFinite(aTime);
+  const bValid = Number.isFinite(bTime);
+  if (aValid && bValid && aTime !== bTime) return bTime - aTime;
+  if (aValid !== bValid) return aValid ? -1 : 1;
+  return a.chapterId.localeCompare(b.chapterId);
+}
+
 export function buildTastingGroups(
   items: TastingListItem[],
   reader: LiteraryPreferences,
+  options?: { catalog?: TastingListItem[]; includeVacant?: boolean },
 ): TastingShelfGroup[] {
-  const readerAuthors = reader.favoriteAuthors;
-  const readerGenres = new Set(reader.favoriteGenres.map(normalizeSearch));
-  const readerCategories = categoriesOf(readerAuthors);
-
-  const romance = items.filter(
-    (item) => getTemplateStyle(item.templateId)?.id === ROMANCE_STYLE,
-  );
-  const stories = items.filter(
-    (item) => getTemplateStyle(item.templateId)?.id === STORY_STYLE,
-  );
-
-  const referenced = items
-    .map((item) => ({
-      item,
-      shared: sharedNames(item.authorFavoriteAuthors, readerAuthors),
-    }))
-    .filter((entry) => entry.shared.length > 0);
-
-  const referenceItems = referenced.map((entry) => entry.item);
-  const sharedAuthorNames = unique(
-    referenced.flatMap((entry) => entry.shared),
-  );
-
+  const catalog = options?.catalog ?? items;
+  const includeVacant = options?.includeVacant ?? true;
   const groups: TastingShelfGroup[] = [];
 
-  if (romance.length > 0) {
-    groups.push({
-      id: "degustacao-romance",
-      kicker: "Forma",
-      title: "Trechos de romance",
-      subtitle:
-        "Capítulos de romances construídos para fôlego longo, no ritmo de um livro.",
-      items: romance,
-    });
-  }
-
-  if (stories.length > 0) {
-    groups.push({
-      id: "degustacao-contos",
-      kicker: "Forma",
-      title: "Contos",
-      subtitle:
-        "Peças curtas, feitas para um único efeito — um gosto rápido da voz do autor.",
-      items: stories,
-    });
-  }
-
-  if (referenceItems.length > 0) {
-    groups.push({
-      id: "degustacao-referencias",
-      kicker: "Afinidade",
-      title: "Referências dos autores",
-      subtitle: referenceSubtitle(sharedAuthorNames),
-      items: referenceItems,
-    });
-  }
-
-  for (const genre of GENRE_OPTIONS) {
-    const genreItems = items.filter((item) =>
-      item.authorFavoriteGenres.some(
-        (value) =>
-          normalizeSearch(value) === normalizeSearch(genre.label) &&
-          readerGenres.has(normalizeSearch(genre.label)),
-      ),
+  for (const style of TEMPLATE_STYLES) {
+    const styleItems = sortTastingsByNewest(
+      items.filter((item) => styleIdOf(item.templateId) === style.id),
     );
+    const published = catalog.some((item) => styleIdOf(item.templateId) === style.id);
 
-    if (genreItems.length === 0) continue;
+    if (styleItems.length > 0) {
+      groups.push({
+        id: `degustacao-${style.id}`,
+        kicker: "Categoria",
+        title: style.name,
+        subtitle: style.description,
+        items: styleItems,
+      });
+    } else if (!published && includeVacant) {
+      groups.push({
+        id: `degustacao-${style.id}`,
+        kicker: "Categoria",
+        title: style.name,
+        subtitle: style.description,
+        items: [],
+        vacant: true,
+        suggestions: suggestTastings(
+          catalog.filter((item) => styleIdOf(item.templateId) !== style.id),
+          reader,
+        ),
+      });
+    }
 
-    groups.push({
-      id: `degustacao-genero-${genre.value}`,
-      kicker: "Categoria",
-      title: genre.label,
-      subtitle:
-        "Gênero em comum entre a sua leitura e a cabeceira de quem escreveu.",
-      items: genreItems,
-    });
+    for (const templateId of style.templateIds) {
+      if (FOLDED_INTO_STYLE.has(templateId)) continue;
+      const template = getProjectTemplate(templateId);
+      if (!template) continue;
+      const templateItems = sortTastingsByNewest(
+        items.filter((item) => item.templateId === template.template_id),
+      );
+      if (templateItems.length === 0) continue;
+      groups.push({
+        id: `degustacao-${style.id}-${template.template_id}`,
+        kicker: style.name,
+        title: template.name,
+        subtitle: template.description,
+        items: templateItems,
+      });
+    }
   }
 
-  const categoryLabels = unique(
-    items.flatMap((item) =>
-      sharedCategories(categoriesOf(item.authorFavoriteAuthors), readerCategories),
-    ),
-  ).sort((a, b) => a.localeCompare(b, "pt-BR"));
-
-  for (const label of categoryLabels) {
-    const categoryItems = items.filter((item) =>
-      sharedCategories(
-        categoriesOf(item.authorFavoriteAuthors),
-        readerCategories,
-      ).includes(label),
-    );
-
-    if (categoryItems.length === 0) continue;
-
-    groups.push({
-      id: `degustacao-universo-${normalizeSearch(label).replace(/\s+/g, "-")}`,
-      kicker: "Universo",
-      title: label,
-      subtitle:
-        "A mesma prateleira dos autores de cabeceira que vocês dois frequentam.",
-      items: categoryItems,
-    });
-  }
-
-  const placed = new Set(groups.flatMap((group) => group.items.map((item) => item.chapterId)));
-  const leftover = items.filter((item) => !placed.has(item.chapterId));
-
+  const knownTemplates = new Set(
+    TEMPLATE_STYLES.flatMap((style) => style.templateIds),
+  );
+  const leftover = sortTastingsByNewest(
+    items.filter((item) => !knownTemplates.has(item.templateId)),
+  );
   if (leftover.length > 0) {
     groups.push({
       id: "degustacao-outros",
-      kicker: "Degustação",
-      title: "Outros trechos",
-      subtitle: "Disponíveis na biblioteca, ainda sem um encaixe mais específico.",
+      kicker: "Categoria",
+      title: "Outros textos",
+      subtitle: "Degustações cuja forma ainda não entra nas categorias do editor.",
+      items: leftover,
+    });
+  }
+
+  return groups;
+}
+
+export function authorCategoryShelves(items: TastingListItem[]): TastingShelfGroup[] {
+  const groups: TastingShelfGroup[] = [];
+
+  for (const style of TEMPLATE_STYLES) {
+    const styleItems = sortTastingsByNewest(
+      items.filter((item) => styleIdOf(item.templateId) === style.id),
+    );
+    if (styleItems.length === 0) continue;
+    groups.push({
+      id: `perfil-${style.id}`,
+      kicker: "Categoria",
+      title: style.name,
+      subtitle: style.description,
+      items: styleItems,
+    });
+  }
+
+  const knownTemplates = new Set(
+    TEMPLATE_STYLES.flatMap((style) => style.templateIds),
+  );
+  const leftover = sortTastingsByNewest(
+    items.filter((item) => !knownTemplates.has(item.templateId)),
+  );
+  if (leftover.length > 0) {
+    groups.push({
+      id: "perfil-outros",
+      kicker: "Categoria",
+      title: "Outros textos",
+      subtitle: "Degustações cuja forma ainda não entra nas categorias do editor.",
       items: leftover,
     });
   }
@@ -166,6 +174,18 @@ export function recommendationScore(
   return sharedAuthorCount * 4 + sharedGenreCount * 2 + sharedCategoryCount;
 }
 
+function suggestTastings(items: TastingListItem[], reader: LiteraryPreferences) {
+  return [...items].sort((a, b) => {
+    const score = recommendationScore(b, reader) - recommendationScore(a, reader);
+    if (score !== 0) return score;
+    return compareTastingsByNewest(a, b);
+  });
+}
+
+function styleIdOf(templateId: string) {
+  return getTemplateStyle(templateId)?.id ?? null;
+}
+
 function sharedNames(authorNames: string[], readerNames: string[]) {
   const reader = new Set(readerNames.map(normalizeSearch));
   return authorNames.filter((name) => reader.has(normalizeSearch(name)));
@@ -181,37 +201,4 @@ function categoriesOf(names: string[]) {
 
 function sharedCategories(author: Set<string>, reader: Set<string>) {
   return [...author].filter((category) => reader.has(category));
-}
-
-function unique(values: string[]) {
-  const seen = new Set<string>();
-  const result: string[] = [];
-
-  for (const value of values) {
-    const key = normalizeSearch(value);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(value);
-  }
-
-  return result;
-}
-
-function referenceSubtitle(names: string[]) {
-  if (names.length === 0) {
-    return "A cabeceira de quem escreveu cruza com a sua.";
-  }
-
-  const shown = names.slice(0, 3);
-  const extra = names.length - shown.length;
-  const listed = formatNameList(shown);
-  const suffix = extra > 0 ? ` e mais ${extra}` : "";
-
-  return `Vocês dois têm ${listed}${suffix} na cabeceira.`;
-}
-
-function formatNameList(names: string[]) {
-  if (names.length === 1) return names[0];
-  if (names.length === 2) return `${names[0]} e ${names[1]}`;
-  return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
 }

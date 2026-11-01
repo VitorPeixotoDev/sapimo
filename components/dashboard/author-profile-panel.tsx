@@ -1,7 +1,8 @@
-import { Suspense } from "react";
+import { AuthorCategoryChips } from "@/components/dashboard/author-category-chips";
 import { AuthorReaderPresence } from "@/components/dashboard/author-reader-presence";
 import { BetaReaderInvite } from "@/components/dashboard/beta-reader-invite";
 import { TastingShelf } from "@/components/dashboard/tasting-shelf";
+import { BackToTop } from "@/components/communities/back-to-top";
 import {
   ProfileBackButton,
   RestoreProfileScroll,
@@ -12,6 +13,7 @@ import type { AuthorReaderPresence as AuthorReaderPresenceData } from "@/lib/aut
 import { cn } from "@/lib/utils";
 import { AuthorMark } from "@/components/dashboard/profile-link";
 import { GENRE_OPTIONS, ROLE_OPTIONS } from "@/lib/onboarding/options";
+import { authorCategoryShelves } from "@/lib/tasting/categorize";
 
 export function AuthorProfilePanel({
   author,
@@ -30,16 +32,21 @@ export function AuthorProfilePanel({
   const hasPresence = Boolean(
     presence.site || presence.club || presence.community,
   );
+  const categories = authorCategoryShelves(author.tastings);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="w-full min-w-0">
       <div className="px-4 md:px-0">
-      <RestoreProfileScroll />
-      <Suspense fallback={null}>
+        <RestoreProfileScroll />
         <ProfileBackButton />
-      </Suspense>
+        <AuthorCategoryChips
+          items={categories.map((category) => ({
+            id: category.id,
+            label: category.title,
+          }))}
+        />
 
-      <AuthorReaderPresence presence={presence} />
+        <AuthorReaderPresence presence={presence} />
 
       <header
         className={cn(
@@ -95,17 +102,33 @@ export function AuthorProfilePanel({
         />
       </header>
 
-      <div className="mt-10">
-        <TastingShelf
-          items={author.tastings}
-          kicker="Do autor"
-          title="Disponíveis para degustação"
-          subtitle="Trechos que esta pessoa liberou para a biblioteca."
-          emptyTitle="Nenhuma degustação neste perfil"
-          emptyBody="Quando o autor disponibilizar um capítulo, o trecho aparece aqui."
-        />
+      {categories.length > 0 ? (
+        <div className="mt-10 flex flex-col">
+          {categories.map((category) => (
+            <div key={category.id} id={category.id}>
+              <TastingShelf
+                items={category.items}
+                kicker={category.kicker}
+                title={category.title}
+                subtitle={category.subtitle}
+              />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-10">
+          <TastingShelf
+            items={[]}
+            kicker="Do autor"
+            title="Disponíveis para degustação"
+            subtitle="Trechos que esta pessoa liberou para a biblioteca."
+            emptyTitle="Nenhuma degustação neste perfil"
+            emptyBody="Quando o autor disponibilizar um capítulo, o trecho aparece aqui."
+          />
+        </div>
+      )}
       </div>
-      </div>
+      <BackToTop />
     </div>
   );
 }

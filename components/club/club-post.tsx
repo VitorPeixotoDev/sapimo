@@ -47,6 +47,7 @@ export function ClubPost({
   following,
   onChange,
   onDelete,
+  onOpenCover,
 }: {
   post: ClubPostView;
   authorId: string;
@@ -62,6 +63,7 @@ export function ClubPost({
   following: boolean;
   onChange: (post: ClubPostView) => void;
   onDelete: (postId: string) => void;
+  onOpenCover?: (postId: string) => void;
 }) {
   const shared = {
     post,
@@ -78,6 +80,7 @@ export function ClubPost({
     following,
     onChange,
     onDelete,
+    onOpenCover,
   };
   return (
     <article id={`post-${post.id}`} className="scroll-mt-24">
@@ -91,8 +94,38 @@ export function ClubPost({
   );
 }
 
+function PostCover({
+  src,
+  authorName,
+  className,
+  onOpen,
+}: {
+  src: string;
+  authorName: string;
+  className: string;
+  onOpen?: () => void;
+}) {
+  if (!onOpen) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={src} alt="" className={className} />
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`Ver a imagem da postagem de ${authorName} por inteiro`}
+      className="block w-full cursor-zoom-in"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" className={className} />
+    </button>
+  );
+}
+
 function BlogPost(props: Omit<PostProps, "layout">) {
-  const { post, authorName, authorImage, authorHint, profileHref } = props;
+  const { post, authorName, authorImage, authorHint, profileHref, onOpenCover } = props;
   return (
     <div className="overflow-hidden rounded-[28px] border border-white/60 bg-white/75 shadow-sm shadow-black/5">
       {profileHref ? (
@@ -108,11 +141,11 @@ function BlogPost(props: Omit<PostProps, "layout">) {
         </div>
       ) : null}
       {post.hasCover ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <PostCover
           src={clubCoverSrc(post.id, post.updatedAt)}
-          alt=""
+          authorName={authorName}
           className={cn("aspect-[2/1] w-full object-cover", profileHref && "mt-4")}
+          onOpen={onOpenCover ? () => onOpenCover(post.id) : undefined}
         />
       ) : null}
       <div className="px-7 py-6 sm:px-8">
@@ -161,6 +194,7 @@ type PostProps = {
   following: boolean;
   onChange: (post: ClubPostView) => void;
   onDelete: (postId: string) => void;
+  onOpenCover?: (postId: string) => void;
   layout: "blog" | "feed";
 };
 
@@ -179,6 +213,7 @@ function PostBody({
   following,
   onChange,
   onDelete,
+  onOpenCover,
   layout,
 }: PostProps) {
   const [editing, setEditing] = useState(false);
@@ -386,11 +421,11 @@ function PostBody({
       )}
 
       {!editing && feed && post.hasCover ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <PostCover
           src={clubCoverSrc(post.id, post.updatedAt)}
-          alt=""
+          authorName={authorName}
           className="mt-3 max-h-80 w-full rounded-2xl object-cover"
+          onOpen={onOpenCover ? () => onOpenCover(post.id) : undefined}
         />
       ) : null}
 

@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Search } from "lucide-react";
 import { TastingShelf } from "@/components/dashboard/tasting-shelf";
 import type { LiteraryPreferences } from "@/lib/onboarding";
+import { normalizeSearch } from "@/lib/onboarding/authors";
 import { buildTastingGroups } from "@/lib/tasting/categorize";
 import {
   applyTastingFilter,
@@ -22,20 +24,31 @@ export function TastingFeed({
   compact?: boolean;
 }) {
   const [filter, setFilter] = useState<TastingFilter>("recommended");
-  const filtered = useMemo(
-    () => applyTastingFilter(items, reader, filter),
-    [filter, items, reader],
-  );
+  const [query, setQuery] = useState("");
+  const needle = normalizeSearch(query);
+  const filtered = useMemo(() => {
+    const ranked = applyTastingFilter(items, reader, filter);
+    if (!needle) return ranked;
+    return ranked.filter((item) => tastingQueryMatches(item, needle));
+  }, [filter, items, needle, reader]);
   const groups = useMemo(
-    () => buildTastingGroups(filtered, reader),
-    [filtered, reader],
+    () =>
+      buildTastingGroups(filtered, reader, {
+        catalog: items,
+        includeVacant: !needle && filter === "recommended",
+      }),
+    [filtered, filter, items, needle, reader],
   );
-
-  const emptyRecent = filter === "recent" && filtered.length === 0 && items.length > 0;
+  const empty = groups.length === 0 ? emptyFeedCopy(needle, filter, query) : null;
 
   return (
-    <div className={compact ? "flex flex-col gap-8" : "flex flex-col gap-12"}>
-      <div>
+    <div
+      className={cn(
+        "flex w-full min-w-0 max-w-full flex-col md:overflow-x-clip",
+        compact ? "gap-8" : "gap-12",
+      )}
+    >
+      <div className="min-w-0">
         {compact ? null : (
           <>
             <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
@@ -45,15 +58,27 @@ export function TastingFeed({
               Trechos para ler agora
             </h2>
             <p className="mt-2 max-w-lg text-sm leading-relaxed text-ink/65">
-              Romance e conto pela forma do texto. Depois, o cruzamento das
-              cabeceiras e as categorias em que autor e leitor se encontram.
+              As categorias e as estruturas de quando um autor começa um texto.
+              Em cada fileira, o mais recente fica à esquerda.
             </p>
           </>
         )}
+        <label className={cn("relative block min-w-0", compact ? "mt-0" : "mt-5")}>
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink/45" />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Buscar por autor ou título"
+            aria-label="Buscar por autor ou título"
+            autoComplete="off"
+            className="w-full rounded-2xl border border-white/50 bg-white/70 py-3 pr-4 pl-11 text-sm text-ink shadow-sm shadow-black/5 outline-none backdrop-blur-md placeholder:text-ink/40 focus:border-ink/25 focus:ring-1 focus:ring-ink/15"
+          />
+        </label>
         <div
           className={cn(
             "flex gap-2 overflow-x-auto scrollbar-none",
-            compact ? "mt-6 -mx-4 px-4" : "mt-5",
+            compact ? "mt-4 -mx-4 px-4" : "mt-4",
           )}
         >
           {TASTING_FILTERS.map((item) => {
@@ -78,20 +103,14 @@ export function TastingFeed({
         </div>
       </div>
 
-      {items.length === 0 ? (
-        <TastingShelf
-          items={items}
-          compact={compact}
-          kicker={compact ? "" : "Disponíveis para degustação"}
-        />
-      ) : emptyRecent ? (
+      {empty ? (
         <TastingShelf
           items={[]}
           compact={compact}
-          kicker={compact ? "Recentes" : "Último mês"}
-          title="Nada compartilhado neste mês"
-          emptyTitle="Nada compartilhado neste mês"
-          emptyBody="Só entram aqui degustações liberadas há no máximo 30 dias."
+          kicker={empty.kicker}
+          title={empty.title}
+          emptyTitle={empty.title}
+          emptyBody={empty.body}
         />
       ) : (
         groups.map((group) => (
@@ -99,6 +118,8 @@ export function TastingFeed({
             key={group.id}
             id={compact ? undefined : group.id}
             items={group.items}
+            suggestions={group.suggestions}
+            vacant={group.vacant}
             compact={compact}
             kicker={compact ? group.title : group.kicker}
             title={group.title}
@@ -108,4 +129,35 @@ export function TastingFeed({
       )}
     </div>
   );
+}
+
+function tastingQueryMatches(item: TastingListItem, needle: string) {
+  return normalizeSearch(
+    [item.bookTitle, item.chapterTitle, item.authorName].join(" "),
+  ).includes(needle);
+}
+
+function emptyFeedCopy(needle: string, filter: TastingFilter, query: string) {
+  if (needle) {
+    return {
+      kicker: "Busca",
+      title: "Nenhum texto encontrado",
+      body: `Nada com esse autor ou título para “${query.trim()}”.`,
+    };
+  }
+
+  if (filter === "recent") {
+    return {
+      kicker: "Último mês",
+      title: "Nada compartilhado neste mês",
+      body: "Só entram aqui degustações liberadas há no máximo 30 dias.",
+    };
+  }
+
+  const label = TASTING_FILTERS.find((item) => item.id === filter)?.label ?? "Filtro";
+  return {
+    kicker: label,
+    title: "Nenhum texto neste filtro",
+    body: "Troque o filtro ou a busca para ver outras degustações.",
+  };
 }

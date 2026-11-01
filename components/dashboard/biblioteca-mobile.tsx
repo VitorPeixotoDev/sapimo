@@ -58,7 +58,7 @@ export function BibliotecaMobile({
   }
 
   return (
-    <div ref={rootRef} className="flex flex-col md:hidden">
+    <div ref={rootRef} className="flex w-full min-w-0 max-w-full flex-col md:hidden">
       <div className="flex flex-col px-4">
         {tab === "degustacao" ? (
           <>

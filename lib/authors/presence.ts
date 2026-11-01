@@ -1,10 +1,10 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { getOwnedAuthorSite } from "@/lib/author-site/dal";
 import { isUserId } from "@/lib/club/limits";
-import { clubAuthorHref } from "@/lib/club/paths";
+import { clubAuthorHref, clubBannerSrc, clubCoverSrc } from "@/lib/club/paths";
 import { getAuthorCommunity } from "@/lib/community/dal";
 import { db } from "@/src/db";
-import { authorClubs, clubFollows, clubPosts } from "@/src/db/schema";
+import { authorClubCovers, authorClubs, clubFollows, clubPosts } from "@/src/db/schema";
 
 export type AuthorSiteBanner = {
   href: string;
@@ -17,8 +17,10 @@ export type AuthorSiteBanner = {
 export type AuthorClubPreview = {
   href: string;
   name: string;
+  caption: string;
+  banner: string | null;
   followerCount: number;
-  posts: { id: string; excerpt: string }[];
+  posts: { id: string; excerpt: string; image: string | null }[];
 };
 
 export type AuthorCommunityPreview = {
@@ -73,15 +75,26 @@ async function loadClubPreview(authorId: string): Promise<AuthorClubPreview | nu
   if (!isUserId(authorId)) return null;
 
   const [club] = await db
-    .select({ name: authorClubs.name })
+    .select({
+      name: authorClubs.name,
+      caption: authorClubs.caption,
+      hasCover: authorClubs.hasCover,
+      coverUpdatedAt: authorClubCovers.updatedAt,
+    })
     .from(authorClubs)
+    .leftJoin(authorClubCovers, eq(authorClubCovers.userId, authorClubs.userId))
     .where(eq(authorClubs.userId, authorId))
     .limit(1);
   if (!club) return null;
 
   const [posts, followers] = await Promise.all([
     db
-      .select({ id: clubPosts.id, body: clubPosts.body })
+      .select({
+        id: clubPosts.id,
+        body: clubPosts.body,
+        hasCover: clubPosts.hasCover,
+        updatedAt: clubPosts.updatedAt,
+      })
       .from(clubPosts)
       .where(eq(clubPosts.authorId, authorId))
       .orderBy(desc(clubPosts.createdAt))
@@ -92,13 +105,19 @@ async function loadClubPreview(authorId: string): Promise<AuthorClubPreview | nu
       .where(eq(clubFollows.authorId, authorId)),
   ]);
 
+  const coverUpdatedAt = club.coverUpdatedAt?.toISOString() ?? null;
+
   return {
     href: clubAuthorHref(authorId),
     name: club.name,
+    caption: oneLine(club.caption),
+    banner:
+      club.hasCover && coverUpdatedAt ? clubBannerSrc(authorId, coverUpdatedAt) : null,
     followerCount: Number(followers[0]?.count ?? 0),
     posts: posts.map((post) => ({
       id: post.id,
       excerpt: excerpt(post.body),
+      image: post.hasCover ? clubCoverSrc(post.id, post.updatedAt.toISOString()) : null,
     })),
   };
 }

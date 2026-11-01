@@ -1,5 +1,5 @@
 import type { LiteraryPreferences } from "@/lib/onboarding";
-import { recommendationScore } from "@/lib/tasting/categorize";
+import { compareTastingsByNewest } from "@/lib/tasting/categorize";
 import type { TastingListItem } from "@/lib/tasting/types";
 
 export const TASTING_FILTERS = [
@@ -17,40 +17,18 @@ const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function applyTastingFilter(
   items: TastingListItem[],
-  reader: LiteraryPreferences,
+  _reader: LiteraryPreferences,
   filter: TastingFilter,
 ): TastingListItem[] {
-  const ranked = [...items];
-
-  if (filter === "recent") {
-    const since = Date.now() - MONTH_MS;
-    return ranked
-      .filter((item) => Date.parse(item.createdAt) >= since)
-      .sort(byDate);
-  }
-
-  ranked.sort((a, b) => {
-    const diff = metric(b, reader, filter) - metric(a, reader, filter);
-    if (diff !== 0) return diff;
-    return Date.parse(b.createdAt) - Date.parse(a.createdAt);
-  });
-
-  return ranked;
+  const matched = items.filter((item) => matchesFilter(item, filter));
+  return matched.sort(compareTastingsByNewest);
 }
 
-function metric(
-  item: TastingListItem,
-  reader: LiteraryPreferences,
-  filter: TastingFilter,
-) {
-  if (filter === "recommended") return recommendationScore(item, reader);
-  if (filter === "shared") return item.shareCount;
-  if (filter === "saved") return item.saveCount;
-  if (filter === "viewed") return item.viewCount;
-  if (filter === "commented") return item.commentCount;
-  return Date.parse(item.createdAt);
-}
-
-function byDate(a: TastingListItem, b: TastingListItem) {
-  return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+function matchesFilter(item: TastingListItem, filter: TastingFilter) {
+  if (filter === "recent") return Date.parse(item.createdAt) >= Date.now() - MONTH_MS;
+  if (filter === "shared") return item.shareCount > 0;
+  if (filter === "saved") return item.saveCount > 0;
+  if (filter === "viewed") return item.viewCount > 0;
+  if (filter === "commented") return item.commentCount > 0;
+  return true;
 }
