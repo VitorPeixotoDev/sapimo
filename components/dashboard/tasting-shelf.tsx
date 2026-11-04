@@ -17,7 +17,7 @@ import { TastingBookActions } from "@/components/dashboard/tasting-book-actions"
 import { TastingSynopsisButton } from "@/components/dashboard/tasting-synopsis-button";
 import { TastingReader } from "@/components/dashboard/tasting-reader";
 import { sortTastingsByNewest, tastingFormLabel } from "@/lib/tasting/categorize";
-import { MAX_TASTING_WORDS } from "@/lib/tasting/constants";
+import { isTastingPassageChapter, MAX_TASTING_WORDS } from "@/lib/tasting/constants";
 import { bookThumbSrc } from "@/lib/tasting/covers";
 import {
   markTastingOpenedInSession,
@@ -333,6 +333,10 @@ function TastingThumb({
   const storedNew = useTastingIsNew(item.chapterId);
   const [dismissed, setDismissed] = useState(false);
   const isNew = storedNew && !dismissed;
+  const passageTitle = isTastingPassageChapter(item.chapterId)
+    ? item.chapterTitle.trim()
+    : "";
+  const coverTitle = passageTitle || item.bookTitle;
 
   function open() {
     setDismissed(true);
@@ -365,8 +369,8 @@ function TastingThumb({
           className="absolute inset-0 z-0"
           aria-label={
             isNew
-              ? `Abrir degustação de ${item.bookTitle}, novo`
-              : `Abrir degustação de ${item.bookTitle}`
+              ? `Abrir degustação de ${coverTitle}, novo`
+              : `Abrir degustação de ${coverTitle}`
           }
         />
         {isNew ? (
@@ -397,8 +401,13 @@ function TastingThumb({
               {tastingFormLabel(item.templateId)}
             </p>
             <p className="mt-1 line-clamp-3 text-[13px] leading-snug font-medium tracking-tight">
-              {item.bookTitle}
+              {coverTitle}
             </p>
+            {passageTitle ? (
+              <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug font-normal text-paper/80">
+                ({item.bookTitle})
+              </p>
+            ) : null}
           </div>
         </div>
       </div>

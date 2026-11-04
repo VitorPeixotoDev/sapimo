@@ -27,6 +27,10 @@ import {
   type ReaderDirectoryId,
 } from "@/lib/dashboard/section";
 import { NoticeBadge } from "@/components/dashboard/notice-badge";
+import {
+  SubscriberPaywallLabel,
+  useSubscriberAccess,
+} from "@/components/subscription/subscriber-access";
 import { cn } from "@/lib/utils";
 
 const AREAS = [
@@ -68,6 +72,7 @@ export function MobileAreaMenu({
   communityNotices?: number;
 }) {
   const pathname = usePathname();
+  const { subscriberAuthors, openPaywall } = useSubscriberAccess();
   const directoryId =
     READER_DIRECTORIES.find((item) => matchesDashboardPath(pathname, item.href))?.id ??
     null;
@@ -164,6 +169,8 @@ export function MobileAreaMenu({
               panelNotices={panelNotices}
               communityNotices={communityNotices}
               siteActive={matchesDashboardPath(pathname, SITE_HREF)}
+              subscriptionLocked={!subscriberAuthors}
+              onLocked={openPaywall}
               onClose={close}
             />,
             document.body,
@@ -185,6 +192,8 @@ function AreaMenu({
   panelNotices,
   communityNotices,
   siteActive,
+  subscriptionLocked,
+  onLocked,
   onClose,
 }: {
   id: string;
@@ -198,6 +207,8 @@ function AreaMenu({
   panelNotices: number;
   communityNotices: number;
   siteActive: boolean;
+  subscriptionLocked: boolean;
+  onLocked: () => void;
   onClose: () => void;
 }) {
   return (
@@ -250,6 +261,8 @@ function AreaMenu({
                   hint="Página pública"
                   icon={Globe}
                   active={siteActive}
+                  locked={subscriptionLocked}
+                  onLocked={onLocked}
                   onClose={onClose}
                 />
               </li>
@@ -261,6 +274,11 @@ function AreaMenu({
                     hint={item.hint}
                     icon={PRESENCE_ICONS[item.id]}
                     active={presenceId === item.id}
+                    locked={
+                      subscriptionLocked &&
+                      (item.id === "loja" || item.id === "painel" || item.id === "clube")
+                    }
+                    onLocked={onLocked}
                     notices={
                       item.id === "painel"
                         ? panelNotices
@@ -324,6 +342,8 @@ function AreaLink({
   notices = 0,
   noticeArea,
   noticeNoun,
+  locked = false,
+  onLocked,
   onClose,
 }: {
   href: string;
@@ -334,23 +354,25 @@ function AreaLink({
   notices?: number;
   noticeArea?: string;
   noticeNoun?: "aviso" | "notificação";
+  locked?: boolean;
+  onLocked?: () => void;
   onClose: () => void;
 }) {
-  return (
-    <Link
-      href={href}
-      role="menuitem"
-      aria-current={active ? "page" : undefined}
-      onClick={onClose}
-      className={cn(
-        "flex items-center gap-3 rounded-2xl px-3 py-3 transition",
-        active ? "bg-white shadow-sm ring-1 ring-ink/15" : "hover:bg-white/70",
-      )}
-    >
+  const className = cn(
+    "flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition",
+    active ? "bg-white shadow-sm ring-1 ring-ink/15" : "hover:bg-white/70",
+  );
+  const body = (
+    <>
       <Icon className="size-4 shrink-0 text-ink/70" strokeWidth={1.6} />
       <span className="min-w-0">
-        <span className="block text-sm font-medium text-ink">{label}</span>
-        <span className="block text-[11px] text-ink/50">{hint}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-sm font-medium text-ink">{label}</span>
+          {locked ? <SubscriberPaywallLabel /> : null}
+        </span>
+        <span className="block text-[11px] text-ink/50">
+          {locked ? "Liberada via pagamento" : hint}
+        </span>
       </span>
       {notices > 0 ? (
         <NoticeBadge count={notices} area={noticeArea} noun={noticeNoun} />
@@ -362,6 +384,36 @@ function AreaLink({
           )}
         />
       )}
+    </>
+  );
+
+  if (locked) {
+    return (
+      <button
+        type="button"
+        role="menuitem"
+        aria-haspopup="dialog"
+        aria-label={`${label}. Liberada via pagamento.`}
+        onClick={() => {
+          onLocked?.();
+          onClose();
+        }}
+        className={className}
+      >
+        {body}
+      </button>
+    );
+  }
+
+  return (
+    <Link
+      href={href}
+      role="menuitem"
+      aria-current={active ? "page" : undefined}
+      onClick={onClose}
+      className={className}
+    >
+      {body}
     </Link>
   );
 }

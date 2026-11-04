@@ -1,8 +1,10 @@
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { MouseCursorLog } from "@/components/editor/mouse-cursor-log";
+import { SubscriberAccessProvider } from "@/components/subscription/subscriber-access";
 import { getOwnedDocument } from "@/lib/documents/dal";
 import { hasCompletedOnboarding } from "@/lib/onboarding";
+import { getSubscriberAuthors } from "@/lib/subscription/author-access";
 
 export default async function EditorLayout({
   children,
@@ -24,10 +26,12 @@ export default async function EditorLayout({
     notFound();
   }
 
+  const subscriberAuthors = await getSubscriberAuthors(session.user.id);
+
   return (
-    <>
+    <SubscriberAccessProvider subscriberAuthors={subscriberAuthors}>
       <MouseCursorLog />
       {children}
-    </>
+    </SubscriberAccessProvider>
   );
 }

@@ -107,6 +107,7 @@ export function OriginaisPanel({
     templateId: string,
     mode: OriginalStartMode,
     layout: OriginalWriteLayout = "prestructured",
+    title = "",
   ) {
     setIsCreating(true);
     setPendingTemplateId(templateId);
@@ -117,6 +118,7 @@ export function OriginaisPanel({
       const { id } = await createOwnedDocument(
         templateId,
         mode === "write" ? layout : "prestructured",
+        title,
       );
       router.push(mode === "plot" ? `/editor/${id}/trama` : `/editor/${id}`);
     } catch {
@@ -239,8 +241,8 @@ export function OriginaisPanel({
             setPickerOpen(false);
             setCreateError(undefined);
           }}
-          onSelect={(templateId, mode, layout) => {
-            void handleCreateFromTemplate(templateId, mode, layout);
+          onSelect={(templateId, mode, layout, title) => {
+            void handleCreateFromTemplate(templateId, mode, layout, title);
           }}
         />
       ) : null}

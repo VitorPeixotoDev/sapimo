@@ -12,6 +12,10 @@ import {
 } from "@/lib/dashboard/section";
 import type { DocumentListItem } from "@/lib/documents/types";
 import { NOTES_DRAWER_ID, type NoteListItem } from "@/lib/notes/types";
+import {
+  SubscriberPaywallLabel,
+  useSubscriberAccess,
+} from "@/components/subscription/subscriber-access";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -50,6 +54,8 @@ export function OriginaisMobile({
   onDelete: (doc: DocumentListItem) => Promise<void>;
   onDeleteNote: (note: NoteListItem) => Promise<void>;
 }) {
+  const { subscriberAuthors, openPaywall } = useSubscriberAccess();
+
   return (
     <div className="flex flex-col md:hidden">
       <div className="flex flex-col gap-8 px-4 pt-2">
@@ -125,6 +131,11 @@ export function OriginaisMobile({
                 icon={item.icon}
                 label={item.label}
                 active={item.href === ORIGINAIS_HREF}
+                locked={
+                  !subscriberAuthors &&
+                  (item.href === SITE_HREF || item.href === LOJA_HREF)
+                }
+                onLocked={openPaywall}
               />
             </li>
           ))}
@@ -139,24 +150,24 @@ function TabLink({
   icon: Icon,
   label,
   active,
+  locked = false,
+  onLocked,
 }: {
   href: string;
   icon: LucideIcon;
   label: string;
   active: boolean;
+  locked?: boolean;
+  onLocked?: () => void;
 }) {
-  return (
-    <Link
-      href={href}
-      aria-label={label}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "flex items-center gap-1.5 rounded-full px-3 py-2.5 transition-colors",
-        active
-          ? "bg-white text-ink shadow-sm ring-1 ring-ink/15"
-          : "text-ink/40 active:bg-ink/5",
-      )}
-    >
+  const className = cn(
+    "flex items-center gap-1.5 rounded-full px-3 py-2.5 transition-colors",
+    active
+      ? "bg-white text-ink shadow-sm ring-1 ring-ink/15"
+      : "text-ink/40 active:bg-ink/5",
+  );
+  const body = (
+    <>
       <Icon
         className={cn(
           "size-4 shrink-0",
@@ -168,6 +179,32 @@ function TabLink({
       <span className="text-[12px] font-medium tracking-tight whitespace-nowrap">
         {label}
       </span>
+      {locked ? <SubscriberPaywallLabel /> : null}
+    </>
+  );
+
+  if (locked) {
+    return (
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={`${label}. Liberada via pagamento.`}
+        onClick={onLocked}
+        className={className}
+      >
+        {body}
+      </button>
+    );
+  }
+
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      aria-current={active ? "page" : undefined}
+      className={className}
+    >
+      {body}
     </Link>
   );
 }

@@ -4,6 +4,7 @@ import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { getClubPage } from "@/lib/club/dal";
 import { defaultClubName } from "@/lib/club/text";
 import { requireAuthorWorkspace } from "@/lib/dashboard/viewer";
+import { redirectUnlessSubscriberAuthor } from "@/lib/subscription/author-access";
 
 export const metadata = {
   title: "Clube do Autor · SAPIMO",
@@ -11,6 +12,7 @@ export const metadata = {
 
 export default async function ClubeDoAutorPage() {
   const viewer = await requireAuthorWorkspace();
+  await redirectUnlessSubscriberAuthor(viewer.userId);
   const data = await getClubPage(viewer.userId, viewer.userId, true);
 
   if (!data) notFound();

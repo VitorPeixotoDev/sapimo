@@ -8,6 +8,7 @@ export const COMMUNITY_SLUG_MAX = 80;
 export const TOPIC_TITLE_MAX = 160;
 export const TOPIC_CONTENT_MAX = 8_000;
 export const REPLY_CONTENT_MAX = 4_000;
+export const REPLY_GIF_MAX_BYTES = 1_500_000;
 export const COMMUNITY_LIST_LIMIT = 48;
 export const TOPIC_LIST_LIMIT = 80;
 export const REPLY_LIST_LIMIT = 300;

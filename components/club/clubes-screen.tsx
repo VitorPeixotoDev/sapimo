@@ -201,6 +201,7 @@ export function ClubesScreen({
               posts={following}
               hasMore={hasMoreFollowing}
               scope="following"
+              active={feed === "following"}
               empty="As postagens dos autores que você segue aparecem aqui."
               onOpenProfile={openProfile}
             />
@@ -211,6 +212,7 @@ export function ClubesScreen({
               posts={discoveries}
               hasMore={hasMoreDiscoveries}
               scope="discovery"
+              active={feed === "discovery"}
               empty="Ainda não há postagens de autores que você não segue."
               onOpenProfile={openProfile}
             />

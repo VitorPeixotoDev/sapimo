@@ -19,6 +19,7 @@ export function DashboardHome({
   betaTastings = [],
   savedTastings,
   initialDrawer,
+  paywallOpen = false,
 }: {
   user: AuthUser;
   documents: DocumentListItem[];
@@ -30,12 +31,14 @@ export function DashboardHome({
   betaTastings?: TastingListItem[];
   savedTastings: TastingListItem[];
   initialDrawer?: typeof NOTES_DRAWER_ID;
+  paywallOpen?: boolean;
 }) {
   return (
     <DashboardShell
       user={user}
       preferences={preferences}
       section={section}
+      paywallOpen={paywallOpen}
     >
       {section === "originais" ? (
         <OriginaisPanel

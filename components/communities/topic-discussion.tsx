@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Heart, Loader2, Lock, Pin } from "lucide-react";
+import { ReplyGif, ReplyGifField } from "@/components/communities/reply-gif-field";
 import { AuthorLink } from "@/components/dashboard/author-link";
 import { canEditPost, canModerate, isMember } from "@/lib/communities/access";
 import { REPLY_CONTENT_MAX, TOPIC_CONTENT_MAX, TOPIC_TITLE_MAX } from "@/lib/communities/limits";
@@ -46,8 +47,10 @@ export function TopicDiscussion({
   const [title, setTitle] = useState(topic.title);
   const [draft, setDraft] = useState("");
   const [reply, setReply] = useState("");
+  const [replyGif, setReplyGif] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [nestedReply, setNestedReply] = useState("");
+  const [nestedGif, setNestedGif] = useState<string | null>(null);
   const [likes, setLikes] = useState<Record<string, { liked: boolean; count: number }>>({});
 
   useEffect(() => {
@@ -106,7 +109,9 @@ export function TopicDiscussion({
       setConfirmDelete(null);
       if (key === "reply" || key.startsWith("reply:")) {
         setReply("");
+        setReplyGif(null);
         setNestedReply("");
+        setNestedGif(null);
         setReplyTo(null);
       }
       if (after === "leave") {
@@ -244,14 +249,21 @@ export function TopicDiscussion({
             onStartReply={(id) => {
               setReplyTo(id);
               setNestedReply("");
+              setNestedGif(null);
               setError(null);
             }}
             onCancelReply={() => {
               setReplyTo(null);
               setNestedReply("");
+              setNestedGif(null);
             }}
             onNestedReply={setNestedReply}
-            onPublishReply={(id) => run(`reply:${id}`, createReply(topic.id, nestedReply, id))}
+            nestedGif={nestedGif}
+            onNestedGif={setNestedGif}
+            onError={setError}
+            onPublishReply={(id) =>
+              run(`reply:${id}`, createReply(topic.id, nestedReply, id, nestedGif))
+            }
           />
         ))}
       </section>
@@ -265,7 +277,7 @@ export function TopicDiscussion({
           className="rounded-[28px] border border-white/60 bg-white/75 p-5 shadow-sm shadow-black/5"
           onSubmit={(event) => {
             event.preventDefault();
-            run("reply", createReply(topic.id, reply, null));
+            run("reply", createReply(topic.id, reply, null, replyGif));
           }}
         >
           <label className="text-sm font-medium text-ink" htmlFor="topic-reply">
@@ -279,9 +291,15 @@ export function TopicDiscussion({
             onChange={(event) => setReply(event.target.value)}
             className="mt-2 w-full rounded-2xl border border-ink/15 bg-white/80 px-4 py-3 text-sm leading-relaxed text-ink outline-none"
           />
+          <ReplyGifField
+            gif={replyGif}
+            disabled={pending !== null}
+            onChange={setReplyGif}
+            onError={setError}
+          />
           <button
             type="submit"
-            disabled={pending !== null || reply.trim().length < 1}
+            disabled={pending !== null || (reply.trim().length < 1 && !replyGif)}
             className="mt-3 inline-flex h-11 items-center rounded-2xl bg-ink px-4 text-sm font-medium text-paper disabled:opacity-40"
           >
             {pending === "reply" ? <Loader2 className="size-4 animate-spin" /> : "Enviar resposta"}
@@ -323,6 +341,9 @@ function ReplyThread({
   onStartReply,
   onCancelReply,
   onNestedReply,
+  nestedGif,
+  onNestedGif,
+  onError,
   onPublishReply,
 }: {
   item: CommunityReplyView;
@@ -349,6 +370,9 @@ function ReplyThread({
   onStartReply: (id: string) => void;
   onCancelReply: () => void;
   onNestedReply: (value: string) => void;
+  nestedGif: string | null;
+  onNestedGif: (gif: string | null) => void;
+  onError: (message: string) => void;
   onPublishReply: (id: string) => void;
 }) {
   const like = likeOf(item);
@@ -378,11 +402,12 @@ function ReplyThread({
             onChange={(event) => onDraft(event.target.value)}
             className="mt-3 w-full min-w-0 rounded-2xl border border-ink/15 bg-white/80 px-4 py-3 text-sm leading-relaxed text-ink outline-none"
           />
-        ) : (
+        ) : item.content ? (
           <p className="mt-3 text-sm leading-relaxed break-words whitespace-pre-wrap text-ink/80">
             {item.content}
           </p>
-        )}
+        ) : null}
+        {item.gifUpdatedAt ? <ReplyGif replyId={item.id} updatedAt={item.gifUpdatedAt} /> : null}
         <div className="mt-3 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           {member ? (
             <button
@@ -463,9 +488,15 @@ function ReplyThread({
               onChange={(event) => onNestedReply(event.target.value)}
               className="w-full min-w-0 rounded-2xl border border-ink/15 bg-white/80 px-4 py-3 text-sm leading-relaxed text-ink outline-none"
             />
+            <ReplyGifField
+              gif={nestedGif}
+              disabled={pending !== null}
+              onChange={onNestedGif}
+              onError={onError}
+            />
             <button
               type="submit"
-              disabled={pending !== null || nestedReply.trim().length < 1}
+              disabled={pending !== null || (nestedReply.trim().length < 1 && !nestedGif)}
               className="mt-2 inline-flex h-10 items-center rounded-2xl bg-ink px-4 text-sm font-medium text-paper disabled:opacity-40"
             >
               {pending === `reply:${item.id}` ? (
@@ -506,6 +537,9 @@ function ReplyThread({
               onStartReply={onStartReply}
               onCancelReply={onCancelReply}
               onNestedReply={onNestedReply}
+              nestedGif={nestedGif}
+              onNestedGif={onNestedGif}
+              onError={onError}
               onPublishReply={onPublishReply}
             />
           ))}

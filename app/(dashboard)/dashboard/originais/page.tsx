@@ -16,11 +16,14 @@ export const metadata = {
 export default async function OriginaisPage({
   searchParams,
 }: {
-  searchParams: Promise<{ gaveta?: string | string[] }>;
+  searchParams: Promise<{ gaveta?: string | string[]; assinatura?: string | string[] }>;
 }) {
   const { user, preferences } = await requireAuthorWorkspace();
   const params = await searchParams;
   const gaveta = Array.isArray(params.gaveta) ? params.gaveta[0] : params.gaveta;
+  const assinatura = Array.isArray(params.assinatura)
+    ? params.assinatura[0]
+    : params.assinatura;
   const [documents, notes, editorPreferences, dailyWords] = await Promise.all([
     listOwnedDocuments(),
     listOwnedNotes(),
@@ -39,6 +42,7 @@ export default async function OriginaisPage({
         initialDrawer={gaveta === NOTES_DRAWER_ID ? NOTES_DRAWER_ID : undefined}
         preferences={preferences}
         section="originais"
+        paywallOpen={assinatura === "1"}
         tastings={[]}
         savedTastings={[]}
       />

@@ -14,6 +14,7 @@ import {
   type TastingCirculationStatus,
 } from "@/lib/tasting/circulation";
 import { isTastingRatingScore, type TastingRatingScore } from "@/lib/tasting/rating";
+import { getSubscriberAuthors, SUBSCRIBER_AUTHOR_DENIED } from "@/lib/subscription/author-access";
 import { db } from "@/src/db";
 import {
   authorSites,
@@ -239,6 +240,9 @@ export async function setOwnedCommentFeatured(commentId: string, featured: boole
   if (!userId || !isUserId(commentId)) {
     return { ok: false as const, error: "Este comentário não está mais disponível." };
   }
+  if (!(await getSubscriberAuthors(userId))) {
+    return { ok: false as const, error: SUBSCRIBER_AUTHOR_DENIED };
+  }
 
   const [comment] = await db
     .select({
@@ -297,7 +301,7 @@ async function getAuthorPanelSections(authorId: string) {
 export async function updateOwnedAuthorPanelSections(sections: unknown) {
   const session = await auth();
   const userId = session?.user?.id;
-  if (!userId) return false;
+  if (!userId || !(await getSubscriberAuthors(userId))) return false;
 
   const next = normalizeAuthorPanelSections(sections);
   const [updated] = await db

@@ -11,6 +11,8 @@ import { getOwnedDocument, getOwnedEditorPreferences } from "@/lib/documents/dal
 import { hasCompletedOnboarding } from "@/lib/onboarding";
 import { listOwnedDailyWords } from "@/lib/writing/dal";
 import { EditorPreferencesSync } from "@/components/editor/editor-preferences-sync";
+import { OpenSubscriberPaywall } from "@/components/subscription/subscriber-access";
+import { getSubscriberAuthors } from "@/lib/subscription/author-access";
 
 export default async function EditorPage({
   params,
@@ -19,6 +21,7 @@ export default async function EditorPage({
   const { docId } = await params;
   const query = await searchParams;
   const openBriefing = query.briefing === "1";
+  const openPaywall = query.assinatura === "1";
   const session = await auth();
 
   if (!session?.user?.id) {
@@ -35,6 +38,7 @@ export default async function EditorPage({
   }
 
   const userAgent = (await headers()).get("user-agent") ?? "";
+  const subscriberAuthors = await getSubscriberAuthors(session.user.id);
   const [image, editorPreferences, dailyWords] = await Promise.all([
     resolveUserImage(session.user.id, session.user.image),
     getOwnedEditorPreferences(),
@@ -49,9 +53,10 @@ export default async function EditorPage({
           document={document}
           dailyWords={dailyWords}
           handheld={isHandheldUserAgent(userAgent)}
-          openBriefing={openBriefing}
+          openBriefing={openBriefing && subscriberAuthors}
           userMenu={<UserMenu user={{ ...session.user, image }} />}
         />
+        {openPaywall ? <OpenSubscriberPaywall /> : null}
       </ManuscriptProvider>
     </WorkspaceProvider>
   );

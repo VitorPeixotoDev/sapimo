@@ -6,6 +6,7 @@ import { isUserId } from "@/lib/club/limits";
 import { defaultClubName } from "@/lib/club/text";
 import { CLUBE_HREF, prefersAuthorLayout } from "@/lib/dashboard/section";
 import { requireDashboardViewer } from "@/lib/dashboard/viewer";
+import { getSubscriberAuthors } from "@/lib/subscription/author-access";
 
 export async function generateMetadata({
   params,
@@ -22,10 +23,13 @@ export default async function AuthorClubPage({
   if (!isUserId(authorId)) notFound();
 
   const viewer = await requireDashboardViewer();
+  const subscriberAuthors = await getSubscriberAuthors(viewer.userId);
   const data = await getClubPage(
     viewer.userId,
     authorId,
-    viewer.userId === authorId && prefersAuthorLayout(viewer.preferences.primaryRole),
+    viewer.userId === authorId &&
+      prefersAuthorLayout(viewer.preferences.primaryRole) &&
+      subscriberAuthors,
   );
 
   if (!data || (!data.club && !data.canPublish)) notFound();

@@ -34,6 +34,7 @@ import {
   type SapienteBriefingResult,
 } from "@/lib/sapiente/content";
 import { isLookupTerm, normalizeLemma } from "@/lib/lexicon/normalize";
+import { getSubscriberAuthors, SUBSCRIBER_AUTHOR_DENIED } from "@/lib/subscription/author-access";
 import { createGroqChatCompletion } from "@/src/lib/groq";
 
 const MAX_PROMPT_LENGTH = 12_000;
@@ -290,6 +291,11 @@ export async function suggestSapienteAffinities(input: {
   }
 }
 
+async function writingAssistantDenied(userId: string) {
+  if (await getSubscriberAuthors(userId)) return null;
+  return SUBSCRIBER_AUTHOR_DENIED;
+}
+
 export async function generateCreativeFeedback(
   prompt: string,
 ): Promise<CreativeFeedbackResult> {
@@ -297,6 +303,8 @@ export async function generateCreativeFeedback(
   if (!session?.user?.id) {
     throw new Error("Não autorizado.");
   }
+  const subscriptionError = await writingAssistantDenied(session.user.id);
+  if (subscriptionError) return { success: false, error: subscriptionError };
 
   const trimmedPrompt = prompt.trim();
   if (!trimmedPrompt) {
@@ -354,6 +362,8 @@ export async function generateSapienteChapterBriefing(input: {
   if (!session?.user?.id) {
     throw new Error("Não autorizado.");
   }
+  const subscriptionError = await writingAssistantDenied(session.user.id);
+  if (subscriptionError) return { success: false, error: subscriptionError };
 
   const documentId = input.documentId?.trim();
   const chapterId = input.chapterId?.trim();
@@ -569,6 +579,8 @@ export async function fillStructureFromBriefingPath(input: {
   if (!session?.user?.id) {
     throw new Error("Não autorizado.");
   }
+  const subscriptionError = await writingAssistantDenied(session.user.id);
+  if (subscriptionError) return { success: false, error: subscriptionError };
 
   const documentId = input.documentId?.trim();
   const chapterId = input.chapterId?.trim();

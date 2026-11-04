@@ -16,6 +16,8 @@ import {
   type DashboardChrome,
 } from "@/lib/dashboard/section";
 import type { LiteraryPreferences } from "@/lib/onboarding";
+import { getSubscriberAuthors } from "@/lib/subscription/author-access";
+import { SubscriberAccessProvider } from "@/components/subscription/subscriber-access";
 import { cn } from "@/lib/utils";
 
 export async function DashboardShell({
@@ -23,17 +25,19 @@ export async function DashboardShell({
   preferences,
   section,
   panelNotices: panelNoticesOverride,
+  paywallOpen = false,
   children,
 }: {
   user: AuthUser;
   preferences: LiteraryPreferences;
   section: DashboardChrome;
   panelNotices?: number;
+  paywallOpen?: boolean;
   children: ReactNode;
 }) {
   const authorLayout = prefersAuthorLayout(preferences.primaryRole);
   const userId = user.id;
-  const [panelNotices, communityNotices, navSections] = await Promise.all([
+  const [panelNotices, communityNotices, navSections, subscriberAuthors] = await Promise.all([
     panelNoticesOverride !== undefined
       ? Promise.resolve(panelNoticesOverride)
       : authorLayout && userId
@@ -41,6 +45,7 @@ export async function DashboardShell({
         : Promise.resolve(0),
     userId ? countCommunityNotices(userId) : Promise.resolve(0),
     getDashboardNavSections(userId),
+    userId ? getSubscriberAuthors(userId) : Promise.resolve(false),
   ]);
   const hidesSidebarOnMobile =
     section === "biblioteca" ||
@@ -55,6 +60,10 @@ export async function DashboardShell({
   const hasMobileTabBar = section === "biblioteca" || section === "originais";
 
   return (
+    <SubscriberAccessProvider
+      subscriberAuthors={subscriberAuthors}
+      initialOpen={paywallOpen}
+    >
     <PaperScene>
       <div
         className={cn(
@@ -104,6 +113,7 @@ export async function DashboardShell({
         )}
       </div>
     </PaperScene>
+    </SubscriberAccessProvider>
   );
 }
 

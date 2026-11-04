@@ -10,6 +10,7 @@ import {
   CUSTOM_CATEGORY_SORT,
   normalizeCategoryLabel,
 } from "@/lib/communities/categories";
+import { parseReplyGif } from "@/lib/communities/gif";
 import { prepareCommunityImage } from "@/lib/communities/images";
 import {
   COMMUNITY_CATEGORY_MAX,
@@ -65,6 +66,7 @@ import {
   communityCovers,
   communityMembers,
   communityReplies,
+  communityReplyGifs,
   communityReplyLikes,
   communityTopics,
   userAvatars,
@@ -190,6 +192,20 @@ export async function getCommunityCover(communityId: string) {
     })
     .from(communityCovers)
     .where(eq(communityCovers.communityId, communityId))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function getReplyGif(replyId: string) {
+  if (!isCommunityId(replyId)) return null;
+  const [row] = await db
+    .select({
+      bytes: communityReplyGifs.bytes,
+      mime: communityReplyGifs.mime,
+      updatedAt: communityReplyGifs.updatedAt,
+    })
+    .from(communityReplyGifs)
+    .where(eq(communityReplyGifs.replyId, replyId))
     .limit(1);
   return row ?? null;
 }
@@ -611,6 +627,7 @@ export async function createReply(
   topicId: string,
   content: string,
   parentId: string | null = null,
+  gifDataUrl: string | null = null,
 ): Promise<CommunityResult<{ slug: string; topicId: string }>> {
   const viewer = await requireDashboardViewer();
   const topic = await findTopic(topicId);
@@ -630,11 +647,20 @@ export async function createReply(
   }
 
   const normalized = normalizeReplyContent(content);
-  const contentError = replyContentError(normalized);
-  if (contentError) return { ok: false, error: contentError };
+  const gif = gifDataUrl ? parseReplyGif(gifDataUrl) : null;
+  if (gif && !gif.ok) return gif;
+  if (normalized.length < 1 && !gif) {
+    return { ok: false, error: "Escreva uma resposta ou escolha um GIF." };
+  }
+  if (normalized.length >= 1) {
+    const contentError = replyContentError(normalized);
+    if (contentError) return { ok: false, error: contentError };
+  }
 
   const now = new Date();
+  const replyId = crypto.randomUUID();
   await db.insert(communityReplies).values({
+    id: replyId,
     topicId: topic.id,
     parentId: parent,
     authorId: viewer.userId,
@@ -642,6 +668,19 @@ export async function createReply(
     createdAt: now,
     updatedAt: now,
   });
+  if (gif?.ok) {
+    try {
+      await db.insert(communityReplyGifs).values({
+        replyId,
+        bytes: gif.bytes,
+        mime: gif.mime,
+        updatedAt: now,
+      });
+    } catch {
+      await db.delete(communityReplies).where(eq(communityReplies.id, replyId));
+      return { ok: false, error: "Não foi possível publicar o GIF." };
+    }
+  }
   await db
     .update(communityTopics)
     .set({ updatedAt: now })
@@ -1015,6 +1054,7 @@ async function listReplies(topicId: string, viewerId: string) {
       id: communityReplies.id,
       parentId: communityReplies.parentId,
       content: communityReplies.content,
+      gifUpdatedAt: communityReplyGifs.updatedAt,
       createdAt: communityReplies.createdAt,
       updatedAt: communityReplies.updatedAt,
       authorId: users.id,
@@ -1027,6 +1067,7 @@ async function listReplies(topicId: string, viewerId: string) {
     .from(communityReplies)
     .innerJoin(users, eq(users.id, communityReplies.authorId))
     .leftJoin(userAvatars, eq(userAvatars.userId, users.id))
+    .leftJoin(communityReplyGifs, eq(communityReplyGifs.replyId, communityReplies.id))
     .leftJoin(likes, eq(likes.replyId, communityReplies.id))
     .where(eq(communityReplies.topicId, topicId))
     .orderBy(asc(communityReplies.createdAt))
@@ -1037,6 +1078,7 @@ async function listReplies(topicId: string, viewerId: string) {
       id: row.id,
       parentId: row.parentId,
       content: row.content,
+      gifUpdatedAt: row.gifUpdatedAt ? row.gifUpdatedAt.toISOString() : null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       likeCount: Number(row.likeCount ?? 0),

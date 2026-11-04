@@ -37,6 +37,7 @@ import {
 } from "@/lib/editor-preferences";
 import { getDefaultPlotSnapshot, sanitizePlotSnapshot } from "@/lib/plot/parse";
 import { countWords } from "@/lib/editor/text";
+import { getSubscriberAuthors } from "@/lib/subscription/author-access";
 import { measureTastingChapter } from "@/lib/tasting/measure";
 import { addOwnedDailyWords, parseDateKey } from "@/lib/writing/dal";
 import {
@@ -340,6 +341,7 @@ export async function countOwnedDocumentWords(docId: string) {
 export async function createOwnedDocument(
   templateId: string,
   layout: ManuscriptLayout = "prestructured",
+  title?: string,
 ) {
   if (!isTemplateId(templateId)) {
     throw new Error("Modelo inválido.");
@@ -362,9 +364,10 @@ export async function createOwnedDocument(
     id,
     userId,
     title:
-      layout === "free"
+      title?.trim().slice(0, MAX_TITLE_LENGTH) ||
+      (layout === "free"
         ? (getTemplateStyle(template.template_id)?.name ?? template.name)
-        : template.name,
+        : template.name),
     structure,
     plot: getDefaultPlotSnapshot(template.template_id, structure),
     workspace: DEFAULT_DOCUMENT_WORKSPACE,
@@ -446,6 +449,7 @@ export async function updateOwnedPlot(
   nextPlot: unknown,
 ) {
   const userId = await requireUserId();
+  if (!(await getSubscriberAuthors(userId))) return false;
   if (!DOCUMENT_ID_RE.test(manuscriptId)) return false;
 
   const plot = sanitizePlotSnapshot(nextPlot);

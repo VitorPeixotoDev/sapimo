@@ -3,6 +3,7 @@ import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { getAuthorBetaDesk } from "@/lib/beta-reader/dal";
 import { getAuthorPanel, markAuthorPanelSeen } from "@/lib/dashboard/author-panel";
 import { requireAuthorWorkspace } from "@/lib/dashboard/viewer";
+import { redirectUnlessSubscriberAuthor } from "@/lib/subscription/author-access";
 
 export const metadata = {
   title: "Painel do Autor · SAPIMO",
@@ -10,6 +11,7 @@ export const metadata = {
 
 export default async function AuthorPanelPage() {
   const viewer = await requireAuthorWorkspace();
+  await redirectUnlessSubscriberAuthor(viewer.userId);
   await markAuthorPanelSeen(viewer.userId);
   const authorName = viewer.user.name?.trim() || "Autor";
   const [panel, betaDesk] = await Promise.all([

@@ -161,12 +161,15 @@ export function ClubScreen({
           <BackToTop />
           {openPostId ? (
             <ClubPostReel
-              posts={posts}
-              authorId={data.authorId}
-              authorName={data.authorName}
+              entries={posts.map((post) => ({
+                post,
+                authorId: data.authorId,
+                authorName: data.authorName,
+                authorImage: data.authorImage,
+                isOwner: data.isOwner,
+                following,
+              }))}
               viewerId={viewerId}
-              isOwner={data.isOwner}
-              following={following}
               initialId={openPostId}
               onChange={updatePost}
               onClose={() => setOpenPostId(null)}

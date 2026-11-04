@@ -10,6 +10,10 @@ export function tastingBundleChapterId(manuscriptId: string) {
 export function tastingPassageChapterId(manuscriptId: string) {
   return `tasting-passage:${manuscriptId}`;
 }
+
+export function isTastingPassageChapter(chapterId: string) {
+  return chapterId.startsWith("tasting-passage:");
+}
 export const TASTING_EXCERPT_WORDS = 48;
 export const MAX_TASTING_COMMENT = 280;
 export const MIN_TASTING_QUOTE = 4;

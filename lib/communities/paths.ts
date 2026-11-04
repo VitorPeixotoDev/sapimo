@@ -14,6 +14,10 @@ export function topicHref(slug: string, topicId: string) {
   return `${communityHref(slug)}/topico/${topicId}`;
 }
 
+export function replyGifSrc(replyId: string, updatedAt: string) {
+  return `/api/communities/replies/${replyId}/gif?v=${new Date(updatedAt).getTime()}`;
+}
+
 export function editCommunityHref(slug: string) {
   return `${communityHref(slug)}/editar`;
 }

@@ -16,6 +16,7 @@ import {
   getLiteraryPreferences,
   hasCompletedOnboarding,
 } from "@/lib/onboarding";
+import { getSubscriberAuthors } from "@/lib/subscription/author-access";
 
 export const metadata = {
   title: "Trama · SAPIMO",
@@ -38,6 +39,10 @@ export default async function TramaPage({
   const document = await getOwnedDocument(docId);
   if (!document) {
     notFound();
+  }
+
+  if (!(await getSubscriberAuthors(session.user.id))) {
+    redirect(`/editor/${docId}?assinatura=1`);
   }
 
   const userAgent = (await headers()).get("user-agent") ?? "";
