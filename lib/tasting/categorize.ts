@@ -1,5 +1,5 @@
 import {
-  findCatalogAuthor,
+  getAuthorProperties,
   normalizeSearch,
 } from "@/lib/onboarding/authors";
 import type { LiteraryPreferences } from "@/lib/onboarding";
@@ -22,8 +22,25 @@ export type TastingShelfGroup = {
 
 const FOLDED_INTO_STYLE = new Set([
   "romance_3_acts",
+  "short_story",
   "chronicle_observational",
 ]);
+
+const SHELF_STYLE_ORDER = [
+  "romance",
+  "short_story",
+  "poetry",
+  "chronicle",
+  "screenplay",
+  "academic",
+];
+
+function stylesInShelfOrder() {
+  const rank = new Map(SHELF_STYLE_ORDER.map((id, index) => [id, index]));
+  return [...TEMPLATE_STYLES].sort(
+    (a, b) => (rank.get(a.id) ?? SHELF_STYLE_ORDER.length) - (rank.get(b.id) ?? SHELF_STYLE_ORDER.length),
+  );
+}
 
 export function tastingFormLabel(templateId: string) {
   return getTemplateStyle(templateId)?.name ?? "Degustação";
@@ -52,7 +69,7 @@ export function buildTastingGroups(
   const includeVacant = options?.includeVacant ?? true;
   const groups: TastingShelfGroup[] = [];
 
-  for (const style of TEMPLATE_STYLES) {
+  for (const style of stylesInShelfOrder()) {
     const styleItems = sortTastingsByNewest(
       items.filter((item) => styleIdOf(item.templateId) === style.id),
     );
@@ -121,7 +138,7 @@ export function buildTastingGroups(
 export function authorCategoryShelves(items: TastingListItem[]): TastingShelfGroup[] {
   const groups: TastingShelfGroup[] = [];
 
-  for (const style of TEMPLATE_STYLES) {
+  for (const style of stylesInShelfOrder()) {
     const styleItems = sortTastingsByNewest(
       items.filter((item) => styleIdOf(item.templateId) === style.id),
     );
@@ -162,16 +179,35 @@ export function recommendationScore(
     item.authorFavoriteAuthors,
     reader.favoriteAuthors,
   ).length;
+
   const readerGenres = new Set(reader.favoriteGenres.map(normalizeSearch));
   const sharedGenreCount = item.authorFavoriteGenres.filter((genre) =>
     readerGenres.has(normalizeSearch(genre)),
   ).length;
+
+  const itemAuthorProps = getAuthorProperties(item.authorFavoriteAuthors);
+  const readerAuthorProps = getAuthorProperties(reader.favoriteAuthors);
+
+  const sharedSimilarCount = sharedCategories(
+    itemAuthorProps.similarTo,
+    readerAuthorProps.ids,
+  ).length;
+  const sharedTagsCount = sharedCategories(
+    itemAuthorProps.tags,
+    readerAuthorProps.tags,
+  ).length;
   const sharedCategoryCount = sharedCategories(
-    categoriesOf(item.authorFavoriteAuthors),
-    categoriesOf(reader.favoriteAuthors),
+    itemAuthorProps.categories,
+    readerAuthorProps.categories,
   ).length;
 
-  return sharedAuthorCount * 4 + sharedGenreCount * 2 + sharedCategoryCount;
+  return (
+    sharedAuthorCount * 8 +
+    sharedSimilarCount * 5 +
+    sharedGenreCount * 3 +
+    sharedTagsCount * 2 +
+    sharedCategoryCount
+  );
 }
 
 function suggestTastings(items: TastingListItem[], reader: LiteraryPreferences) {
@@ -189,14 +225,6 @@ function styleIdOf(templateId: string) {
 function sharedNames(authorNames: string[], readerNames: string[]) {
   const reader = new Set(readerNames.map(normalizeSearch));
   return authorNames.filter((name) => reader.has(normalizeSearch(name)));
-}
-
-function categoriesOf(names: string[]) {
-  return new Set(
-    names
-      .map((name) => findCatalogAuthor(name)?.category)
-      .filter((category): category is string => Boolean(category)),
-  );
 }
 
 function sharedCategories(author: Set<string>, reader: Set<string>) {

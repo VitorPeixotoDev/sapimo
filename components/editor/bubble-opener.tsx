@@ -5,6 +5,7 @@ import type { Editor } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
 import { FileText, StickyNote } from "lucide-react";
 import { SapoMark } from "@/components/editor/sapo-mark";
+import { SubscriberPaywallLabel } from "@/components/subscription/subscriber-access";
 import {
   Tooltip,
   TooltipContent,
@@ -22,6 +23,7 @@ type BubbleOpenerProps = {
   annotationCount?: number;
   annotationsOpen?: boolean;
   sapienteOpen?: boolean;
+  sapienteLocked?: boolean;
   onForceShow: () => void;
   onToggleAnnotations?: () => void;
   onToggleSapiente?: () => void;
@@ -35,6 +37,7 @@ export function BubbleOpener({
   annotationCount = 0,
   annotationsOpen = false,
   sapienteOpen = false,
+  sapienteLocked = false,
   onForceShow,
   onToggleAnnotations,
   onToggleSapiente,
@@ -83,17 +86,25 @@ export function BubbleOpener({
         </TooltipContent>
       </Tooltip>
 
+      <div className="flex flex-col items-center gap-1">
       <Tooltip>
         <TooltipTrigger
           delay={200}
-          aria-label={sapienteOpen ? "Fechar briefing do Sapo" : "Ver o briefing do Sapo"}
-          aria-pressed={sapienteOpen}
+          aria-label={
+            sapienteLocked
+              ? "Auxiliar de escrita. Liberado via pagamento."
+              : sapienteOpen
+                ? "Fechar briefing do Sapo"
+                : "Ver o briefing do Sapo"
+          }
+          aria-haspopup={sapienteLocked ? "dialog" : undefined}
+          aria-pressed={sapienteLocked ? undefined : sapienteOpen}
           onMouseDown={(event) => event.preventDefault()}
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => onToggleSapiente?.()}
           className={cn(
             "flex size-12 items-center justify-center rounded-full bg-ink text-paper shadow-lg shadow-black/20 transition hover:opacity-90",
-            sapienteOpen && "ring-2 ring-ink/40 ring-offset-2",
+            sapienteOpen && !sapienteLocked && "ring-2 ring-ink/40 ring-offset-2",
           )}
         >
           <SapoMark onDark className="size-7" />
@@ -103,9 +114,11 @@ export function BubbleOpener({
           sideOffset={10}
           className="rounded-full border border-gray-100 bg-white px-3 py-1 text-xs font-medium text-gray-600 shadow-md [&>*:last-child]:hidden"
         >
-          Sapo
+          {sapienteLocked ? "Assinatura" : "Sapo"}
         </TooltipContent>
       </Tooltip>
+      {sapienteLocked ? <SubscriberPaywallLabel /> : null}
+      </div>
 
       <Tooltip>
           <TooltipTrigger

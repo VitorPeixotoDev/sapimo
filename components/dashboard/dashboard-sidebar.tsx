@@ -34,6 +34,10 @@ import {
   SITE_HREF,
   type DashboardChrome,
 } from "@/lib/dashboard/section";
+import {
+  SubscriberPaywallLabel,
+  useSubscriberAccess,
+} from "@/components/subscription/subscriber-access";
 import { updateDashboardNavSections } from "@/src/actions/dashboard-nav";
 import type { LiteraryPreferences } from "@/lib/onboarding";
 import { cn } from "@/lib/utils";
@@ -78,6 +82,8 @@ export function DashboardSidebar({
   sections: DashboardNavSections;
 }) {
   const authorLayout = prefersAuthorLayout(preferences.primaryRole);
+  const { subscriberAuthors, openPaywall } = useSubscriberAccess();
+  const subscriptionLocked = !subscriberAuthors;
   const [sections, setSections] = useState(initialSections);
   const sectionsRef = useRef(initialSections);
   const saveTicket = useRef(0);
@@ -164,6 +170,8 @@ export function DashboardSidebar({
                 label="Meu Site"
                 hint="Página pública"
                 icon={Globe}
+                locked={subscriptionLocked}
+                onLocked={openPaywall}
               />
               {PRESENCE_NAV.map((item) => (
                 <PresenceLink
@@ -173,6 +181,11 @@ export function DashboardSidebar({
                   hint={item.hint}
                   icon={PRESENCE_ICONS[item.id]}
                   active={section === item.id}
+                  locked={
+                    subscriptionLocked &&
+                    (item.id === "loja" || item.id === "painel" || item.id === "clube")
+                  }
+                  onLocked={openPaywall}
                   notices={
                     item.id === "painel"
                       ? panelNotices
@@ -353,6 +366,8 @@ function PresenceLink({
   notices = 0,
   noticeArea,
   noticeNoun,
+  locked = false,
+  onLocked,
 }: {
   href: string;
   label: string;
@@ -362,23 +377,25 @@ function PresenceLink({
   notices?: number;
   noticeArea?: string;
   noticeNoun?: "aviso" | "notificação";
+  locked?: boolean;
+  onLocked?: () => void;
 }) {
-  return (
-    <Link
-      href={href}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "flex min-w-0 items-center gap-3 rounded-2xl border px-3.5 py-3 shadow-sm shadow-black/5 ring-1 backdrop-blur-md transition",
-        active
-          ? "border-ink/25 bg-white/80 ring-ink/15"
-          : "border-ink/15 bg-[#f4f1e1]/70 ring-ink/10 hover:bg-[#f4f1e1]",
-      )}
-    >
+  const className = cn(
+    "flex min-w-0 items-center gap-3 rounded-2xl border px-3.5 py-3 text-left shadow-sm shadow-black/5 ring-1 backdrop-blur-md transition",
+    active
+      ? "border-ink/25 bg-white/80 ring-ink/15"
+      : "border-ink/15 bg-[#f4f1e1]/70 ring-ink/10 hover:bg-[#f4f1e1]",
+  );
+  const body = (
+    <>
       <Icon className="size-4 shrink-0 text-ink/70" strokeWidth={1.5} />
       <span className="min-w-0">
-        <span className="block truncate text-sm font-medium text-ink">{label}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-sm font-medium text-ink">{label}</span>
+          {locked ? <SubscriberPaywallLabel /> : null}
+        </span>
         <span className="hidden truncate text-[11px] text-ink/50 md:block">
-          {hint}
+          {locked ? "Liberada via pagamento" : hint}
         </span>
       </span>
       {notices > 0 ? (
@@ -391,6 +408,26 @@ function PresenceLink({
           )}
         />
       )}
+    </>
+  );
+
+  if (locked) {
+    return (
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={`${label}. Liberada via pagamento.`}
+        onClick={onLocked}
+        className={className}
+      >
+        {body}
+      </button>
+    );
+  }
+
+  return (
+    <Link href={href} aria-current={active ? "page" : undefined} className={className}>
+      {body}
     </Link>
   );
 }

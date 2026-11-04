@@ -127,8 +127,9 @@ export async function createReply(
   topicId: string,
   content: string,
   parentId: string | null = null,
+  gifDataUrl: string | null = null,
 ) {
-  const result = await createReplyRecord(topicId, content, parentId);
+  const result = await createReplyRecord(topicId, content, parentId, gifDataUrl);
   if (result.ok) refreshCommunity(result.slug, result.topicId);
   return result;
 }

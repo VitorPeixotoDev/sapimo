@@ -1,6 +1,7 @@
 import { AuthorShop } from "@/components/shop/author-shop";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { requireAuthorWorkspace } from "@/lib/dashboard/viewer";
+import { redirectUnlessSubscriberAuthor } from "@/lib/subscription/author-access";
 import { listOwnedShopBooks } from "@/lib/shop/dal";
 
 export const metadata = {
@@ -9,6 +10,7 @@ export const metadata = {
 
 export default async function AuthorShopPage() {
   const viewer = await requireAuthorWorkspace();
+  await redirectUnlessSubscriberAuthor(viewer.userId);
   const books = await listOwnedShopBooks();
 
   return (

@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  ArrowDown,
+  ArrowUp,
   BookOpen,
   Clapperboard,
   Feather,
@@ -16,6 +18,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useHandheldOperatingSystem } from "@/lib/device/handheld-os";
+import {
+  SubscriberPaywallLabel,
+  useSubscriberAccess,
+} from "@/components/subscription/subscriber-access";
 import {
   getStyleTemplates,
   TEMPLATE_STYLES,
@@ -57,7 +63,9 @@ const START_OPTIONS: {
   },
 ];
 
-type PickerStep = "style" | "start" | "structure";
+type PickerStep = "style" | "start" | "structure" | "name";
+
+const TITLE_MAX = 180;
 
 export function TemplatePickerDialog({
   pendingId,
@@ -75,15 +83,27 @@ export function TemplatePickerDialog({
   onSelect: (
     templateId: string,
     mode: OriginalStartMode,
-    layout?: OriginalWriteLayout,
+    layout: OriginalWriteLayout | undefined,
+    title: string,
   ) => void;
 }) {
   const titleId = useId();
+  const nameId = useId();
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const pending = pendingId !== null;
   const handheld = useHandheldOperatingSystem();
+  const { subscriberAuthors, openPaywall } = useSubscriberAccess();
   const [selectedStyleId, setSelectedStyleId] = useState<string | null>(null);
   const [startMode, setStartMode] = useState<OriginalStartMode>("write");
   const [step, setStep] = useState<PickerStep>("style");
+  const [workTitle, setWorkTitle] = useState("");
+  const [chosen, setChosen] = useState<{
+    templateId: string;
+    mode: OriginalStartMode;
+    layout?: OriginalWriteLayout;
+  } | null>(null);
+  const [formatsOverflow, setFormatsOverflow] = useState(false);
+  const [formatsAtEnd, setFormatsAtEnd] = useState(false);
 
   const selectedStyle = TEMPLATE_STYLES.find(
     (style) => style.id === selectedStyleId,
@@ -102,8 +122,36 @@ export function TemplatePickerDialog({
   }, []);
 
   useEffect(() => {
+    scrollerRef.current?.scrollTo({ top: 0 });
+  }, [step]);
+
+  useEffect(() => {
+    const node = scrollerRef.current;
+    if (!node || step !== "style") return;
+
+    const update = () => {
+      const overflow = node.scrollHeight - node.clientHeight > 48;
+      setFormatsOverflow(overflow);
+      setFormatsAtEnd(node.scrollTop + node.clientHeight >= node.scrollHeight - 24);
+    };
+
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    node.addEventListener("scroll", update, { passive: true });
+    return () => {
+      observer.disconnect();
+      node.removeEventListener("scroll", update);
+    };
+  }, [step]);
+
+  useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape" || pending) return;
+      if (step === "name") {
+        setStep("structure");
+        return;
+      }
       if (step === "structure") {
         setStep("start");
         return;
@@ -119,8 +167,36 @@ export function TemplatePickerDialog({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onCancel, pending, step]);
 
+  function chooseStart(
+    templateId: string,
+    mode: OriginalStartMode,
+    layout?: OriginalWriteLayout,
+  ) {
+    setChosen({ templateId, mode, layout });
+    setStep("name");
+  }
+
+  function confirmName() {
+    const title = workTitle.trim();
+    if (!chosen || title.length < 1 || pending) return;
+    onSelect(chosen.templateId, chosen.mode, chosen.layout, title);
+  }
+
+  function scrollFormats() {
+    const node = scrollerRef.current;
+    if (!node) return;
+    node.scrollTo({
+      top: formatsAtEnd ? 0 : node.scrollHeight,
+      behavior: "smooth",
+    });
+  }
+
   function goBack() {
     if (pending) return;
+    if (step === "name") {
+      setStep("structure");
+      return;
+    }
     if (step === "structure") {
       setStep("start");
       return;
@@ -137,18 +213,15 @@ export function TemplatePickerDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-50 flex min-h-dvh flex-col overflow-y-auto bg-linear-to-br from-paper via-paper to-ink/20"
+      className="fixed inset-0 z-50 flex min-h-dvh flex-col overflow-y-auto bg-paper"
+      ref={scrollerRef}
     >
       <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 overflow-hidden"
+        className={cn(
+          "relative z-10 mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-6 py-8 sm:px-10 sm:py-12",
+          step === "style" && formatsOverflow && "max-md:pb-28",
+        )}
       >
-        <div className="absolute -top-24 left-[16%] size-80 rounded-full bg-ink/10 blur-3xl" />
-        <div className="absolute -bottom-20 right-[10%] size-96 rounded-full bg-white/70 blur-3xl" />
-        <div className="absolute top-1/3 right-1/3 size-64 rounded-full bg-ink/10 blur-3xl" />
-      </div>
-
-      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-6 py-8 sm:px-10 sm:py-12">
         <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
           Originais
         </p>
@@ -240,7 +313,8 @@ export function TemplatePickerDialog({
               className="mt-10 grid flex-1 gap-4 sm:grid-cols-2"
             >
               {START_OPTIONS.map((option) => {
-                const plotLocked = handheld && option.id === "plot";
+                const subscriptionLocked = !subscriberAuthors && option.id === "plot";
+                const plotLocked = !subscriptionLocked && handheld && option.id === "plot";
                 const Icon = option.icon;
 
                 return (
@@ -249,9 +323,14 @@ export function TemplatePickerDialog({
                     type="button"
                     role="radio"
                     aria-checked={false}
+                    aria-haspopup={subscriptionLocked ? "dialog" : undefined}
                     aria-disabled={plotLocked || undefined}
-                    disabled={pending || !selectedStyleId || plotLocked}
+                    disabled={pending || plotLocked || (!subscriptionLocked && !selectedStyleId)}
                     onClick={() => {
+                      if (subscriptionLocked) {
+                        openPaywall();
+                        return;
+                      }
                       if (!selectedStyleId || plotLocked) return;
                       setStartMode(option.id);
                       setStep("structure");
@@ -266,13 +345,18 @@ export function TemplatePickerDialog({
                       className="pointer-events-none size-6 text-ink/70"
                       strokeWidth={1.4}
                     />
-                    <span className="mt-4 text-xl font-medium tracking-tight text-ink">
+                    <span className="mt-4 flex flex-wrap items-center gap-2 text-xl font-medium tracking-tight text-ink">
                       {option.title}
+                      {subscriptionLocked ? <SubscriberPaywallLabel /> : null}
                     </span>
                     <span className="mt-2 flex-1 text-sm leading-relaxed text-ink/70">
                       {option.description}
                     </span>
-                    {plotLocked ? (
+                    {subscriptionLocked ? (
+                      <span className="mt-3 text-sm leading-relaxed text-ink/55">
+                        Liberada via pagamento.
+                      </span>
+                    ) : plotLocked ? (
                       <span className="mt-3 text-sm leading-relaxed text-ink/55">
                         Desabilitado no celular e no tablet. Monte a trama no
                         computador.
@@ -284,7 +368,7 @@ export function TemplatePickerDialog({
               })}
             </div>
           </>
-        ) : (
+        ) : step === "structure" ? (
           <>
             <h2
               id={titleId}
@@ -319,7 +403,7 @@ export function TemplatePickerDialog({
                   disabled={pending || !freeTemplateId}
                   onClick={() => {
                     if (!freeTemplateId) return;
-                    onSelect(freeTemplateId, "write", "free");
+                    chooseStart(freeTemplateId, "write", "free");
                   }}
                   className={cn(
                     "flex min-h-40 cursor-pointer flex-col rounded-3xl bg-ink p-6 text-left text-paper shadow-lg shadow-black/10 transition hover:opacity-90 sm:p-8",
@@ -381,10 +465,10 @@ export function TemplatePickerDialog({
                       disabled={pending}
                       onClick={() => {
                         if (startMode === "plot") {
-                          onSelect(template.template_id, "plot");
+                          chooseStart(template.template_id, "plot");
                           return;
                         }
-                        onSelect(template.template_id, "write", "prestructured");
+                        chooseStart(template.template_id, "write", "prestructured");
                       }}
                       className={cn(
                         "flex min-h-44 cursor-pointer flex-col rounded-3xl border p-6 text-left shadow-sm shadow-black/5 backdrop-blur-md transition",
@@ -424,6 +508,45 @@ export function TemplatePickerDialog({
               </div>
             </div>
           </>
+        ) : (
+          <>
+            <h2
+              id={titleId}
+              className="mt-3 max-w-2xl text-3xl font-medium tracking-tight text-ink sm:text-4xl"
+            >
+              Como este trabalho vai se chamar?
+            </h2>
+            <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink/65 sm:text-base">
+              Você pode mudar o nome do trabalho sempre que quiser.
+            </p>
+            <form
+              className="mt-10 max-w-xl"
+              onSubmit={(event) => {
+                event.preventDefault();
+                confirmName();
+              }}
+            >
+              <label htmlFor={nameId} className="text-sm font-medium text-ink">
+                Nome do trabalho
+              </label>
+              <input
+                id={nameId}
+                value={workTitle}
+                maxLength={TITLE_MAX}
+                autoFocus
+                placeholder="Nome do trabalho"
+                onChange={(event) => setWorkTitle(event.target.value)}
+                className="mt-2 h-14 w-full rounded-2xl border border-ink/15 bg-white px-4 text-lg text-ink outline-none placeholder:text-ink/35"
+              />
+              <button
+                type="submit"
+                disabled={pending || workTitle.trim().length < 1}
+                className="mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-ink px-5 text-sm font-medium text-paper disabled:opacity-40"
+              >
+                {pending ? <Loader2 className="size-4 animate-spin" /> : "Começar"}
+              </button>
+            </form>
+          </>
         )}
 
         {error ? (
@@ -453,6 +576,20 @@ export function TemplatePickerDialog({
           ) : null}
         </div>
       </div>
+      {step === "style" && formatsOverflow ? (
+        <button
+          type="button"
+          onClick={scrollFormats}
+          aria-label={formatsAtEnd ? "Voltar ao topo" : "Ver mais formatos"}
+          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-20 inline-flex size-12 -translate-x-1/2 items-center justify-center rounded-full bg-ink text-paper shadow-lg shadow-black/15 md:hidden"
+        >
+          {formatsAtEnd ? (
+            <ArrowUp className="size-5" strokeWidth={1.8} />
+          ) : (
+            <ArrowDown className="size-5" strokeWidth={1.8} />
+          )}
+        </button>
+      ) : null}
     </div>,
     document.body,
   );

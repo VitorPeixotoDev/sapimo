@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ClubPost } from "@/components/club/club-post";
+import { ClubPostReel } from "@/components/club/club-post-reel";
 import { authorProfileFromFeedHref } from "@/lib/authors/paths";
 import type { DiscoveryClubPost } from "@/lib/club/types";
 import { loadMoreDiscoveryPosts, loadMoreFollowedPosts } from "@/src/actions/club";
@@ -12,6 +13,7 @@ export function ClubDiscoveryFeed({
   hasMore,
   scope,
   empty,
+  active = true,
   onOpenProfile,
 }: {
   viewerId: string;
@@ -19,12 +21,22 @@ export function ClubDiscoveryFeed({
   hasMore: boolean;
   scope: "following" | "discovery";
   empty: string;
+  active?: boolean;
   onOpenProfile?: () => void;
 }) {
   const [items, setItems] = useState(posts);
   const [more, setMore] = useState(hasMore);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [openPostId, setOpenPostId] = useState<string | null>(null);
+  const [trackedActive, setTrackedActive] = useState(active);
+
+  if (trackedActive !== active) {
+    setTrackedActive(active);
+    if (!active) setOpenPostId(null);
+  } else if (openPostId && !items.some((item) => item.post.id === openPostId)) {
+    setOpenPostId(null);
+  }
 
   async function loadMore() {
     const oldest = items.at(-1);
@@ -78,6 +90,7 @@ export function ClubDiscoveryFeed({
             viewerId={viewerId}
             isOwner={false}
             following={item.following}
+            onOpenCover={setOpenPostId}
             onChange={(next) =>
               setItems((current) =>
                 current.map((entry) =>
@@ -92,6 +105,33 @@ export function ClubDiscoveryFeed({
         ))}
       </div>
       {error ? <p className="px-4 py-3 text-sm text-red-700 md:px-0">{error}</p> : null}
+      {active && openPostId ? (
+        <ClubPostReel
+          entries={items.map((item) => ({
+            post: item.post,
+            authorId: item.authorId,
+            authorName: item.authorName,
+            authorImage: item.authorImage,
+            profileHref: authorProfileFromFeedHref(item.authorId),
+            authorHint: item.clubName,
+            isOwner: false,
+            following: item.following,
+          }))}
+          viewerId={viewerId}
+          initialId={openPostId}
+          closeLabel="Voltar para os clubes"
+          centerPlainText
+          onOpenProfile={onOpenProfile}
+          onChange={(next) =>
+            setItems((current) =>
+              current.map((entry) =>
+                entry.post.id === next.id ? { ...entry, post: next } : entry,
+              ),
+            )
+          }
+          onClose={() => setOpenPostId(null)}
+        />
+      ) : null}
       {more ? (
         <div className="px-4 py-4 md:px-0">
           <button

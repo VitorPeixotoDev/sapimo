@@ -36,6 +36,7 @@ export const users = pgTable("users", {
   email: text("email").unique(),
   emailVerified: timestamp("emailVerified", { mode: "date" }),
   image: text("image"),
+  subscriberAuthors: boolean("subscriberAuthors").notNull().default(false),
 });
 
 export const accounts = pgTable(
@@ -776,6 +777,15 @@ export const communityReplies = pgTable(
     index("communityReplies_parentId_idx").on(table.parentId),
   ],
 );
+
+export const communityReplyGifs = pgTable("communityReplyGifs", {
+  replyId: text("replyId")
+    .primaryKey()
+    .references(() => communityReplies.id, { onDelete: "cascade" }),
+  bytes: bytea("bytes").notNull(),
+  mime: varchar("mime", { length: 32 }).notNull(),
+  updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+});
 
 export const communityReplyLikes = pgTable(
   "communityReplyLikes",

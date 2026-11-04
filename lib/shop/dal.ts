@@ -5,6 +5,7 @@ import {
   SITE_IMAGE_PRESETS,
 } from "@/lib/author-site/site-image";
 import { requireAuthorWorkspace } from "@/lib/dashboard/viewer";
+import { getSubscriberAuthors, SUBSCRIBER_AUTHOR_DENIED } from "@/lib/subscription/author-access";
 import {
   isShopChannelKind,
   normalizeWhatsapp,
@@ -185,6 +186,9 @@ export async function saveOwnedShopBook(
   if (!prepared.ok) return prepared;
 
   const { userId } = await requireAuthorWorkspace();
+  if (!(await getSubscriberAuthors(userId))) {
+    return { ok: false, error: SUBSCRIBER_AUTHOR_DENIED };
+  }
   const now = new Date();
   const bookId = input.id?.trim();
 
@@ -266,6 +270,7 @@ export async function saveOwnedShopBook(
 export async function deleteOwnedShopBook(bookId: string) {
   if (!BOOK_ID_RE.test(bookId)) return false;
   const { userId } = await requireAuthorWorkspace();
+  if (!(await getSubscriberAuthors(userId))) return false;
   const [deleted] = await db
     .delete(authorShopBooks)
     .where(and(eq(authorShopBooks.id, bookId), eq(authorShopBooks.userId, userId)))

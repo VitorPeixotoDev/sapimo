@@ -1,10 +1,9 @@
 "use client";
 
 import { useLayoutEffect } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { BIBLIOTECA_HREF } from "@/lib/dashboard/section";
+import { BIBLIOTECA_HREF, CLUBES_HREF } from "@/lib/dashboard/section";
 import {
   dashboardScroller,
   readClubesPlace,
@@ -34,14 +33,26 @@ export function useRestoreClubesPlace(
 }
 
 export function ProfileBackButton() {
+  const router = useRouter();
+
+  function goBack() {
+    const fromClubes = new URLSearchParams(window.location.search).get("origem") === "clubes";
+    if (window.history.length > 1) {
+      router.back();
+      return;
+    }
+    router.push(fromClubes ? CLUBES_HREF : BIBLIOTECA_HREF);
+  }
+
   return (
-    <Link
-      href={BIBLIOTECA_HREF}
+    <button
+      type="button"
+      onClick={goBack}
       className="mb-4 inline-flex min-h-11 w-fit items-center gap-1.5 text-sm text-ink/55 transition hover:text-ink"
     >
       <ArrowLeft className="size-4" strokeWidth={1.6} />
       Voltar
-    </Link>
+    </button>
   );
 }
 

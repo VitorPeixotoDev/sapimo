@@ -1,6 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import {
+  SubscriberPaywallLabel,
+  useSubscriberAccess,
+} from "@/components/subscription/subscriber-access";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -32,6 +36,7 @@ export function EditorSectionTabs({
   className?: string;
 }) {
   const colors = TONE[tone];
+  const { subscriberAuthors, openPaywall } = useSubscriberAccess();
 
   return (
     <nav
@@ -42,16 +47,33 @@ export function EditorSectionTabs({
         const selected = tab.id === active;
         const href =
           tab.id === "trama" ? `/editor/${docId}/trama` : `/editor/${docId}`;
+        const className = cn(
+          "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-sm transition",
+          selected ? colors.active : colors.idle,
+        );
+
+        if (tab.id === "trama" && !subscriberAuthors) {
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              aria-haspopup="dialog"
+              aria-label="Trama. Liberada via pagamento."
+              onClick={openPaywall}
+              className={className}
+            >
+              {tab.label}
+              <SubscriberPaywallLabel />
+            </button>
+          );
+        }
 
         return (
           <Link
             key={tab.id}
             href={href}
             aria-current={selected ? "page" : undefined}
-            className={cn(
-              "rounded-lg border px-2.5 py-1 text-sm transition",
-              selected ? colors.active : colors.idle,
-            )}
+            className={className}
           >
             {tab.label}
           </Link>

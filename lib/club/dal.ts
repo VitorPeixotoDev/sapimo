@@ -25,6 +25,7 @@ import type {
   ProfileSearchHit,
 } from "@/lib/club/types";
 import { requireAuthorWorkspace, requireDashboardViewer } from "@/lib/dashboard/viewer";
+import { getSubscriberAuthors, SUBSCRIBER_AUTHOR_DENIED } from "@/lib/subscription/author-access";
 import {
   SITE_IMAGE_MIME_JPEG,
   SITE_IMAGE_MIME_WEBP,
@@ -294,8 +295,15 @@ export async function getClubCoverRecord(postId: string) {
   return row ?? null;
 }
 
+async function ownedClubSubscription(userId: string) {
+  if (await getSubscriberAuthors(userId)) return null;
+  return { ok: false as const, error: SUBSCRIBER_AUTHOR_DENIED };
+}
+
 export async function createOwnedClub(name: string) {
   const viewer = await requireAuthorWorkspace();
+  const subscription = await ownedClubSubscription(viewer.userId);
+  if (subscription) return subscription;
   const normalized = normalizeClubName(name);
   if (normalized.length < 2) {
     return { ok: false as const, error: "Dê um nome ao clube." };
@@ -320,6 +328,8 @@ export async function updateOwnedClubCover(
   cover: { type: "keep" } | { type: "remove" } | { type: "replace"; dataUrl: string },
 ) {
   const viewer = await requireAuthorWorkspace();
+  const subscription = await ownedClubSubscription(viewer.userId);
+  if (subscription) return subscription;
   const club = await loadClub(viewer.userId);
   if (!club) {
     return { ok: false as const, error: "Crie o clube antes de escolher a capa." };
@@ -364,6 +374,8 @@ export async function updateOwnedClubCover(
 
 export async function renameOwnedClub(name: string) {
   const viewer = await requireAuthorWorkspace();
+  const subscription = await ownedClubSubscription(viewer.userId);
+  if (subscription) return subscription;
   const normalized = normalizeClubName(name);
   if (normalized.length < 2) {
     return { ok: false as const, error: "Dê um nome ao clube." };
@@ -383,6 +395,8 @@ export async function renameOwnedClub(name: string) {
 
 export async function createOwnedClubPost(body: string, coverDataUrl: string | null) {
   const viewer = await requireAuthorWorkspace();
+  const subscription = await ownedClubSubscription(viewer.userId);
+  if (subscription) return subscription;
   const text = normalizeClubPost(body);
   const lengthError = clubPostLengthError(text);
   if (lengthError) {
@@ -432,6 +446,8 @@ export async function updateOwnedClubPost(
   cover: { type: "keep" } | { type: "remove" } | { type: "replace"; dataUrl: string },
 ) {
   const viewer = await requireAuthorWorkspace();
+  const subscription = await ownedClubSubscription(viewer.userId);
+  if (subscription) return subscription;
   const text = normalizeClubPost(body);
   const lengthError = clubPostLengthError(text);
   if (lengthError) {
@@ -469,6 +485,8 @@ export async function updateOwnedClubPost(
 
 export async function deleteOwnedClubPost(postId: string) {
   const viewer = await requireAuthorWorkspace();
+  const subscription = await ownedClubSubscription(viewer.userId);
+  if (subscription) return subscription;
   const post = await loadOwnedPost(postId, viewer.userId);
   if (!post) {
     return { ok: false as const, error: "Esta postagem não está mais disponível." };
@@ -526,6 +544,8 @@ export async function addClubComment(postId: string, body: string, parentId: str
     if (viewer.userId !== post.authorId) {
       return { ok: false as const, error: "Só o autor pode responder um comentário." };
     }
+    const subscription = await ownedClubSubscription(viewer.userId);
+    if (subscription) return subscription;
     const parent = await loadComment(parentId);
     if (!parent || parent.postId !== postId || parent.parentId) {
       return { ok: false as const, error: "Não foi possível responder este comentário." };
@@ -607,6 +627,8 @@ export async function deleteOwnedClubComment(commentId: string) {
 
 export async function setClubCommentAuthorLike(commentId: string, liked: boolean) {
   const viewer = await requireAuthorWorkspace();
+  const subscription = await ownedClubSubscription(viewer.userId);
+  if (subscription) return subscription;
   if (!isUserId(commentId)) {
     return { ok: false as const, error: "Comentário inválido." };
   }

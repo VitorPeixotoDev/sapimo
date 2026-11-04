@@ -77,6 +77,7 @@ export type CommunityReplyView = {
   id: string;
   parentId: string | null;
   content: string;
+  gifUpdatedAt: string | null;
   createdAt: string;
   updatedAt: string;
   likeCount: number;

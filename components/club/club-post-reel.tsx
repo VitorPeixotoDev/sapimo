@@ -2,7 +2,9 @@
 
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { ArrowLeft, Heart, Loader2, MessageCircle, Share, X } from "lucide-react";
+import { AuthorMark } from "@/components/dashboard/profile-link";
 import { CLUB_COMMENT_MAX } from "@/lib/club/limits";
 import { clubAuthorHref, clubCoverSrc } from "@/lib/club/paths";
 import { formatClubTime } from "@/lib/club/text";
@@ -11,30 +13,39 @@ import { dashboardScroller } from "@/lib/navigation/place";
 import { commentOnClubPost, likeClubPost, shareClubPost } from "@/src/actions/club";
 import { cn } from "@/lib/utils";
 
+export type ClubReelEntry = {
+  post: ClubPostView;
+  authorId: string;
+  authorName: string;
+  authorImage: string | null;
+  profileHref?: string;
+  authorHint?: string;
+  isOwner: boolean;
+  following: boolean;
+};
+
 export function ClubPostReel({
-  posts,
-  authorId,
-  authorName,
+  entries,
   viewerId,
-  isOwner,
-  following,
   initialId,
   onChange,
   onClose,
+  onOpenProfile,
+  closeLabel = "Voltar para o clube",
+  centerPlainText = false,
 }: {
-  posts: ClubPostView[];
-  authorId: string;
-  authorName: string;
+  entries: ClubReelEntry[];
   viewerId: string;
-  isOwner: boolean;
-  following: boolean;
   initialId: string;
   onChange: (post: ClubPostView) => void;
   onClose: () => void;
+  onOpenProfile?: () => void;
+  closeLabel?: string;
+  centerPlainText?: boolean;
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [commentPostId, setCommentPostId] = useState<string | null>(null);
-  const commentPost = posts.find((post) => post.id === commentPostId) ?? null;
+  const commentEntry = entries.find((entry) => entry.post.id === commentPostId) ?? null;
 
   useLayoutEffect(() => {
     const scroller = scrollerRef.current;
@@ -73,7 +84,7 @@ export function ClubPostReel({
       <button
         type="button"
         onClick={onClose}
-        aria-label="Voltar para o clube"
+        aria-label={closeLabel}
         className="absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 inline-flex size-11 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md"
       >
         <ArrowLeft className="size-5" />
@@ -82,27 +93,27 @@ export function ClubPostReel({
         ref={scrollerRef}
         className={cn(
           "h-full snap-y snap-mandatory overscroll-y-contain [touch-action:pan-y]",
-          commentPost ? "overflow-hidden" : "overflow-y-auto",
+          commentEntry ? "overflow-hidden" : "overflow-y-auto",
         )}
       >
-        {posts.map((post) => (
+        {entries.map((entry) => (
           <ReelSlide
-            key={post.id}
-            post={post}
-            authorId={authorId}
-            authorName={authorName}
+            key={entry.post.id}
+            entry={entry}
             onChange={onChange}
-            onOpenComments={() => setCommentPostId(post.id)}
+            onOpenProfile={onOpenProfile}
+            centerPlainText={centerPlainText}
+            onOpenComments={() => setCommentPostId(entry.post.id)}
           />
         ))}
       </div>
-      {commentPost ? (
+      {commentEntry ? (
         <CommentSheet
-          post={commentPost}
-          authorName={authorName}
+          post={commentEntry.post}
+          authorName={commentEntry.authorName}
           viewerId={viewerId}
-          isOwner={isOwner}
-          following={following}
+          isOwner={commentEntry.isOwner}
+          following={commentEntry.following}
           onChange={onChange}
           onClose={() => setCommentPostId(null)}
         />
@@ -113,18 +124,19 @@ export function ClubPostReel({
 }
 
 function ReelSlide({
-  post,
-  authorId,
-  authorName,
+  entry,
   onChange,
+  onOpenProfile,
   onOpenComments,
+  centerPlainText,
 }: {
-  post: ClubPostView;
-  authorId: string;
-  authorName: string;
+  entry: ClubReelEntry;
   onChange: (post: ClubPostView) => void;
+  onOpenProfile?: () => void;
   onOpenComments: () => void;
+  centerPlainText: boolean;
 }) {
+  const { post, authorId, authorName } = entry;
   const [pending, setPending] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -177,10 +189,39 @@ function ReelSlide({
     onChange({ ...post, shareCount: result.shareCount });
   }
 
+  const actions = (
+    <div className="flex items-center gap-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-white">
+      <ReelAction
+        label={post.likedByViewer ? "Descurtir" : "Curtir"}
+        count={post.likeCount}
+        pressed={post.likedByViewer}
+        pending={pending === "like"}
+        icon={Heart}
+        onClick={() => void toggleLike()}
+      />
+      <ReelAction
+        label="Comentar"
+        count={countComments(post)}
+        icon={MessageCircle}
+        onClick={onOpenComments}
+      />
+      <ReelAction
+        label={copied ? "Link copiado" : "Compartilhar"}
+        count={post.shareCount}
+        pending={pending === "share"}
+        icon={Share}
+        onClick={() => void share()}
+      />
+    </div>
+  );
+
   return (
     <article data-reel={post.id} className="flex h-dvh shrink-0 snap-start flex-col">
+      {entry.profileHref ? (
+        <ReelAuthorHeader entry={entry} onOpenProfile={onOpenProfile} />
+      ) : null}
       {post.hasCover ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center px-2 pt-16">
+        <div className={cn("flex min-h-0 flex-1 items-center justify-center px-2", !entry.profileHref && "pt-16")}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={clubCoverSrc(post.id, post.updatedAt)}
@@ -189,46 +230,87 @@ function ReelSlide({
             className="pointer-events-none max-h-full max-w-full object-contain select-none"
           />
         </div>
-      ) : null}
-      <div
-        className={cn(
-          "shrink-0",
-          post.hasCover
-            ? "px-5 pt-4"
-            : "flex min-h-0 flex-1 flex-col justify-end px-6 pt-20",
-        )}
-      >
-        <div className={cn(post.hasCover && "max-h-[30dvh] overflow-y-auto")}>
-          <p className="text-xs text-white/55">{formatClubTime(post.createdAt)}</p>
-          <p className="mt-2 whitespace-pre-wrap text-[15px] leading-6 text-white/90">{post.body}</p>
-          <p className="sr-only">Postagem de {authorName}</p>
+      ) : (
+        <div
+          className={cn(
+            "flex min-h-0 flex-1 flex-col overflow-y-auto px-6 [touch-action:pan-y]",
+            !centerPlainText && "justify-end",
+            !entry.profileHref && "pt-16",
+          )}
+        >
+          <div className={cn("w-full py-6", centerPlainText && "m-auto max-w-lg")}>
+            <p className="text-xs text-white/55">{formatClubTime(post.createdAt)}</p>
+            <p
+              className={cn(
+                "mt-2 whitespace-pre-wrap",
+                centerPlainText
+                  ? "text-justify text-[17px] leading-7 text-white/95"
+                  : "text-[15px] leading-6 text-white/90",
+              )}
+            >
+              {post.body}
+            </p>
+            <p className="sr-only">Postagem de {authorName}</p>
+          </div>
         </div>
+      )}
+      <div className={cn("shrink-0", post.hasCover ? "px-5 pt-4" : "px-6")}>
+        {post.hasCover ? (
+          <div className="max-h-[30dvh] overflow-y-auto">
+            <p className="text-xs text-white/55">{formatClubTime(post.createdAt)}</p>
+            <p className="mt-2 whitespace-pre-wrap text-[15px] leading-6 text-white/90">{post.body}</p>
+            <p className="sr-only">Postagem de {authorName}</p>
+          </div>
+        ) : null}
         {error ? <p className="mt-2 text-sm text-red-300">{error}</p> : null}
-        <div className="flex items-center gap-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-white">
-          <ReelAction
-            label={post.likedByViewer ? "Descurtir" : "Curtir"}
-            count={post.likeCount}
-            pressed={post.likedByViewer}
-            pending={pending === "like"}
-            icon={Heart}
-            onClick={() => void toggleLike()}
-          />
-          <ReelAction
-            label="Comentar"
-            count={countComments(post)}
-            icon={MessageCircle}
-            onClick={onOpenComments}
-          />
-          <ReelAction
-            label={copied ? "Link copiado" : "Compartilhar"}
-            count={post.shareCount}
-            pending={pending === "share"}
-            icon={Share}
-            onClick={() => void share()}
-          />
-        </div>
+        {actions}
       </div>
     </article>
+  );
+}
+
+function ReelAuthorHeader({
+  entry,
+  onOpenProfile,
+}: {
+  entry: ClubReelEntry;
+  onOpenProfile?: () => void;
+}) {
+  if (!entry.profileHref) return null;
+  const initial = entry.authorName.slice(0, 1).toUpperCase() || "A";
+  return (
+    <div className="flex shrink-0 items-center gap-2 pr-4 pl-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+      <span className="size-11 shrink-0" aria-hidden />
+      <Link
+        href={entry.profileHref}
+        onClick={onOpenProfile}
+        aria-label={`Perfil de ${entry.authorName}, autor`}
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-full py-1 pr-2 text-left text-white transition hover:bg-white/10"
+      >
+        {entry.authorImage ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={entry.authorImage}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="size-9 shrink-0 rounded-full object-cover"
+          />
+        ) : (
+          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-sm font-medium">
+            {initial}
+          </span>
+        )}
+        <span className="min-w-0">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-sm font-medium">{entry.authorName}</span>
+            <AuthorMark className="text-white/80" />
+          </span>
+          {entry.authorHint ? (
+            <span className="mt-0.5 block truncate text-[11px] text-white/55">{entry.authorHint}</span>
+          ) : null}
+        </span>
+      </Link>
+    </div>
   );
 }
 

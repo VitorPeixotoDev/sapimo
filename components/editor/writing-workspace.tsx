@@ -109,6 +109,7 @@ import {
 import { setSapienteCollapsed } from "@/lib/sapiente/prefs";
 import { insertStructureSkeleton } from "@/lib/sapiente/skeleton";
 import { findDocumentNode } from "@/lib/manuscript";
+import { useSubscriberAccess } from "@/components/subscription/subscriber-access";
 import { fillStructureFromBriefingPath } from "@/src/actions/ai";
 import {
   getDocumentWorkspace,
@@ -169,7 +170,9 @@ export function WritingWorkspace({
     to: number;
     context: string;
   } | null>(null);
-  const [sapienteOpen, setSapienteOpen] = useState(openBriefing);
+  const { subscriberAuthors, openPaywall } = useSubscriberAccess();
+  const revealBriefing = openBriefing && subscriberAuthors;
+  const [sapienteOpen, setSapienteOpen] = useState(revealBriefing);
   const [saveState, setSaveState] = useState<SaveState>("synced");
   const { queueChapterSave, scheduleCloudSave, flushChapterSave } =
     useChapterCloudSave(setSaveState, activeNodeId);
@@ -469,7 +472,7 @@ export function WritingWorkspace({
     }
 
     function withStoredCollapsed(content: JSONContent) {
-      if (openBriefing) {
+      if (revealBriefing) {
         setSapienteCollapsed(docId, activeNodeId, false);
         return applySapienteCollapsed(content, false);
       }
@@ -489,7 +492,7 @@ export function WritingWorkspace({
     const cached = recalledChapterContent(activeNodeId);
     const dirty = Boolean(draft) || chapterHasLocalEdits(activeNodeId);
     const source = draft?.content ?? cached ?? activeContent;
-    const serverBriefing = openBriefing
+    const serverBriefing = revealBriefing
       ? findSapienteBriefing(activeContent)
       : null;
     const revealed = serverBriefing
@@ -508,7 +511,7 @@ export function WritingWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [activeContent, activeNodeId, docId, editor, openBriefing]);
+  }, [activeContent, activeNodeId, docId, editor, revealBriefing]);
 
   useEffect(() => {
     if (!editor) return;
@@ -813,15 +816,22 @@ export function WritingWorkspace({
           annotationCount={annotations.length}
           annotationsOpen={annotationsOpen}
           sapienteOpen={sapienteOpen}
+          sapienteLocked={!subscriberAuthors}
           onForceShow={() => setForceBubble(true)}
           onToggleAnnotations={() => setAnnotationsOpen((open) => !open)}
-          onToggleSapiente={() => setSapienteOpen((open) => !open)}
+          onToggleSapiente={() => {
+            if (!subscriberAuthors) {
+              openPaywall();
+              return;
+            }
+            setSapienteOpen((open) => !open);
+          }}
         >
           <SuggestionDock editor={editor} placement="rail" />
         </BubbleOpener>
       ) : null}
 
-  {writing && sapienteOpen ? (
+  {writing && subscriberAuthors && sapienteOpen ? (
         <SapientePanel
           content={sapiente}
           offsetRight={annotationsOpen ? ANNOTATION_SIDEBAR_WIDTH : 0}
@@ -875,7 +885,7 @@ export function WritingWorkspace({
           dockInset={
             (annotationsOpen ? ANNOTATION_SIDEBAR_WIDTH : 0) +
             FLOATING_RAIL_INSET +
-            (sapienteOpen ? 460 : 0)
+            (subscriberAuthors && sapienteOpen ? 460 : 0)
           }
           forceShow={writing && forceBubble}
           onForceHide={() => setForceBubble(false)}

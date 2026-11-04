@@ -9,6 +9,7 @@ import {
   slugifyAuthorName,
 } from "@/lib/author-site/slug";
 import { requireAuthorWorkspace } from "@/lib/dashboard/viewer";
+import { getSubscriberAuthors, SUBSCRIBER_AUTHOR_DENIED } from "@/lib/subscription/author-access";
 import { db } from "@/src/db";
 import { authorSites } from "@/src/db/schema";
 
@@ -80,6 +81,9 @@ export const getOwnedAuthorSite = cache(
 
 export async function publishOwnedAuthorSite(pageData: AuthorPageData) {
   const { userId, user } = await requireAuthorWorkspace();
+  if (!(await getSubscriberAuthors(userId))) {
+    return { ok: false as const, error: SUBSCRIBER_AUTHOR_DENIED };
+  }
   const parsed = parseAuthorPageData(pageData);
   if (!parsed) {
     return {

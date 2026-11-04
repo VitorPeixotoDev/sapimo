@@ -30,8 +30,9 @@ import type { PlotSnapshot } from "@/lib/plot/types";
 export async function createOwnedDocument(
   templateId: string,
   layout: ManuscriptLayout = "prestructured",
+  title?: string,
 ) {
-  const id = await createOwnedDocumentRecord(templateId, layout);
+  const id = await createOwnedDocumentRecord(templateId, layout, title);
   revalidatePath("/dashboard");
   revalidatePath(ORIGINAIS_HREF);
   return { id };
