@@ -1,15 +1,17 @@
 "use client";
 
+import { useEffect } from "react";
 import { WordDesk, WordPageFloats, useWordPageCount } from "@/components/editor/word-desk";
-import { pageDimensions, type PageSetup } from "@/lib/editor/page-setup";
+import type { PageSetup } from "@/lib/editor/page-setup";
+import { publisherSheet } from "@/lib/editor/publisher-export";
 import type { ZoomValue } from "@/lib/editor/zoom";
-import { cn } from "@/lib/utils";
 
 type PublisherPreviewProps = {
   html: string;
   text: string;
   pageSetup: PageSetup;
   zoom?: ZoomValue;
+  onPageCount?: (pageCount: number) => void;
 };
 
 export function PublisherPreview({
@@ -17,24 +19,28 @@ export function PublisherPreview({
   text,
   pageSetup,
   zoom = "fit",
+  onPageCount,
 }: PublisherPreviewProps) {
   const content = html.trim() && html !== "<p></p>" ? html : null;
   const paragraphs = text
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean);
-  const syncKey = `${content ?? paragraphs.join("\n\n")}:${pageSetup.size}:${pageSetup.orientation}:${pageSetup.marginMm}`;
+  const syncKey = `${content ?? paragraphs.join("\n\n")}:${pageSetup.header}:${pageSetup.footerMode}`;
   const { rootRef, pageCount } = useWordPageCount(true, syncKey);
-  const page = pageDimensions(pageSetup);
+  const page = publisherSheet();
+
+  useEffect(() => {
+    onPageCount?.(pageCount);
+  }, [onPageCount, pageCount]);
 
   return (
     <WordDesk pageColor="#ffffff" pageWidth={page.width} zoom={zoom}>
       <div
         ref={rootRef}
-        className={cn(
-          "publisher-preview word-with-pages text-justify text-black",
-          pageSetup.hyphenate && "hyphenate",
-        )}
+        data-publisher-preview=""
+        lang="pt-BR"
+        className="publisher-preview word-with-pages hyphenate text-justify text-black"
         style={
           {
             "--word-page-width": page.width,

@@ -1,5 +1,4 @@
 export const MAX_TASTING_WORDS = 5000;
-export const MIN_TASTING_SYNOPSIS_CHARS = 100;
 export const MAX_TASTING_SYNOPSIS_CHARS = 500;
 export const MAX_TASTING_BETA_READERS = 10;
 

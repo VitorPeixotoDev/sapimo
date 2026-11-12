@@ -122,10 +122,25 @@ export function patchDocumentWorkspace(
     readingPlace:
       patch.readingPlace === undefined ? current.readingPlace : patch.readingPlace,
   });
+  if (sameWorkspace(current, next)) return current;
   cache.set(documentId, next);
   schedulePersist(documentId, next);
   notify(documentId);
   return next;
+}
+
+function sameWorkspace(current: DocumentWorkspace, next: DocumentWorkspace) {
+  return JSON.stringify(current) === JSON.stringify(next);
+}
+
+function sameReadingSpot(current: ReadingPlace | null, next: ReadingPlace) {
+  if (!current) return false;
+  return (
+    current.chapterId === next.chapterId &&
+    current.from === next.from &&
+    current.to === next.to &&
+    current.scrollTop === next.scrollTop
+  );
 }
 
 const READING_PLACE_PREFIX = "sapimo:reading-place:";
@@ -134,6 +149,7 @@ export function rememberReadingPlace(documentId: string, place: ReadingPlace) {
   const safe = sanitizeReadingPlace(place);
   if (!safe) return;
   const current = getDocumentWorkspace(documentId);
+  if (sameReadingSpot(current.readingPlace, safe)) return;
   const next = sanitizeDocumentWorkspace({ ...current, readingPlace: safe });
   cache.set(documentId, next);
   schedulePersist(documentId, next);

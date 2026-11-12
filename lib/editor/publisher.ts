@@ -10,5 +10,5 @@ export function toPublisherHtml(html: string) {
     previous = next;
     next = next.replace(ANNOTATION_MARK, "$1");
   }
-  return next.trim();
+  return next.replace(/<p\b([^>]*)>\s*<\/p>/gi, "<p$1><br></p>").trim();
 }

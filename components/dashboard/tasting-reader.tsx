@@ -351,6 +351,7 @@ function MobileTastingReader({
           key={chapterId}
           className="px-0 pt-[calc(4.75rem+env(safe-area-inset-top))] pb-[calc(2.75rem+env(safe-area-inset-bottom))]"
           paragraphs={chapter.paragraphs}
+          formatting={chapter.formatting}
           comments={comments.comments}
           openingKey={`${title}\n${subtitle}\n${authorName ?? ""}`}
           renderOpening={(labelled) => (
@@ -738,6 +739,7 @@ function DesktopTastingDialog({
             key={chapterId}
             className="px-0 pt-6 pb-10"
             paragraphs={chapter.paragraphs}
+            formatting={chapter.formatting}
             comments={comments.comments}
             ending={
               <ReadingEnding

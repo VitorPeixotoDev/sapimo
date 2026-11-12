@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/react";
-import { pageDimensions, type PageSetup } from "@/lib/editor/page-setup";
+import type { PageSetup } from "@/lib/editor/page-setup";
 import {
   SAPIENTE_NODE_NAME,
   STRUCTURE_SKELETON_NODE,
@@ -12,12 +12,33 @@ export type PublisherChapterSource = {
 
 type Align = "left" | "center" | "right" | "justify";
 
+export const PUBLISHER_BODY_PT = 12;
+export const PUBLISHER_LEADING = 1.3;
+export const PUBLISHER_INDENT_EM = 1.5;
+export const PUBLISHER_PAGE_WIDTH_MM = 140;
+export const PUBLISHER_PAGE_HEIGHT_MM = 210;
+export const PUBLISHER_MARGIN_MM = 16;
+
+export function publisherSheet() {
+  return {
+    widthMm: PUBLISHER_PAGE_WIDTH_MM,
+    heightMm: PUBLISHER_PAGE_HEIGHT_MM,
+    marginMm: PUBLISHER_MARGIN_MM,
+    width: `${PUBLISHER_PAGE_WIDTH_MM}mm`,
+    height: `${PUBLISHER_PAGE_HEIGHT_MM}mm`,
+    margin: `${PUBLISHER_MARGIN_MM}mm`,
+  };
+}
+
+const FONT_SIZE_RE = /^(\d+(?:\.\d+)?)(pt|px|rem|em)$/;
+
 export type TextRun = {
   text: string;
   bold: boolean;
   italic: boolean;
   underline: boolean;
   strike: boolean;
+  fontSize: string | null;
   hardBreak?: boolean;
 };
 
@@ -40,7 +61,26 @@ const EMPTY_RUN: TextRun = {
   italic: false,
   underline: false,
   strike: false,
+  fontSize: null,
 };
+
+export function publisherFontSize(value: unknown) {
+  if (typeof value !== "string") return null;
+  const size = value.trim();
+  return FONT_SIZE_RE.test(size) ? size : null;
+}
+
+export function publisherFontSizePt(value: string | null | undefined, fallback = 12) {
+  const size = publisherFontSize(value);
+  if (!size) return fallback;
+  const match = FONT_SIZE_RE.exec(size);
+  if (!match) return fallback;
+  const amount = Number(match[1]);
+  if (!Number.isFinite(amount) || amount <= 0) return fallback;
+  if (match[2] === "pt") return amount;
+  if (match[2] === "px") return amount * 0.75;
+  return amount * fallback;
+}
 
 export function publisherFileStem(title: string) {
   const cleaned = title
@@ -93,7 +133,7 @@ export function publisherPrintHtml(
   pageSetup: PageSetup,
   title: string,
 ) {
-  const page = pageDimensions(pageSetup);
+  const page = publisherSheet();
   const header = pageSetup.header.trim();
   const headerRule = header
     ? `@top-center { content: ${cssString(header)}; font-family: "Times New Roman", Times, serif; font-size: 10pt; }`
@@ -115,11 +155,11 @@ export function publisherPrintHtml(
 <style>
 @page {
   size: ${page.widthMm}mm ${page.heightMm}mm;
-  margin: ${pageSetup.marginMm}mm;
+  margin: ${page.marginMm}mm;
   ${headerRule}
   ${footerRule}
 }
-${sharedDocumentCss(pageSetup.hyphenate)}
+${sharedDocumentCss()}
 </style>
 </head>
 <body>
@@ -130,55 +170,41 @@ ${blocksToHtml(publisherBlocks(chapters))}
 </html>`;
 }
 
-export function publisherWordHtml(
+export function publisherWordDocument(
   chapters: PublisherChapterSource[],
   pageSetup: PageSetup,
   title: string,
 ) {
-  const page = pageDimensions(pageSetup);
+  const page = publisherSheet();
+  const margin = twipMm(page.marginMm);
   const header = pageSetup.header.trim();
-  const footer =
+  const headerRtf = header
+    ? `{\\header\\pard\\plain\\f0\\lang1046\\fs20\\qc\\fi0\\sb0\\sa0 ${rtfText(header)}\\par}`
+    : "";
+  const footerRtf =
     pageSetup.footerMode === "none"
       ? ""
-      : `<div style="mso-element:footer" id="sapimo-footer"><p class="footer">${
+      : `{\\footer\\pard\\plain\\f0\\lang1046\\fs20\\qc\\fi0\\sb0\\sa0 ${
           pageSetup.footerMode === "ofTotal"
-            ? "<span style='mso-field-code:PAGE'></span> / <span style='mso-field-code:NUMPAGES'></span>"
-            : "<span style='mso-field-code:PAGE'></span>"
-        }</p></div>`;
-  const headerHtml = header
-    ? `<div style="mso-element:header" id="sapimo-header"><p class="header">${escapeHtml(header)}</p></div>`
-    : "";
+            ? "{\\field{\\*\\fldinst PAGE}} / {\\field{\\*\\fldinst NUMPAGES}}"
+            : "{\\field{\\*\\fldinst PAGE}}"
+        }\\par}`;
+  const body = blocksToRtf(publisherBlocks(chapters));
 
-  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
-<head>
-<meta charset="utf-8">
-<title>${escapeHtml(title.trim() || "Manuscrito")}</title>
-<!--[if gte mso 9]>
-<xml>
-<w:WordDocument>
-<w:View>Print</w:View>
-<w:Zoom>100</w:Zoom>
-</w:WordDocument>
-</xml>
-<![endif]-->
-<style>
-@page WordSection1 {
-  size: ${page.widthMm}mm ${page.heightMm}mm;
-  margin: ${pageSetup.marginMm}mm;
-}
-div.WordSection1 { page: WordSection1; }
-${sharedDocumentCss(pageSetup.hyphenate)}
-p.header, p.footer { text-align: center; text-indent: 0; font-size: 10pt; }
-</style>
-</head>
-<body lang="pt-BR">
-<div class="WordSection1">
-${headerHtml}
-${footer}
-${blocksToHtml(publisherBlocks(chapters))}
-</div>
-</body>
-</html>`;
+  return [
+    "{\\rtf1\\ansi\\ansicpg1252\\deff0\\deflang1046",
+    "{\\fonttbl{\\f0\\froman\\fcharset0 Times New Roman;}}",
+    `{\\info{\\title ${rtfText(title.trim() || "Manuscrito")}}}`,
+    `\\paperw${twipMm(page.widthMm)}\\paperh${twipMm(page.heightMm)}`,
+    `\\margl${margin}\\margr${margin}\\margt${margin}\\margb${margin}`,
+    "\\widowctrl\\hyphauto1\\hyphcaps0",
+    headerRtf,
+    footerRtf,
+    body,
+    "}",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 export function downloadBlob(filename: string, blob: Blob) {
@@ -192,11 +218,8 @@ export function downloadBlob(filename: string, blob: Blob) {
   URL.revokeObjectURL(url);
 }
 
-export function downloadPublisherWord(html: string, filename: string) {
-  downloadBlob(
-    filename,
-    new Blob(["\ufeff", html], { type: "application/msword" }),
-  );
+export function downloadPublisherWord(document: string, filename: string) {
+  downloadBlob(filename, new Blob([document], { type: "application/msword" }));
 }
 
 export function mountPrintFrame() {
@@ -230,32 +253,34 @@ export function printPublisherHtml(frame: HTMLIFrameElement, html: string) {
   }, 200);
 }
 
-function sharedDocumentCss(hyphenate: boolean) {
+function sharedDocumentCss() {
   return `
 body {
   margin: 0;
   color: #000;
   background: #fff;
   font-family: "Times New Roman", Times, serif;
-  font-size: 12pt;
-  line-height: 2;
-  ${hyphenate ? "hyphens: auto; -webkit-hyphens: auto;" : ""}
+  font-size: ${PUBLISHER_BODY_PT}pt;
+  line-height: ${PUBLISHER_LEADING};
+  hyphens: auto;
+  -webkit-hyphens: auto;
 }
-p { margin: 0; text-align: justify; text-indent: 2em; orphans: 2; widows: 2; }
+p { margin: 0; text-align: justify; text-indent: ${PUBLISHER_INDENT_EM}em; orphans: 2; widows: 2; }
+strong, b { font-weight: 700; }
 p.no-indent, h1, h2, .scene { text-indent: 0; }
 p.left { text-align: left; }
 p.center, h1, h2, .scene { text-align: center; }
 p.right { text-align: right; }
 p.inset { margin-left: 2em; margin-right: 2em; font-style: italic; text-indent: 0; }
 h1 {
-  font-size: 12pt;
+  font-size: ${PUBLISHER_BODY_PT}pt;
   font-weight: 600;
   letter-spacing: 0.04em;
   margin: 2.25em 0 1.35em;
 }
 h1:first-child { margin-top: 0; }
 h2 {
-  font-size: 12pt;
+  font-size: ${PUBLISHER_BODY_PT}pt;
   font-weight: 500;
   font-style: italic;
   margin: 1.85em 0 1.1em;
@@ -263,6 +288,140 @@ h2 {
 .scene { letter-spacing: 0.45em; margin: 1.75em 0; }
 .page-break { page-break-before: always; break-before: page; height: 0; }
 `;
+}
+
+function blocksToRtf(blocks: ExportBlock[]) {
+  return blocks
+    .map((block, index) => {
+      if (block.kind === "page-break") return "\\page";
+      if (block.kind === "scene") {
+        return `${rtfParagraph({
+          align: "center",
+          indent: false,
+          inset: false,
+          before: twipPt(PUBLISHER_BODY_PT * 1.75),
+          after: twipPt(PUBLISHER_BODY_PT * 1.75),
+          runs: [],
+          extra: "\\expnd22\\expndtw110",
+        })} ${rtfText("* * *")}\\par`;
+      }
+      if (block.kind === "heading") {
+        const before =
+          index === 0
+            ? 0
+            : twipPt(PUBLISHER_BODY_PT * (block.level === 1 ? 2.25 : 1.85));
+        const after = twipPt(PUBLISHER_BODY_PT * (block.level === 1 ? 1.35 : 1.1));
+        return `${rtfParagraph({
+          align: "center",
+          indent: false,
+          inset: false,
+          before,
+          after,
+          runs: block.runs,
+          extra: block.level === 1 ? "\\b" : "\\i",
+        })} ${runsToRtf(block.runs, block.level === 2)}\\par`;
+      }
+      return `${rtfParagraph({
+        align: block.align,
+        indent: block.indent,
+        inset: block.inset,
+        before: 0,
+        after: 0,
+        runs: block.runs,
+        extra: block.forceItalic ? "\\i" : "",
+      })} ${runsToRtf(block.runs, block.forceItalic) || "\\~"}\\par`;
+    })
+    .join("\n");
+}
+
+function rtfParagraph(options: {
+  align: Align;
+  indent: boolean;
+  inset: boolean;
+  before: number;
+  after: number;
+  runs: TextRun[];
+  extra?: string;
+}) {
+  const indent = options.indent ? twipPt(PUBLISHER_BODY_PT * PUBLISHER_INDENT_EM) : 0;
+  const inset = options.inset ? twipPt(PUBLISHER_BODY_PT * 2) : 0;
+  return [
+    "\\pard\\plain\\f0\\lang1046",
+    `\\fs${Math.round(PUBLISHER_BODY_PT * 2)}`,
+    `\\sb${options.before}\\sa${options.after}`,
+    `\\sl${leadingTwip(options.runs)}\\slmult0`,
+    rtfAlign(options.align),
+    `\\fi${indent}`,
+    inset > 0 ? `\\li${inset}\\ri${inset}` : "",
+    options.extra ?? "",
+  ]
+    .filter(Boolean)
+    .join("");
+}
+
+function leadingTwip(runs: TextRun[]) {
+  let largest = PUBLISHER_BODY_PT;
+  for (const run of runs) {
+    if (run.hardBreak) continue;
+    largest = Math.max(largest, publisherFontSizePt(run.fontSize, PUBLISHER_BODY_PT));
+  }
+  return twipPt(largest * PUBLISHER_LEADING);
+}
+
+function rtfAlign(align: Align) {
+  if (align === "center") return "\\qc";
+  if (align === "right") return "\\qr";
+  if (align === "left") return "\\ql";
+  return "\\qj";
+}
+
+function runsToRtf(runs: TextRun[], forceItalic = false) {
+  return runs
+    .map((run) => {
+      if (run.hardBreak) return "\\line ";
+      if (!run.text) return "";
+      const size = publisherFontSizePt(run.fontSize, PUBLISHER_BODY_PT);
+      const toggles = [
+        `\\fs${Math.max(2, Math.round(size * 2))}`,
+        run.bold ? "\\b" : "",
+        run.italic || forceItalic ? "\\i" : "",
+        run.underline ? "\\ul" : "",
+        run.strike ? "\\strike" : "",
+      ]
+        .filter(Boolean)
+        .join("");
+      return `{${toggles} ${rtfText(run.text)}}`;
+    })
+    .join("");
+}
+
+function rtfText(value: string) {
+  let out = "";
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (char === "\\") out += "\\\\";
+    else if (char === "{") out += "\\{";
+    else if (char === "}") out += "\\}";
+    else if (char === "\n") out += "\\line ";
+    else if (char === "\t") out += "\\tab ";
+    else if (code < 128) out += char;
+    else if (code <= 0xffff) out += `\\u${code > 32767 ? code - 65536 : code}?`;
+    else {
+      const pair = code - 0x10000;
+      const high = 0xd800 + (pair >> 10);
+      const low = 0xdc00 + (pair & 0x3ff);
+      out += `\\u${high > 32767 ? high - 65536 : high}?\\u${low > 32767 ? low - 65536 : low}?`;
+    }
+  }
+  return out;
+}
+
+function twipPt(pt: number) {
+  return Math.round(pt * 20);
+}
+
+function twipMm(mm: number) {
+  return Math.round((mm * 1440) / 25.4);
 }
 
 function blocksToHtml(blocks: ExportBlock[]) {
@@ -296,6 +455,7 @@ function runsToHtml(runs: TextRun[], forceItalic = false) {
       if (run.underline) html = `<u>${html}</u>`;
       if (run.bold) html = `<strong>${html}</strong>`;
       if (run.italic || forceItalic) html = `<em>${html}</em>`;
+      if (run.fontSize) html = `<span style="font-size: ${run.fontSize}">${html}</span>`;
       return html;
     })
     .join("");
@@ -428,13 +588,15 @@ function readMarks(node: JSONContent) {
   let italic = false;
   let underline = false;
   let strike = false;
+  let fontSize: string | null = null;
   for (const mark of node.marks ?? []) {
     if (mark.type === "bold") bold = true;
     if (mark.type === "italic") italic = true;
     if (mark.type === "underline") underline = true;
     if (mark.type === "strike") strike = true;
+    if (mark.type === "textStyle") fontSize = publisherFontSize(mark.attrs?.fontSize) ?? fontSize;
   }
-  return { bold, italic, underline, strike };
+  return { bold, italic, underline, strike, fontSize };
 }
 
 function plainRuns(runs: TextRun[]) {

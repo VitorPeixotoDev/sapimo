@@ -957,13 +957,19 @@ function mapNodes(
   nodes: ManuscriptNode[],
   mapper: (node: ManuscriptNode) => ManuscriptNode,
 ): ManuscriptNode[] {
-  return nodes.map((node) => {
-    const next = mapper(node);
-    if (next.type === "folder") {
-      return { ...next, children: mapNodes(next.children, mapper) };
+  let changed = false;
+  const next = nodes.map((node) => {
+    const mapped = mapper(node);
+    if (mapped.type === "folder") {
+      const children = mapNodes(mapped.children, mapper);
+      if (mapped === node && children === mapped.children) return node;
+      changed = true;
+      return children === mapped.children ? mapped : { ...mapped, children };
     }
-    return next;
+    if (mapped !== node) changed = true;
+    return mapped;
   });
+  return changed ? next : nodes;
 }
 
 function asJSONContent(content: Exclude<DocumentContent, ManuscriptContent>): JSONContent {

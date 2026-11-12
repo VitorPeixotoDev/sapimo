@@ -22,6 +22,10 @@ import {
   MIN_TASTING_QUOTE,
 } from "@/lib/tasting/constants";
 import {
+  sliceTastingRuns,
+  type TastingRun,
+} from "@/lib/tasting/content";
+import {
   layoutKindlePages,
   pageForAnchor,
   type KindleSlice,
@@ -63,6 +67,7 @@ type LiveSelection = {
 
 export function TastingKindleStage({
   paragraphs,
+  formatting = [],
   comments,
   openingKey = "",
   renderOpening,
@@ -85,6 +90,7 @@ export function TastingKindleStage({
   className,
 }: {
   paragraphs: string[];
+  formatting?: TastingRun[][];
   comments: TastingComment[];
   openingKey?: string;
   renderOpening?: (labelled: boolean) => ReactNode;
@@ -209,7 +215,11 @@ export function TastingKindleStage({
           : startOffset > 0
             ? "m-0 indent-0"
             : "m-0 indent-[2em]";
-        probe.textContent = text;
+        paintProbe(
+          probe,
+          text || "\u00a0",
+          sliceTastingRuns(formatting[paragraphIndex] ?? [], startOffset, text.length),
+        );
         return Math.ceil(probe.getBoundingClientRect().height);
       },
     });
@@ -245,6 +255,7 @@ export function TastingKindleStage({
     if (resolved !== pageRef.current) onPageChangeRef.current(resolved);
   }, [
     paragraphs,
+    formatting,
     fontSize,
     lineHeight,
     fontWeight,
@@ -672,6 +683,7 @@ export function TastingKindleStage({
                 lineHeight,
                 fontWeight,
                 overflowWrap: "break-word",
+                whiteSpace: "pre-wrap",
               }}
             >
               {slices.map((slice) =>
@@ -692,16 +704,21 @@ export function TastingKindleStage({
                       slice.startOffset > 0 ? "m-0 indent-0" : "m-0 indent-[2em]"
                     }
                   >
-                    <HighlightedParagraph
-                      text={slice.text}
-                      paragraphIndex={slice.paragraphIndex}
-                      sourceOffset={slice.startOffset}
-                      comments={comments}
-                      highlightColor={highlightColor}
-                      selection={selectionInSlice(selection, slice)}
-                      selectionColor={selectionColor}
-                      onOpen={onOpenHighlight}
-                    />
+                    {slice.text.length === 0 ? (
+                      <span aria-hidden="true">&nbsp;</span>
+                    ) : (
+                      <HighlightedParagraph
+                        text={slice.text}
+                        runs={formatting[slice.paragraphIndex]}
+                        paragraphIndex={slice.paragraphIndex}
+                        sourceOffset={slice.startOffset}
+                        comments={comments}
+                        highlightColor={highlightColor}
+                        selection={selectionInSlice(selection, slice)}
+                        selectionColor={selectionColor}
+                        onOpen={onOpenHighlight}
+                      />
+                    )}
                   </p>
                 ),
               )}
@@ -746,6 +763,7 @@ export function TastingKindleStage({
           lineHeight,
           fontWeight,
           overflowWrap: "break-word",
+          whiteSpace: "pre-wrap",
         }}
       >
         <div ref={openingProbeRef} className="flow-root">
@@ -782,6 +800,22 @@ export function TastingKindleStage({
       ) : null}
     </div>
   );
+}
+
+function paintProbe(probe: HTMLElement, text: string, runs: TastingRun[]) {
+  probe.replaceChildren();
+  const visible = runs.filter((run) => run.text.length > 0);
+  if (visible.length === 0) {
+    probe.textContent = text;
+    return;
+  }
+  for (const run of visible) {
+    const node = document.createElement("span");
+    if (run.bold) node.style.fontWeight = "700";
+    if (run.fontSize) node.style.fontSize = run.fontSize;
+    node.textContent = run.text;
+    probe.append(node);
+  }
 }
 
 function textBox(node: HTMLElement) {

@@ -84,7 +84,7 @@ export function useWordPageCount(enabled: boolean, syncKey: string) {
     void document.fonts?.ready.then(update);
 
     return () => observer.disconnect();
-  }, [enabled, pageCount, syncKey]);
+  }, [enabled, syncKey]);
 
   return { rootRef, pageCount };
 }
@@ -115,6 +115,16 @@ export function WordDesk({
     const inner = innerRef.current;
     if (!outer || !inner) return;
 
+    let frame = 0;
+    let watchingInner = false;
+    const observer = new ResizeObserver(() => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        fitToWidth();
+      });
+    });
+
     function fitToWidth() {
       if (!outer || !inner) return;
       const available = outer.clientWidth;
@@ -122,7 +132,21 @@ export function WordDesk({
       const scale =
         zoom === "fit" ? (width > 0 ? Math.min(1, available / width) : 1) : zoom;
       const zoomed = Math.abs(scale - 1) > 0.001;
-      inner.style.zoom = zoomed ? String(scale) : "";
+      const nextZoom = zoomed ? String(scale) : "";
+      if (inner.style.zoom !== nextZoom) inner.style.zoom = nextZoom;
+      if (zoomed && !watchingInner) {
+        observer.observe(inner);
+        watchingInner = true;
+      } else if (!zoomed && watchingInner) {
+        observer.unobserve(inner);
+        watchingInner = false;
+      }
+      if (!zoomed) {
+        setFit((current) =>
+          current.scale === 1 && current.height === 0 ? current : { scale: 1, height: 0 },
+        );
+        return;
+      }
       const height = inner.getBoundingClientRect().height;
       setFit((current) =>
         Math.abs(current.scale - scale) < 0.001 && Math.abs(current.height - height) < 1
@@ -131,11 +155,12 @@ export function WordDesk({
       );
     }
 
-    fitToWidth();
-    const observer = new ResizeObserver(fitToWidth);
     observer.observe(outer);
-    observer.observe(inner);
-    return () => observer.disconnect();
+    fitToWidth();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, [zoom, pageWidth]);
 
   return (

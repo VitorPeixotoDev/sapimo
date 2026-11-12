@@ -2,10 +2,12 @@
 
 import {
   createContext,
+  memo,
   useCallback,
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -15,6 +17,7 @@ import { createPortal } from "react-dom";
 import {
   Check,
   ChevronDown,
+  CircleHelp,
   EllipsisVertical,
   FileText,
   Folder,
@@ -24,7 +27,10 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { EditorSectionTabs } from "@/components/editor/editor-section-tabs";
 import { TastingContextDialog } from "@/components/editor/tasting-context-dialog";
-import { useManuscript } from "@/components/editor/manuscript-provider";
+import {
+  eligibleTastingChapterIds,
+  useManuscript,
+} from "@/components/editor/manuscript-provider";
 import type { TastingPublishInput } from "@/lib/tasting/audience";
 import { MAX_TASTING_WORDS, tastingBundleChapterId } from "@/lib/tasting/constants";
 import type { TastingMeasure } from "@/lib/tasting/measure";
@@ -104,7 +110,7 @@ function isValidDrop(
   return true;
 }
 
-export function OutlineNav({ docId }: { docId: string }) {
+export const OutlineNav = memo(function OutlineNav({ docId }: { docId: string }) {
   const {
     nodes,
     templateName,
@@ -438,7 +444,7 @@ export function OutlineNav({ docId }: { docId: string }) {
       ) : null}
     </div>
   );
-}
+});
 
 function OutlineItem({
   node,
@@ -670,14 +676,15 @@ function TastingPickNote({
   measures: Record<string, TastingMeasure>;
 }) {
   const {
-    tastingPickMode,
-    setTastingPickMode,
     tastingSelection,
     documentTitle,
     publishTastingSelection,
     withdrawTasting,
     toggleTastingPick,
     tastingChapterIds,
+    measuresReady,
+    markAllTastingChapters,
+    clearTastingSelection,
   } = useManuscript();
   const [pending, setPending] = useState<"publish" | "withdraw" | null>(null);
   const [contextOpen, setContextOpen] = useState(false);
@@ -687,6 +694,14 @@ function TastingPickNote({
   const canPublish =
     tastingSelection.size > 0 && !coverTitleIsDefault && pending === null;
   const published = tastingChapterIds.size > 0;
+  const eligible = eligibleTastingChapterIds(nodes, measures);
+  const allMarked =
+    eligible.length > 0 && eligible.every((id) => tastingSelection.has(id));
+  const publishTitle = coverTitleIsDefault
+    ? "Troque o título da obra no topo. Ele vai para a capa da degustação."
+    : tastingSelection.size === 0
+      ? "Marque ao menos um capítulo."
+      : undefined;
 
   async function publish(input: TastingPublishInput) {
     if (!canPublish) return { ok: false as const, error: "Marque ao menos um capítulo." };
@@ -723,69 +738,46 @@ function TastingPickNote({
   }
 
   return (
-    <div
-      id="tasting-pick-note"
-      className="mb-3 rounded-2xl border border-ink/10 bg-white/70 px-3 py-2.5 text-[11px] leading-relaxed text-ink/70"
-    >
-      <p className="font-medium text-ink">O que vai para a degustação?</p>
-      <div
-        role="radiogroup"
-        aria-label="Quantidade de capítulos"
-        className="mt-2 grid grid-cols-2 gap-1.5"
-      >
-        <PickModeButton
-          pressed={tastingPickMode === "single"}
-          onClick={() => setTastingPickMode("single")}
+    <div className="mb-2">
+      <div className="flex items-center gap-1">
+        <TastingPickHelp
+          words={words}
+          overLimit={overLimit}
+          coverTitleIsDefault={coverTitleIsDefault}
+        />
+        <p
+          className={cn(
+            "min-w-0 flex-1 truncate text-[11px] tabular-nums",
+            overLimit ? "font-medium text-amber-800" : "text-muted-foreground",
+          )}
         >
-          Este capítulo
-        </PickModeButton>
-        <PickModeButton
-          pressed={tastingPickMode === "many"}
-          onClick={() => setTastingPickMode("many")}
-        >
-          Vários
-        </PickModeButton>
+          {formatWordCount(words)} palavras
+        </p>
       </div>
-      <p className="mt-2">
-        {tastingPickMode === "single"
-          ? "Marque o capítulo aberto. Ele só entra quando você clicar em Disponibilizar."
-          : tastingPickMode === "many"
-            ? "Marque os capítulos. Eles só entram juntos, na ordem da barra, quando você clicar em Disponibilizar."
-            : "Escolha se entra só o capítulo aberto ou vários."}
-      </p>
-      <p className="mt-1">
-        Para um trecho do texto, selecione no editor e use Disponibilizar para
-        degustação. No público, o trecho cabe em 5.000 palavras. Para leitores
-        beta, não há esse limite.
-      </p>
-      <p className="mt-1">
-        Um capítulo pode ficar sem nome. O nome que veio da estrutura automática
-        continua inacessível: troque ou apague. Se escrever um nome, use pelo
-        menos 5 caracteres.
-      </p>
-      <p
-        className={cn(
-          "mt-2",
-          coverTitleIsDefault ? "font-medium text-amber-800" : "text-ink/55",
-        )}
+      <button
+        type="button"
+        onClick={() => {
+          if (allMarked) clearTastingSelection();
+          else markAllTastingChapters();
+        }}
+        disabled={!measuresReady || eligible.length === 0 || pending !== null}
+        title={
+          !measuresReady
+            ? "Contando os capítulos…"
+            : eligible.length === 0
+              ? "Nenhum capítulo com texto para marcar."
+              : undefined
+        }
+        className="mt-1.5 inline-flex h-8 w-full items-center justify-center rounded-xl bg-white px-3 text-[12px] font-medium text-ink ring-1 ring-ink/15 transition hover:bg-white/80 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        {coverTitleIsDefault
-          ? "O título no topo ainda é o da estrutura. Troque-o: ele vai para a capa da degustação."
-          : "O título no topo é o que aparece na capa."}
-      </p>
-      <p className="mt-2 font-medium text-ink tabular-nums">
-        {formatWordCount(words)} palavras na seleção
-      </p>
-      <p className={cn("mt-1", overLimit ? "text-amber-800" : "text-ink/55")}>
-        {overLimit
-          ? `No público, entram até ${formatWordCount(MAX_TASTING_WORDS)} palavras. Para leitores beta, o texto vai inteiro.`
-          : `No público, o limite é ${formatWordCount(MAX_TASTING_WORDS)} palavras. Para leitores beta, não há esse limite.`}
-      </p>
+        {allMarked ? "Desmarcar todos" : "Marcar todos"}
+      </button>
       <button
         type="button"
         onClick={() => setContextOpen(true)}
         disabled={!canPublish}
-        className="mt-3 inline-flex h-9 w-full items-center justify-center rounded-xl bg-ink px-3 text-[12px] font-medium text-paper transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+        title={publishTitle}
+        className="mt-1.5 inline-flex h-8 w-full items-center justify-center rounded-xl bg-ink px-3 text-[12px] font-medium text-paper transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {pending === "publish" ? "Disponibilizando…" : "Disponibilizar"}
       </button>
@@ -794,12 +786,12 @@ function TastingPickNote({
           type="button"
           onClick={() => void withdraw()}
           disabled={pending !== null}
-          className="mt-2 inline-flex h-9 w-full items-center justify-center rounded-xl bg-white px-3 text-[12px] font-medium text-ink ring-1 ring-ink/15 transition hover:bg-white/80 disabled:cursor-not-allowed disabled:opacity-40"
+          className="mt-1.5 inline-flex h-8 w-full items-center justify-center rounded-xl bg-white px-3 text-[12px] font-medium text-ink ring-1 ring-ink/15 transition hover:bg-white/80 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {pending === "withdraw" ? "Retirando…" : "Retirar da degustação"}
         </button>
       ) : null}
-      {error ? <p className="mt-2 text-rose-700">{error}</p> : null}
+      {error ? <p className="mt-1.5 text-[11px] text-rose-700">{error}</p> : null}
       {contextOpen ? (
         <TastingContextDialog
           onClose={() => {
@@ -813,28 +805,136 @@ function TastingPickNote({
   );
 }
 
-function PickModeButton({
-  pressed,
-  onClick,
-  children,
+function TastingPickHelp({
+  words,
+  overLimit,
+  coverTitleIsDefault,
 }: {
-  pressed: boolean;
-  onClick: () => void;
-  children: string;
+  words: number;
+  overLimit: boolean;
+  coverTitleIsDefault: boolean;
 }) {
+  const [open, setOpen] = useState(false);
+  const [box, setBox] = useState<{ top: number; left: number } | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const noteRef = useRef<HTMLDivElement>(null);
+  const noteId = useId();
+
+  useLayoutEffect(() => {
+    if (!open) return;
+
+    function place() {
+      const button = buttonRef.current;
+      const note = noteRef.current;
+      if (!button || !note) return;
+      const rect = button.getBoundingClientRect();
+      const width = note.offsetWidth;
+      const height = note.offsetHeight;
+      const margin = 8;
+      let left = rect.left;
+      if (left + width > window.innerWidth - margin) {
+        left = Math.max(margin, window.innerWidth - width - margin);
+      }
+      let top = rect.bottom + 6;
+      if (top + height > window.innerHeight - margin) {
+        top = Math.max(margin, rect.top - height - 6);
+      }
+      setBox({ top, left });
+    }
+
+    place();
+    window.addEventListener("resize", place);
+    document.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      document.removeEventListener("scroll", place, true);
+    };
+  }, [open, words, overLimit, coverTitleIsDefault]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (buttonRef.current?.contains(target) || noteRef.current?.contains(target)) return;
+      setOpen(false);
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={pressed}
-      onClick={onClick}
-      className={cn(
-        "rounded-xl px-2 py-1.5 text-[11px] font-medium transition",
-        pressed ? "bg-ink text-paper" : "bg-white text-ink ring-1 ring-ink/10 hover:bg-white/80",
-      )}
-    >
-      {children}
-    </button>
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-expanded={open}
+        aria-controls={noteId}
+        aria-label="O que vai para a degustação?"
+        onClick={() => setOpen((current) => !current)}
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ink/20 focus-visible:outline-none"
+      >
+        <CircleHelp className="size-3.5" strokeWidth={1.6} />
+      </button>
+      {open
+        ? createPortal(
+            <div
+              ref={noteRef}
+              id={noteId}
+              role="region"
+              aria-label="O que vai para a degustação?"
+              style={{ top: box?.top ?? -9999, left: box?.left ?? 0 }}
+              className="fixed z-50 w-72 rounded-2xl border border-ink/10 bg-white p-3 text-left text-[11px] leading-relaxed text-ink/70 shadow-lg shadow-black/10"
+            >
+              <p className="font-medium text-ink">O que vai para a degustação?</p>
+              <p className="mt-2">
+                Marque os capítulos que entram, ou use Marcar todos. Eles só
+                vão juntos, na ordem da barra, quando você clicar em
+                Disponibilizar.
+              </p>
+              <p className="mt-1">
+                Para um trecho do texto, selecione no editor e use Disponibilizar
+                para degustação. No público, o trecho cabe em 5.000 palavras.
+                Para leitores beta, não há esse limite.
+              </p>
+              <p className="mt-1">
+                Um capítulo pode ficar sem nome. O nome que veio da estrutura
+                automática continua inacessível: troque ou apague. Se escrever
+                um nome, use pelo menos 5 caracteres.
+              </p>
+              <p
+                className={cn(
+                  "mt-2",
+                  coverTitleIsDefault ? "font-medium text-amber-800" : "text-ink/55",
+                )}
+              >
+                {coverTitleIsDefault
+                  ? "O título no topo ainda é o da estrutura. Troque-o: ele vai para a capa da degustação."
+                  : "O título no topo é o que aparece na capa."}
+              </p>
+              <p className="mt-2 font-medium text-ink tabular-nums">
+                {formatWordCount(words)} palavras na seleção
+              </p>
+              <p className={cn("mt-1", overLimit ? "text-amber-800" : "text-ink/55")}>
+                {overLimit
+                  ? `No público, entram até ${formatWordCount(MAX_TASTING_WORDS)} palavras. Para leitores beta, o texto vai inteiro.`
+                  : `No público, o limite é ${formatWordCount(MAX_TASTING_WORDS)} palavras. Para leitores beta, não há esse limite.`}
+              </p>
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
   );
 }
 
@@ -962,7 +1062,6 @@ function ChapterRow({
           type="button"
           role="checkbox"
           aria-checked={selected}
-          aria-describedby="tasting-pick-note"
           aria-label={
             selected
               ? `Tirar ${spokenChapterTitle(title)} da seleção`

@@ -11,21 +11,19 @@ import {
   useSyncExternalStore,
 } from "react";
 import { ArrowLeft, PanelLeft, PanelLeftClose } from "lucide-react";
-import {
-  AnnotationSidebar,
-  type AnnotationsApi,
-} from "@/components/editor/annotation-sidebar";
+import { AnnotationSidebar } from "@/components/editor/annotation-sidebar";
 import { OutlineNav } from "@/components/editor/outline-nav";
 import { WordCountGoal } from "@/components/editor/word-count-goal";
 import { useManuscript } from "@/components/editor/manuscript-provider";
 import { useWorkspace } from "@/components/editor/workspace-provider";
 import { DrawerStatusMenu } from "@/components/editor/drawer-status-menu";
 import {
+  EditorSaveState,
   EditorStatusBar,
   EditorUndoButtons,
-  SaveStateLabel,
-  type WriterChrome,
 } from "@/components/editor/editor-status-bar";
+import { createAnnotationStore } from "@/lib/editor/annotation-store";
+import { createWriterChromeStore } from "@/lib/editor/writer-chrome-store";
 import { DesktopInstallControl } from "@/components/pwa/desktop-install-control";
 import { ORIGINAIS_HREF } from "@/lib/dashboard/section";
 import {
@@ -44,8 +42,8 @@ import { isCreationDefaultBookTitle } from "@/lib/tasting/titles";
 type EditorChromeContextValue = {
   annotationsOpen: boolean;
   setAnnotationsOpen: (open: boolean | ((current: boolean) => boolean)) => void;
-  setAnnotationsApi: (api: AnnotationsApi | null) => void;
-  setWriterChrome: (chrome: WriterChrome | null) => void;
+  chromeStore: ReturnType<typeof createWriterChromeStore>;
+  annotationStore: ReturnType<typeof createAnnotationStore>;
 };
 
 const EditorChromeContext = createContext<EditorChromeContextValue | null>(null);
@@ -82,6 +80,8 @@ export function EditorShell({
   const coverTitleIsDefault = isCreationDefaultBookTitle(documentTitle);
   const immersive = mode === "offensive";
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [chromeStore] = useState(createWriterChromeStore);
+  const [annotationStore] = useState(createAnnotationStore);
   const showSidebar = tastingPick || (sidebarOpen && !immersive);
   const workspace = useSyncExternalStore(
     (onStoreChange) => subscribeDocumentWorkspace(docId, onStoreChange),
@@ -97,17 +97,14 @@ export function EditorShell({
     },
     [docId],
   );
-  const [annotationsApi, setAnnotationsApi] = useState<AnnotationsApi | null>(null);
-  const [writerChrome, setWriterChrome] = useState<WriterChrome | null>(null);
-
   const chrome = useMemo(
     () => ({
       annotationsOpen,
       setAnnotationsOpen,
-      setAnnotationsApi,
-      setWriterChrome,
+      chromeStore,
+      annotationStore,
     }),
-    [annotationsOpen, setAnnotationsOpen],
+    [annotationsOpen, setAnnotationsOpen, chromeStore, annotationStore],
   );
 
   return (
@@ -167,7 +164,7 @@ export function EditorShell({
                 <PanelLeft className="size-4" />
               )}
             </button>
-            {writerChrome && !immersive ? <EditorUndoButtons chrome={writerChrome} /> : null}
+            {immersive ? null : <EditorUndoButtons store={chromeStore} />}
             <input
               value={documentTitle}
               onChange={(event) => setDocumentTitle(event.target.value)}
@@ -192,11 +189,11 @@ export function EditorShell({
                   : ""
               }`}
             />
-            {writerChrome ? <SaveStateLabel state={writerChrome.saveState} /> : null}
+            <EditorSaveState store={chromeStore} />
             <DrawerStatusMenu
               documentId={docId}
               initialStatus={initialStatus}
-              onSave={writerChrome?.flushSave}
+              onSave={() => chromeStore.getChrome()?.flushSave()}
             />
             <WordCountGoal records={dailyWords} />
             <DesktopInstallControl variant="toolbar" />
@@ -209,10 +206,10 @@ export function EditorShell({
             <AnnotationSidebar
               open={annotationsOpen}
               onClose={() => setAnnotationsOpen(false)}
-              api={annotationsApi}
+              store={annotationStore}
             />
           </div>
-          {writerChrome ? <EditorStatusBar chrome={writerChrome} /> : null}
+          <EditorStatusBar store={chromeStore} />
         </div>
       </div>
     </EditorChromeContext.Provider>

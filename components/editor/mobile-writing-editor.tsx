@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { EditorContent, useEditor, useEditorState, type JSONContent } from "@tiptap/react";
+import { TextStyleKit } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
 import {
   MobileIgnoredAnnotation,
   MobileIgnoredPageBreak,
   MobileIgnoredSceneBreak,
+  prepareMobileContent,
 } from "@/lib/editor/mobile-plain-extensions";
 import { SapienteBriefing } from "@/lib/editor/sapiente-extension";
 import { StructureSkeleton } from "@/lib/editor/structure-skeleton-extension";
@@ -125,6 +127,9 @@ export function MobileWritingEditor({
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
       }),
+      TextStyleKit.configure({
+        lineHeight: false,
+      }),
       MobileIgnoredPageBreak,
       MobileIgnoredSceneBreak,
       SapienteBriefing,
@@ -132,7 +137,7 @@ export function MobileWritingEditor({
       StructureSkeleton,
       TextCursor,
     ],
-    content: activeDocument?.content ?? EMPTY_DOCUMENT_CONTENT,
+    content: prepareMobileContent(activeDocument?.content ?? EMPTY_DOCUMENT_CONTENT),
     editorProps: {
       attributes: {
         class:
@@ -185,9 +190,10 @@ export function MobileWritingEditor({
     function applyContent(content: JSONContent, dirty = false) {
       if (cancelled || instance.isDestroyed) return;
       holdReadingPlace(documentId);
-      instance.commands.setContent(stripInvalidAnnotationMarksFromJSON(content), {
-        emitUpdate: false,
-      });
+      instance.commands.setContent(
+        prepareMobileContent(stripInvalidAnnotationMarksFromJSON(content)),
+        { emitUpdate: false },
+      );
       restoreReadingPlace(instance, documentId, activeNodeId);
       rememberChapterContent(
         activeNodeId,
@@ -373,7 +379,7 @@ export function MobileWritingEditor({
           </span>
         </div>
 
-        <div className="mt-2 rounded-3xl border border-white/50 bg-white/80 px-4 py-2 shadow-sm shadow-black/5 [&_.ProseMirror]:outline-none [&_.ProseMirror_h2]:mt-6 [&_.ProseMirror_h2]:text-xl [&_.ProseMirror_h2]:font-medium [&_.ProseMirror_p+p]:mt-4 [&_.mobile-ignored-node]:hidden">
+        <div className="mt-2 rounded-3xl border border-white/50 bg-white/80 px-4 py-2 shadow-sm shadow-black/5 [&_.ProseMirror]:outline-none [&_.ProseMirror_h2]:mt-6 [&_.ProseMirror_h2]:text-xl [&_.ProseMirror_h2]:font-medium [&_.ProseMirror_p+p]:mt-4 [&_.ProseMirror_strong]:font-bold [&_.mobile-ignored-node]:hidden">
           <EditorContent editor={editor} />
         </div>
         {editor ? <SuggestionDock editor={editor} placement="corner" /> : null}

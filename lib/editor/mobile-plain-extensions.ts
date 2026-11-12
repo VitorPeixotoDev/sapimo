@@ -1,5 +1,66 @@
 import { Mark, Node, mergeAttributes } from "@tiptap/core";
+import type { JSONContent } from "@tiptap/react";
 import { ANNOTATION_MARK } from "@/lib/editor/annotation";
+import { SAPIENTE_NODE_NAME, STRUCTURE_SKELETON_NODE } from "@/lib/sapiente/constants";
+
+const MOBILE_MARKS = new Set([
+  "bold",
+  "italic",
+  "strike",
+  "code",
+  "link",
+  "underline",
+  "textStyle",
+  ANNOTATION_MARK,
+]);
+
+const MOBILE_NODES = new Set([
+  "doc",
+  "paragraph",
+  "heading",
+  "text",
+  "hardBreak",
+  "blockquote",
+  "bulletList",
+  "orderedList",
+  "listItem",
+  "codeBlock",
+  "horizontalRule",
+  SAPIENTE_NODE_NAME,
+  STRUCTURE_SKELETON_NODE,
+  "pageBreak",
+  "sceneBreak",
+]);
+
+export function prepareMobileContent(content: JSONContent): JSONContent {
+  const walked = walkMobileNode(content);
+  if (Array.isArray(walked) || walked.type !== "doc") {
+    return { type: "doc", content: asBlocks(walked) };
+  }
+  return walked;
+}
+
+function walkMobileNode(node: JSONContent): JSONContent | JSONContent[] {
+  const type = node.type ?? "paragraph";
+  if (!MOBILE_NODES.has(type)) {
+    return (node.content ?? []).flatMap((child) => asBlocks(walkMobileNode(child)));
+  }
+
+  const next: JSONContent = { ...node, type };
+  if (Array.isArray(node.marks)) {
+    const marks = node.marks.filter((mark) => mark.type && MOBILE_MARKS.has(mark.type));
+    if (marks.length > 0) next.marks = marks;
+    else delete next.marks;
+  }
+  if (Array.isArray(node.content)) {
+    next.content = node.content.flatMap((child) => asBlocks(walkMobileNode(child)));
+  }
+  return next;
+}
+
+function asBlocks(node: JSONContent | JSONContent[]) {
+  return Array.isArray(node) ? node : [node];
+}
 
 function ignoredBlock(name: "pageBreak" | "sceneBreak", dataType: string) {
   return Node.create({

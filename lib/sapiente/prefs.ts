@@ -31,6 +31,7 @@ export function setSapienteCollapsed(
   chapterId: string,
   collapsed: boolean,
 ) {
+  if (getSapienteCollapsed(documentId, chapterId) === collapsed) return;
   patchDocumentWorkspace(documentId, {
     sapienteCollapsed: { [chapterId]: collapsed },
   });

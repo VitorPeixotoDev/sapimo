@@ -19,6 +19,7 @@ import {
 
 export type SpellcheckStorage = {
   misspelled: Set<string>;
+  known: Map<string, boolean>;
   ignored: Set<string>;
   vocabulary: Set<string>;
   timer: ReturnType<typeof setTimeout> | null;
@@ -36,6 +37,7 @@ export const Spellcheck = Extension.create<Record<string, never>, SpellcheckStor
   addStorage() {
     return {
       misspelled: new Set(),
+      known: new Map(),
       ignored: new Set(),
       vocabulary: new Set(),
       timer: null,
@@ -178,6 +180,14 @@ async function persistAuthorVocabulary(words: Set<string>) {
   await saveUserPreferences({ vocabulary });
 }
 
+function sameMisspelled(current: Set<string>, next: Set<string>) {
+  if (current.size !== next.size) return false;
+  for (const word of current) {
+    if (!next.has(word)) return false;
+  }
+  return true;
+}
+
 function isEditorLive(editor: Editor) {
   return !editor.isDestroyed;
 }
@@ -209,14 +219,43 @@ async function runSpellcheck(editor: Editor, generation: number) {
   if (!storage) return;
 
   try {
-    const words = uniqueWords(collectWordRanges(editor.state.doc)).filter((word) => {
+    const present = new Set<string>();
+    for (const word of uniqueWords(collectWordRanges(editor.state.doc))) {
       const key = lower(word);
-      return !storage.ignored.has(key) && !storage.vocabulary?.has(key);
-    });
-    const misspelled = await checkWords(words);
-    if (!isEditorLive(editor) || generation !== storage.generation) return;
+      if (storage.ignored.has(key) || storage.vocabulary?.has(key)) continue;
+      present.add(key);
+    }
 
-    storage.misspelled = misspelled;
+    let removed = false;
+    for (const key of storage.known.keys()) {
+      if (present.has(key)) continue;
+      storage.known.delete(key);
+      removed = true;
+    }
+
+    const pending = [...present].filter((key) => !storage.known.has(key));
+    if (pending.length === 0 && !removed) {
+      if (storage.misspelled.size > 0) refreshSpellcheckDecorations(editor);
+      return;
+    }
+
+    if (pending.length > 0) {
+      const checked = await checkWords(pending);
+      if (!isEditorLive(editor) || generation !== storage.generation) return;
+      for (const key of pending) storage.known.set(key, checked.has(key));
+    } else if (!isEditorLive(editor) || generation !== storage.generation) {
+      return;
+    }
+
+    const next = new Set<string>();
+    for (const [key, misspelled] of storage.known) {
+      if (misspelled && present.has(key)) next.add(key);
+    }
+    if (sameMisspelled(storage.misspelled, next)) {
+      if (next.size > 0) refreshSpellcheckDecorations(editor);
+      return;
+    }
+    storage.misspelled = next;
     refreshSpellcheckDecorations(editor);
   } catch (error) {
     if (!isEditorLive(editor)) return;

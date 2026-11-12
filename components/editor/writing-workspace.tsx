@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { EditorContent, useEditor, useEditorState, type Editor, type JSONContent } from "@tiptap/react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { Transaction } from "@tiptap/pm/state";
+import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
 import TextAlign from "@tiptap/extension-text-align";
 import { TextStyleKit } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
@@ -24,9 +25,8 @@ import { StyleSettings } from "@/components/editor/style-settings";
 import { isWritingMode, useWorkspace } from "@/components/editor/workspace-provider";
 import { WorkspaceToolbar } from "@/components/editor/workspace-toolbar";
 import { WritingCanvas } from "@/components/editor/writing-canvas";
-import type { SaveState } from "@/components/editor/editor-status-bar";
+import type { SaveState, WriterChrome } from "@/components/editor/editor-status-bar";
 import {
-  countCharacters,
   countCharactersInString,
   countWords,
   extractCountableText,
@@ -48,8 +48,8 @@ import {
   collectAnnotations,
   ensureSelectionAnnotation,
   stripInvalidAnnotationMarksFromJSON,
+  transactionEditsAnnotations,
   ANNOTATION_SIDEBAR_WIDTH,
-  type AnnotationRecord,
 } from "@/lib/editor/annotation";
 import { useChapterCloudSave } from "@/lib/documents/chapter-autosave";
 import {
@@ -82,7 +82,9 @@ import {
   replaceAllMatches,
   replaceFindMatch,
   selectFindMatch,
+  type FindMatch,
 } from "@/lib/editor/find-replace";
+import { measureCountableContent } from "@/lib/editor/text";
 import type { ZoomValue } from "@/lib/editor/zoom";
 import { SapienteBriefing } from "@/lib/editor/sapiente-extension";
 import { StructureSkeleton } from "@/lib/editor/structure-skeleton-extension";
@@ -117,7 +119,25 @@ import {
   subscribeDocumentWorkspace,
 } from "@/lib/documents/workspace-store";
 
-const EMPTY_ANNOTATIONS: AnnotationRecord[] = [];
+function editorStats(editor: Editor) {
+  const { from, to } = editor.state.selection;
+  const selected = from === to ? "" : editor.state.doc.textBetween(from, to, " ");
+  const raw = from === to ? "" : editor.state.doc.textBetween(from, to, "");
+  const characters = countCharactersInString(raw);
+  return {
+    canUndo: editor.can().undo(),
+    canRedo: editor.can().redo(),
+    selectionWords: countWords(selected),
+    selectionCharacters: characters.withSpaces,
+    selectionCharactersWithoutSpaces: characters.withoutSpaces,
+    pageCount: editor.storage.wordPagination?.pageCount ?? 1,
+  };
+}
+
+function sameFindMatches(current: FindMatch[], next: FindMatch[]) {
+  if (current.length !== next.length) return false;
+  return current.every((match, index) => match.from === next[index]?.from && match.to === next[index]?.to);
+}
 
 function passageAround(editor: Editor, from: number, to: number) {
   const doc = editor.state.doc;
@@ -134,7 +154,7 @@ export function WritingWorkspace({
   openBriefing?: boolean;
 }) {
   const docId = document.id;
-  const { annotationsOpen, setAnnotationsOpen, setAnnotationsApi, setWriterChrome } =
+  const { annotationsOpen, setAnnotationsOpen, chromeStore, annotationStore } =
     useEditorChrome();
   const {
     nodes,
@@ -157,6 +177,17 @@ export function WritingWorkspace({
   const activeNodeIdRef = useRef(activeNodeId);
   const lastTotalRef = useRef<number | null>(null);
   const hydratedIdRef = useRef<string | null>(null);
+  const tastingPickRef = useRef(tastingPick);
+  const sapienteOpenRef = useRef(false);
+  const modeRef = useRef(mode);
+  const reportChapterMeasureRef = useRef(reportChapterMeasure);
+  const tastingMeasureTimer = useRef(0);
+  const chromeDraft = useRef<WriterChrome | null>(null);
+  const setWriterChromeRef = useRef(chromeStore.publish);
+  const currentPageRef = useRef(1);
+  const publisherPageCountRef = useRef(1);
+  const goToPageRef = useRef<(page: number) => void>(() => {});
+  const syncChromeRef = useRef<(patch: Partial<WriterChrome>) => void>(() => {});
   const [forceBubble, setForceBubble] = useState(false);
   const [tastingPassage, setTastingPassage] = useState<{
     content: JSONContent | null;
@@ -185,6 +216,28 @@ export function WritingWorkspace({
   const [findMatchCase, setFindMatchCase] = useState(false);
   const [findWholeWord, setFindWholeWord] = useState(false);
   const [findIndex, setFindIndex] = useState(0);
+  const [findMatches, setFindMatches] = useState<FindMatch[]>([]);
+  const [pageCount, setPageCount] = useState(1);
+  const [publisherPageCount, setPublisherPageCount] = useState(1);
+  const [sapienteContent, setSapienteContent] = useState<JSONContent | null>(null);
+  const [publisherDoc, setPublisherDoc] = useState<{ html: string; text: string } | null>(
+    null,
+  );
+  tastingPickRef.current = tastingPick;
+  sapienteOpenRef.current = sapienteOpen;
+  modeRef.current = mode;
+  reportChapterMeasureRef.current = reportChapterMeasure;
+  setWriterChromeRef.current = chromeStore.publish;
+  currentPageRef.current = currentPage;
+  publisherPageCountRef.current = publisherPageCount;
+  syncChromeRef.current = (patch) => {
+    const previous = chromeDraft.current;
+    if (!previous) return;
+    const next = { ...previous, ...patch };
+    if (modeRef.current === "publisher") next.pageCount = publisherPageCountRef.current;
+    chromeDraft.current = next;
+    setWriterChromeRef.current(next);
+  };
 
   const workspace = useSyncExternalStore(
     (onStoreChange) => subscribeDocumentWorkspace(docId, onStoreChange),
@@ -285,14 +338,32 @@ export function WritingWorkspace({
           setSapienteCollapsed(docId, activeNodeIdRef.current, collapsed);
         }
 
+        const measure = measureCountableContent(json);
         const total = countManuscriptWords(nodesRef.current, {
-          id: activeNodeIdRef.current,
-          text: extractCountableText(json),
+          id: chapterId,
+          text: measure.text,
+          words: measure.words,
         });
         const previous = lastTotalRef.current;
         lastTotalRef.current = total;
         if (previous != null && total > previous) {
           void addDailyWords(total - previous);
+        }
+
+        const stats = editorStats(currentEditor);
+        setPageCount((current) => (current === stats.pageCount ? current : stats.pageCount));
+        syncChromeRef.current({
+          ...stats,
+          chapterWords: measure.words,
+          chapterCharacters: measure.withSpaces,
+          chapterCharactersWithoutSpaces: measure.withoutSpaces,
+        });
+
+        if (tastingPickRef.current) {
+          window.clearTimeout(tastingMeasureTimer.current);
+          tastingMeasureTimer.current = window.setTimeout(() => {
+            reportChapterMeasureRef.current(chapterId, json);
+          }, 300);
         }
       },
     },
@@ -301,82 +372,13 @@ export function WritingWorkspace({
 
   usePersistReadingPlace(docId, activeNodeId, editor);
 
-  const snapshot = useEditorState({
-    editor,
-    selector: ({ editor: instance }) => {
-      if (!instance) {
-        return {
-          text: "",
-          html: "",
-          countable: "",
-          annotations: [],
-          sapiente: null,
-          canUndo: false,
-          canRedo: false,
-          selectionWords: 0,
-          selectionCharacters: 0,
-          selectionCharactersWithoutSpaces: 0,
-          chapterCharacters: 0,
-          chapterCharactersWithoutSpaces: 0,
-          pageCount: 1,
-        };
-      }
-      const json = instance.getJSON();
-      const characters = countCharacters(json);
-      const { from, to } = instance.state.selection;
-      const selected = from === to ? "" : instance.state.doc.textBetween(from, to, " ");
-      const selectedCharacters =
-        from === to
-          ? { withSpaces: 0, withoutSpaces: 0 }
-          : countCharactersInString(instance.state.doc.textBetween(from, to, ""));
-      return {
-        text: instance.getText({ blockSeparator: "\n\n" }),
-        html: instance.getHTML(),
-        countable: extractCountableText(json),
-        annotations: collectAnnotations(instance.state.doc),
-        sapiente: findSapienteBriefing(json),
-        canUndo: instance.can().undo(),
-        canRedo: instance.can().redo(),
-        selectionWords: countWords(selected),
-        selectionCharacters: selectedCharacters.withSpaces,
-        selectionCharactersWithoutSpaces: selectedCharacters.withoutSpaces,
-        chapterCharacters: characters.withSpaces,
-        chapterCharactersWithoutSpaces: characters.withoutSpaces,
-        pageCount: instance.storage.wordPagination?.pageCount ?? 1,
-      };
-    },
-  });
-
   const activeContent = activeDocument?.content ?? EMPTY_DOCUMENT_CONTENT;
-  const countableText =
-    snapshot?.countable ?? extractCountableText(activeContent);
-
-  useEffect(() => {
-    if (!tastingPick || !editor || editor.isDestroyed) return;
-    reportChapterMeasure(activeNodeId, editor.getJSON());
-  }, [activeNodeId, countableText, editor, reportChapterMeasure, tastingPick]);
-  const html = snapshot?.html ?? "";
-  const annotations = snapshot?.annotations ?? EMPTY_ANNOTATIONS;
-  const sapiente = snapshot?.sapiente ?? findSapienteBriefing(activeContent);
-  const publisherHtml = toPublisherHtml(html);
-  const canUndo = snapshot?.canUndo ?? false;
-  const canRedo = snapshot?.canRedo ?? false;
-  const selectionWords = snapshot?.selectionWords ?? 0;
-  const selectionCharacters = snapshot?.selectionCharacters ?? 0;
-  const selectionCharactersWithoutSpaces = snapshot?.selectionCharactersWithoutSpaces ?? 0;
-  const chapterCharacters = snapshot?.chapterCharacters ?? countCharacters(activeContent).withSpaces;
-  const chapterCharactersWithoutSpaces =
-    snapshot?.chapterCharactersWithoutSpaces ??
-    countCharacters(activeContent).withoutSpaces;
-  const pageCount = snapshot?.pageCount ?? 1;
+  const sapiente = sapienteOpen
+    ? (sapienteContent ?? findSapienteBriefing(activeContent))
+    : null;
+  const publisherHtml = mode === "publisher" ? (publisherDoc?.html ?? "") : "";
+  const publisherText = mode === "publisher" ? (publisherDoc?.text ?? "") : "";
   const findOptions = { caseSensitive: findMatchCase, wholeWord: findWholeWord };
-  const findMatches = useMemo(() => {
-    if (!editor || !findOpen || !findQuery.trim()) return [];
-    return collectFindMatches(editor.state.doc, findQuery, {
-      caseSensitive: findMatchCase,
-      wholeWord: findWholeWord,
-    });
-  }, [editor, findOpen, findQuery, findMatchCase, findWholeWord, countableText]);
 
   const seekText = useCallback(
     (query: string) => {
@@ -396,23 +398,34 @@ export function WritingWorkspace({
     [editor, findMatchCase, findWholeWord],
   );
 
+  const reportPublisherPages = useCallback((count: number) => {
+    publisherPageCountRef.current = count;
+    setPublisherPageCount((current) => (current === count ? current : count));
+  }, []);
+
   const goToPage = useCallback(
     (page: number) => {
-      const next = Math.min(Math.max(1, page), Math.max(1, pageCount));
+      const publisher = modeRef.current === "publisher";
+      const total = publisher ? publisherPageCountRef.current : pageCount;
+      const next = Math.min(Math.max(1, page), Math.max(1, total));
       const scrollRoot = window.document.querySelector("[data-editor-scroll]");
-      if (!(scrollRoot instanceof HTMLElement) || !editor || editor.isDestroyed) return;
+      if (!(scrollRoot instanceof HTMLElement)) return;
       if (next <= 1) {
         scrollRoot.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
-      const breakers = editor.view.dom.querySelectorAll(".word-page-breaker");
-      const target = breakers[next - 2];
+      const host = publisher
+        ? window.document.querySelector("[data-publisher-preview]")
+        : editor?.view.dom;
+      if (!(host instanceof HTMLElement)) return;
+      const target = host.querySelectorAll(".word-page-breaker")[next - 2];
       if (target instanceof HTMLElement) {
         target.scrollIntoView({ block: "start", behavior: "smooth" });
       }
     },
     [editor, pageCount],
   );
+  goToPageRef.current = goToPage;
 
   const stepFind = useCallback(
     (direction: 1 | -1) => {
@@ -459,16 +472,35 @@ export function WritingWorkspace({
       ) {
         instance.commands.setTextSelection(1);
       }
+      const json = instance.getJSON();
       rememberChapterContent(
         activeNodeId,
-        instance.getJSON(),
+        json,
         dirty ? { dirty: true } : undefined,
       );
       hydratedIdRef.current = hydrateKey;
+      const measure = measureCountableContent(json);
       lastTotalRef.current = countManuscriptWords(nodesRef.current, {
         id: activeNodeId,
-        text: extractCountableText(instance.getJSON()),
+        text: measure.text,
+        words: measure.words,
       });
+      const stats = editorStats(instance);
+      setPageCount((current) => (current === stats.pageCount ? current : stats.pageCount));
+      syncChromeRef.current({
+        ...stats,
+        chapterWords: measure.words,
+        chapterCharacters: measure.withSpaces,
+        chapterCharactersWithoutSpaces: measure.withoutSpaces,
+      });
+      annotationStore.publish(collectAnnotations(instance.state.doc));
+      if (sapienteOpenRef.current) setSapienteContent(findSapienteBriefing(json));
+      if (modeRef.current === "publisher") {
+        setPublisherDoc({
+          html: toPublisherHtml(instance.getHTML()),
+          text: measure.text,
+        });
+      }
     }
 
     function withStoredCollapsed(content: JSONContent) {
@@ -511,7 +543,7 @@ export function WritingWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [activeContent, activeNodeId, docId, editor, revealBriefing]);
+  }, [activeContent, activeNodeId, annotationStore, docId, editor, revealBriefing]);
 
   useEffect(() => {
     if (!editor) return;
@@ -557,12 +589,12 @@ export function WritingWorkspace({
 
   useEffect(() => {
     if (!editor) {
-      setAnnotationsApi(null);
+      annotationStore.setActions(null);
+      annotationStore.publish([]);
       return;
     }
 
-    setAnnotationsApi({
-      items: annotations,
+    annotationStore.setActions({
       updateNote: (id, note) => {
         editor.commands.updateAnnotation(id, { note });
       },
@@ -578,11 +610,18 @@ export function WritingWorkspace({
         editor.commands.focus();
       },
     });
-  }, [annotations, editor, mode, setAnnotationsApi, setMode]);
+    annotationStore.publish(collectAnnotations(editor.state.doc));
 
-  useEffect(() => {
-    return () => setAnnotationsApi(null);
-  }, [setAnnotationsApi]);
+    const onTransaction = ({ transaction }: { transaction: Transaction }) => {
+      if (!transactionEditsAnnotations(transaction)) return;
+      annotationStore.publish(collectAnnotations(editor.state.doc));
+    };
+    editor.on("transaction", onTransaction);
+    return () => {
+      editor.off("transaction", onTransaction);
+      annotationStore.setActions(null);
+    };
+  }, [annotationStore, editor, mode, setMode]);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
@@ -594,24 +633,66 @@ export function WritingWorkspace({
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    const matches =
-      findOpen && findQuery.trim()
-        ? collectFindMatches(editor.state.doc, findQuery, {
-            caseSensitive: findMatchCase,
-            wholeWord: findWholeWord,
-          })
-        : [];
-    const current = matches.length === 0 ? 0 : Math.min(findIndex, matches.length - 1);
-    setFindDecorations(editor, matches, current);
-  }, [
-    editor,
-    findOpen,
-    findQuery,
-    findMatchCase,
-    findWholeWord,
-    findIndex,
-    countableText,
-  ]);
+    const publish = () => {
+      const matches =
+        findOpen && findQuery.trim()
+          ? collectFindMatches(editor.state.doc, findQuery, findOptions)
+          : [];
+      setFindMatches((current) => (sameFindMatches(current, matches) ? current : matches));
+    };
+    publish();
+    if (!findOpen) return;
+    editor.on("update", publish);
+    return () => {
+      editor.off("update", publish);
+    };
+  }, [editor, findMatchCase, findOpen, findQuery, findWholeWord]);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const current = findMatches.length === 0 ? 0 : Math.min(findIndex, findMatches.length - 1);
+    setFindDecorations(editor, findOpen ? findMatches : [], current);
+  }, [editor, findOpen, findMatches, findIndex]);
+
+  useEffect(() => {
+    if (!sapienteOpen || !editor || editor.isDestroyed) return;
+    const publish = () => {
+      const next = findSapienteBriefing(editor.getJSON());
+      setSapienteContent((current) =>
+        JSON.stringify(current) === JSON.stringify(next) ? current : next,
+      );
+    };
+    publish();
+    editor.on("update", publish);
+    return () => {
+      editor.off("update", publish);
+    };
+  }, [editor, sapienteOpen]);
+
+  useEffect(() => {
+    if (mode !== "publisher" || !editor || editor.isDestroyed) {
+      setPublisherDoc(null);
+      return;
+    }
+    let timer = 0;
+    const publish = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (editor.isDestroyed) return;
+        const json = editor.getJSON();
+        setPublisherDoc({
+          html: toPublisherHtml(editor.getHTML()),
+          text: extractCountableText(json),
+        });
+      }, 200);
+    };
+    publish();
+    editor.on("update", publish);
+    return () => {
+      window.clearTimeout(timer);
+      editor.off("update", publish);
+    };
+  }, [editor, mode]);
 
   useEffect(() => {
     if (!writing) return;
@@ -649,26 +730,24 @@ export function WritingWorkspace({
   }, [writing, findOpen, currentPage, goToPage, stepFind]);
 
   useEffect(() => {
-    if (!editor) {
-      setWriterChrome(null);
+    if (!editor || editor.isDestroyed) {
+      chromeDraft.current = null;
+      chromeStore.publish(null);
       return;
     }
 
-    setWriterChrome({
-      canUndo,
-      canRedo,
+    const measure = measureCountableContent(editor.getJSON());
+    const stats = editorStats(editor);
+    const initial: WriterChrome = {
+      ...stats,
       undo: () => editor.chain().focus().undo().run(),
       redo: () => editor.chain().focus().redo().run(),
       saveState,
       flushSave: () => flushChapterSaveRef.current(),
-      pageCount,
-      currentPage,
-      selectionWords,
-      selectionCharacters,
-      selectionCharactersWithoutSpaces,
-      chapterWords: countWords(countableText),
-      chapterCharacters,
-      chapterCharactersWithoutSpaces,
+      currentPage: currentPageRef.current,
+      chapterWords: measure.words,
+      chapterCharacters: measure.withSpaces,
+      chapterCharactersWithoutSpaces: measure.withoutSpaces,
       zoom,
       setZoom,
       paged: mode === "write" || mode === "publisher",
@@ -676,53 +755,86 @@ export function WritingWorkspace({
         setMode("write");
         setFindOpen(true);
       },
-      onGoToPage: goToPage,
-    });
-  }, [
-    editor,
-    canUndo,
-    canRedo,
-    saveState,
-    pageCount,
-    currentPage,
-    selectionWords,
-    selectionCharacters,
-    selectionCharactersWithoutSpaces,
-    chapterCharacters,
-    chapterCharactersWithoutSpaces,
-    countableText,
-    zoom,
-    mode,
-    setWriterChrome,
-    setMode,
-    goToPage,
-  ]);
+      onGoToPage: (page) => goToPageRef.current(page),
+    };
+    chromeDraft.current = initial;
+    chromeStore.publish(initial);
+    setPageCount((current) => (current === stats.pageCount ? current : stats.pageCount));
+
+    const onTransaction = () => {
+      const next = editorStats(editor);
+      setPageCount((current) => (current === next.pageCount ? current : next.pageCount));
+      syncChromeRef.current(next);
+    };
+    editor.on("transaction", onTransaction);
+    return () => {
+      editor.off("transaction", onTransaction);
+      chromeDraft.current = null;
+      chromeStore.publish(null);
+    };
+    // saveState, zoom and mode are patched by the effect below so this one
+    // does not tear the chrome down on every status change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chromeStore, editor]);
 
   useEffect(() => {
-    return () => setWriterChrome(null);
-  }, [setWriterChrome]);
+    syncChromeRef.current({
+      saveState,
+      zoom,
+      setZoom,
+      currentPage,
+      pageCount: mode === "publisher" ? publisherPageCount : pageCount,
+      paged: mode === "write" || mode === "publisher",
+      onFind: () => {
+        setMode("write");
+        setFindOpen(true);
+      },
+    });
+  }, [currentPage, mode, pageCount, publisherPageCount, saveState, setMode, setZoom, zoom]);
+
+  useEffect(() => {
+    return () => window.clearTimeout(tastingMeasureTimer.current);
+  }, []);
 
   useEffect(() => {
     const root = window.document.querySelector("[data-editor-scroll]");
-    if (!(root instanceof HTMLElement) || mode !== "write") {
+    if (!(root instanceof HTMLElement) || (mode !== "write" && mode !== "publisher")) {
       return;
     }
 
+    let frame = 0;
     function update() {
-      if (!(root instanceof HTMLElement) || !editor || editor.isDestroyed) return;
-      const breakers = editor.view.dom.querySelectorAll(".word-page-breaker");
+      if (!(root instanceof HTMLElement)) return;
+      const host =
+        mode === "publisher"
+          ? window.document.querySelector("[data-publisher-preview]")
+          : editor?.view.dom;
+      if (!(host instanceof HTMLElement)) return;
+      const breakers = host.querySelectorAll(".word-page-breaker");
       const top = root.getBoundingClientRect().top + 96;
       let page = 1;
       breakers.forEach((node, index) => {
         if (node.getBoundingClientRect().top < top) page = index + 2;
       });
-      setCurrentPage(Math.min(Math.max(1, page), Math.max(1, pageCount)));
+      const total = mode === "publisher" ? publisherPageCountRef.current : pageCount;
+      const next = Math.min(Math.max(1, page), Math.max(1, total));
+      setCurrentPage((current) => (current === next ? current : next));
+    }
+    function onScroll() {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        update();
+      });
     }
 
     update();
-    root.addEventListener("scroll", update, { passive: true });
-    return () => root.removeEventListener("scroll", update);
-  }, [editor, mode, pageCount]);
+    root.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      root.removeEventListener("scroll", onScroll);
+    };
+  }, [editor, mode, pageCount, publisherPageCount]);
 
   function updatePreferences(patch: Partial<EditorPreferences>) {
     void saveUserPreferences(patch);
@@ -813,7 +925,7 @@ export function WritingWorkspace({
           editor={editor}
           offsetRight={annotationsOpen ? ANNOTATION_SIDEBAR_WIDTH : 0}
           bubbleVisible={bubbleVisible}
-          annotationCount={annotations.length}
+          annotationStore={annotationStore}
           annotationsOpen={annotationsOpen}
           sapienteOpen={sapienteOpen}
           sapienteLocked={!subscriberAuthors}
@@ -950,9 +1062,10 @@ export function WritingWorkspace({
         <div data-preserve-editor-focus>
           <PublisherPreview
             html={publisherHtml}
-            text={countableText}
+            text={publisherText}
             pageSetup={pageSetup}
             zoom={zoom}
+            onPageCount={reportPublisherPages}
           />
         </div>
       ) : null}

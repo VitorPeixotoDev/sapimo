@@ -19,7 +19,7 @@ import {
   publisherBlocks,
   publisherFileStem,
   publisherPrintHtml,
-  publisherWordHtml,
+  publisherWordDocument,
   type PublisherChapterSource,
 } from "@/lib/editor/publisher-export";
 import type { PageSetup } from "@/lib/editor/page-setup";
@@ -107,7 +107,7 @@ export function PublisherExportBar({
         printPublisherHtml(frame, publisherPrintHtml(sources, pageSetup, title));
       } else if (format === "doc") {
         downloadPublisherWord(
-          publisherWordHtml(sources, pageSetup, title),
+          publisherWordDocument(sources, pageSetup, title),
           `${stem}.doc`,
         );
       } else {

@@ -56,7 +56,7 @@ import {
 } from "@/src/actions/tasting";
 import { seedDocumentWorkspace } from "@/lib/documents/workspace-store";
 import type { TastingPublishInput } from "@/lib/tasting/audience";
-import { isUntitledChapterTitle } from "@/lib/tasting/titles";
+import { isUntitledChapterTitle, tastingTitleIssue } from "@/lib/tasting/titles";
 import {
   persistChapterContent,
   rememberChapterContent,
@@ -78,6 +78,8 @@ type ManuscriptContextValue = {
   setTastingPickMode: (mode: TastingPickMode) => void;
   tastingSelection: Set<string>;
   toggleTastingSelection: (chapterId: string) => void;
+  markAllTastingChapters: () => void;
+  clearTastingSelection: () => void;
   publishTastingSelection: (input: TastingPublishInput) => Promise<{
     ok: boolean;
     truncated?: boolean;
@@ -91,6 +93,7 @@ type ManuscriptContextValue = {
     scope?: "all" | "bundle",
   ) => Promise<{ ok: boolean; error?: string }>;
   toggleTastingPick: () => void;
+  closeTastingPick: () => void;
   documentTitle: string;
   setDocumentTitle: (title: string) => void;
   chapterMeasures: Record<string, TastingMeasure>;
@@ -120,6 +123,29 @@ type ManuscriptContextValue = {
 };
 
 const ManuscriptContext = createContext<ManuscriptContextValue | null>(null);
+
+export function eligibleTastingChapterIds(
+  nodes: ManuscriptNode[],
+  measures: Record<string, TastingMeasure>,
+) {
+  const ids: string[] = [];
+
+  function walk(list: ManuscriptNode[]) {
+    for (const node of list) {
+      if (node.type === "folder") {
+        walk(node.children);
+        continue;
+      }
+      const measure = measures[node.id];
+      if (!measure || measure.words <= 0) continue;
+      if (tastingTitleIssue(node.title)) continue;
+      ids.push(node.id);
+    }
+  }
+
+  walk(nodes);
+  return ids;
+}
 
 export function ManuscriptProvider({
   document,
@@ -160,10 +186,33 @@ export function ManuscriptProvider({
   >({});
   const [measuresReady, setMeasuresReady] = useState(false);
 
-  const toggleTastingPick = useCallback(() => {
+  const closeTastingPick = useCallback(() => {
+    setTastingPick(false);
     setTastingPickModeState(null);
     setTastingSelection(new Set());
-    setTastingPick((open) => !open);
+  }, []);
+
+  const toggleTastingPick = useCallback(() => {
+    setTastingPick((open) => {
+      if (open) {
+        setTastingPickModeState(null);
+        setTastingSelection(new Set());
+        return false;
+      }
+      setTastingPickModeState("many");
+      setTastingSelection(new Set());
+      return true;
+    });
+  }, []);
+
+  const markAllTastingChapters = useCallback(() => {
+    setTastingSelection(
+      new Set(eligibleTastingChapterIds(manuscript.nodes, chapterMeasures)),
+    );
+  }, [chapterMeasures, manuscript.nodes]);
+
+  const clearTastingSelection = useCallback(() => {
+    setTastingSelection(new Set());
   }, []);
 
   const setTastingPickMode = useCallback((mode: TastingPickMode) => {
@@ -647,10 +696,13 @@ export function ManuscriptProvider({
       setTastingPickMode,
       tastingSelection,
       toggleTastingSelection,
+      markAllTastingChapters,
+      clearTastingSelection,
       publishTastingSelection: publishPickedTasting,
       publishTastingPassage: publishTastingPassageFromEditor,
       withdrawTasting: withdrawTastingPublication,
       toggleTastingPick,
+      closeTastingPick,
       documentTitle,
       setDocumentTitle,
       chapterMeasures,
@@ -682,10 +734,13 @@ export function ManuscriptProvider({
       setTastingPickMode,
       tastingSelection,
       toggleTastingSelection,
+      markAllTastingChapters,
+      clearTastingSelection,
       publishPickedTasting,
       publishTastingPassageFromEditor,
       withdrawTastingPublication,
       toggleTastingPick,
+      closeTastingPick,
       documentTitle,
       setDocumentTitle,
       chapterMeasures,

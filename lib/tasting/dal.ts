@@ -31,7 +31,7 @@ import {
   tastingSynopsisIssue,
 } from "@/lib/tasting/synopsis";
 import {
-  contentToParagraphs,
+  contentToBlocks,
   concatJsonContents,
   tastingExcerptFromContent,
   truncateJsonContent,
@@ -543,12 +543,19 @@ export async function getPublicTastingChapter(
   if (!(await readerMayReadTasting(row, userId))) return null;
 
   const content = asJSONContent(row.content) ?? EMPTY_DOCUMENT_CONTENT;
-  const paragraphs = contentToParagraphs(content);
+  const blocks = contentToBlocks(content);
+  const hasText = blocks.some((block) => block.text.trim().length > 0);
   const item = mapTastingListItem(row, userId);
+  const paragraphs = hasText
+    ? blocks.map((block) => block.text)
+    : [row.excerpt].filter(Boolean);
 
   return {
     ...item,
-    paragraphs: paragraphs.length > 0 ? paragraphs : [row.excerpt].filter(Boolean),
+    paragraphs,
+    formatting: hasText
+      ? blocks.map((block) => block.runs)
+      : paragraphs.map((text) => [{ text, bold: false, fontSize: null }]),
     comments,
     rating,
   };
