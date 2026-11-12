@@ -12,7 +12,6 @@ import {
   MAX_TASTING_BETA_READERS,
   MAX_TASTING_SYNOPSIS_CHARS,
   MAX_TASTING_WORDS,
-  MIN_TASTING_SYNOPSIS_CHARS,
 } from "@/lib/tasting/constants";
 import { tastingSynopsisIssue } from "@/lib/tasting/synopsis";
 import { listTastingBetaReaders } from "@/src/actions/tasting";
@@ -51,6 +50,7 @@ export function TastingContextDialog({
   );
   const [pick, setPick] = useState<"all" | "manual">("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [confirmingBlank, setConfirmingBlank] = useState(false);
   const length = text.trim().length;
   const issue = blockedMessage ? null : tastingSynopsisIssue(text);
   const shownError = localError || error;
@@ -117,6 +117,15 @@ export function TastingContextDialog({
     ) {
       return;
     }
+    if (!text.trim()) {
+      setConfirmingBlank(true);
+      return;
+    }
+    await publish();
+  }
+
+  async function publish() {
+    if (pending || blockedMessage) return;
     setPending(true);
     setLocalError(undefined);
     try {
@@ -146,13 +155,21 @@ export function TastingContextDialog({
           Degustação
         </p>
         <h2 id={titleId} className="mt-2 text-xl font-medium tracking-tight text-ink">
-          Contextualização
+          {confirmingBlank ? "Disponibilizar sem sinopse?" : "Contextualização"}
         </h2>
+        {confirmingBlank ? (
+          <p className="mt-2 text-sm leading-relaxed text-ink/70">
+            Os leitores não verão uma sinopse. No lugar dela, a capa mostra a data e a hora em que o texto foi posto em degustação.
+          </p>
+        ) : (
         <p className="mt-2 text-sm leading-relaxed text-ink/70">
-          Esta contextualização será exibida ao leitor como sinopse, no botão da capa da miniatura.
+          Esta contextualização será exibida ao leitor como sinopse, no botão da capa da miniatura. O texto é opcional.
         </p>
-        {blockedMessage ? (
-          <p className="mt-4 text-sm leading-relaxed text-amber-800">{blockedMessage}</p>
+        )}
+        {confirmingBlank || blockedMessage ? (
+          blockedMessage ? (
+            <p className="mt-4 text-sm leading-relaxed text-amber-800">{blockedMessage}</p>
+          ) : null
         ) : (
           <>
             <label className="mt-4 block" htmlFor={fieldId}>
@@ -166,14 +183,13 @@ export function TastingContextDialog({
                 rows={5}
                 onChange={(event) => {
                   setText(event.target.value);
+                  setConfirmingBlank(false);
                   setLocalError(undefined);
                 }}
                 className="mt-2 w-full resize-none rounded-2xl border border-white/50 bg-white/80 px-3 py-3 text-sm leading-relaxed text-ink outline-none"
               />
               <span className="mt-2 flex items-center justify-between gap-3 text-[11px] text-ink/50">
-                <span>
-                  De {MIN_TASTING_SYNOPSIS_CHARS} a {MAX_TASTING_SYNOPSIS_CHARS} caracteres.
-                </span>
+                <span>Opcional, até {MAX_TASTING_SYNOPSIS_CHARS} caracteres.</span>
                 <span className="tabular-nums">
                   {length}/{MAX_TASTING_SYNOPSIS_CHARS}
                 </span>
@@ -288,7 +304,13 @@ export function TastingContextDialog({
         <div className="mt-6 flex items-center gap-3">
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              if (confirmingBlank) {
+                setConfirmingBlank(false);
+                return;
+              }
+              onClose();
+            }}
             disabled={pending}
             className="inline-flex h-12 items-center justify-center rounded-2xl border border-white/50 bg-white/50 px-5 text-sm font-medium text-ink shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/70 disabled:opacity-50"
           >
@@ -297,7 +319,7 @@ export function TastingContextDialog({
           {blockedMessage ? null : (
             <button
               type="button"
-              onClick={() => void confirm()}
+              onClick={() => void (confirmingBlank ? publish() : confirm())}
               disabled={
                 pending ||
                 Boolean(issue) ||
@@ -307,7 +329,11 @@ export function TastingContextDialog({
               }
               className="inline-flex h-12 flex-1 items-center justify-center rounded-2xl bg-ink px-5 text-sm font-medium text-paper shadow-lg shadow-black/10 transition hover:opacity-90 disabled:opacity-50"
             >
-              {pending ? "Disponibilizando…" : "Disponibilizar"}
+              {pending
+                ? "Disponibilizando…"
+                : confirmingBlank
+                  ? "Disponibilizar sem sinopse"
+                  : "Disponibilizar"}
             </button>
           )}
         </div>

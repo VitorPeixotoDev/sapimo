@@ -728,7 +728,8 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
 
             if (!extension.storage.enabled) {
               overlay.replaceChildren();
-              delete overlay.dataset.layout;
+              delete overlay.dataset.structure;
+              delete overlay.dataset.vars;
               return;
             }
 
@@ -736,20 +737,25 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
           };
 
           let frame = 0;
-          let overlayFrame = 0;
-          const paintOverlay = () => {
-            cancelAnimationFrame(overlayFrame);
-            overlayFrame = requestAnimationFrame(syncOverlay);
-          };
+          let suppressResize = false;
           const queue = () => {
-            cancelAnimationFrame(frame);
+            if (frame) return;
             frame = requestAnimationFrame(() => {
+              frame = 0;
+              const before = view.dom.style.minHeight;
               recount(view, extension.storage.enabled, extension.storage);
+              if (view.dom.style.minHeight !== before) suppressResize = true;
               syncOverlay();
             });
           };
 
-          const observer = new ResizeObserver(queue);
+          const observer = new ResizeObserver(() => {
+            if (suppressResize) {
+              suppressResize = false;
+              return;
+            }
+            queue();
+          });
           observer.observe(view.dom);
           queue();
 
@@ -763,18 +769,16 @@ export const WordPagination = Extension.create<Record<string, never>, Pagination
               const prev = paginationKey.getState(prevState);
               const next = paginationKey.getState(current.state);
               if (
-                current.state.doc !== prevState.doc ||
-                prev?.pageCount !== next?.pageCount
+                current.state.doc === prevState.doc &&
+                prev?.pageCount === next?.pageCount
               ) {
-                queue();
                 return;
               }
-              paintOverlay();
+              queue();
             },
             destroy() {
               unbindDrag();
               cancelAnimationFrame(frame);
-              cancelAnimationFrame(overlayFrame);
               observer.disconnect();
               const parent = overlay.parentElement;
               overlay.remove();

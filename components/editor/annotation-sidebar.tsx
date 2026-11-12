@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { StickyNote, Trash2, X } from "lucide-react";
 import { AnnotationColorPills } from "@/components/editor/annotation-color-pills";
 import {
@@ -9,6 +9,7 @@ import {
   type AnnotationColorId,
   type AnnotationRecord,
 } from "@/lib/editor/annotation";
+import type { AnnotationStore } from "@/lib/editor/annotation-store";
 import { cn } from "@/lib/utils";
 
 export type AnnotationsApi = {
@@ -22,11 +23,19 @@ export type AnnotationsApi = {
 type AnnotationSidebarProps = {
   open: boolean;
   onClose: () => void;
-  api: AnnotationsApi | null;
+  store: AnnotationStore;
 };
 
-export function AnnotationSidebar({ open, onClose, api }: AnnotationSidebarProps) {
-  const items = api?.items ?? [];
+export function AnnotationSidebar({ open, onClose, store }: AnnotationSidebarProps) {
+  const snapshot = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getServerSnapshot,
+  );
+  const items = snapshot.items;
+  const api: AnnotationsApi | null = snapshot.actions
+    ? { ...snapshot.actions, items }
+    : null;
 
   if (!open) return null;
 

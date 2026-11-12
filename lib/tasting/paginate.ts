@@ -35,6 +35,14 @@ export function layoutKindlePages({
     let offset = 0;
     let rest = paragraphs[index] ?? "";
 
+    if (rest.length === 0) {
+      const height = measure("\u00a0", index, 0);
+      if (slices.length > 0 && height > remaining()) breakPage();
+      slices.push({ paragraphIndex: index, text: "", startOffset: 0 });
+      used += height;
+      continue;
+    }
+
     while (rest.length > 0) {
       if (slices.length === 0 && used > 0 && remaining() <= PAGE_SLACK) {
         breakPage();

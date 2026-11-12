@@ -60,9 +60,15 @@ function ModeButtons({
   onSelect?: () => void;
 }) {
   const { mode, setMode } = useWorkspace();
-  const { tastingPick, toggleTastingPick } = useManuscript();
+  const { tastingPick, toggleTastingPick, closeTastingPick } = useManuscript();
   const writingModes = CHIPS.filter((chip) => chip.id !== "settings");
   const styleMode = CHIPS.find((chip) => chip.id === "settings");
+
+  function chooseMode(next: WorkspaceMode) {
+    if (next !== "write" && tastingPick) closeTastingPick();
+    setMode(next);
+    onSelect?.();
+  }
 
   return (
     <div
@@ -80,10 +86,7 @@ function ModeButtons({
             key={id}
             type="button"
             aria-pressed={active}
-            onClick={() => {
-              setMode(id);
-              onSelect?.();
-            }}
+            onClick={() => chooseMode(id)}
             className={cn(
               "inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-sm font-medium transition",
               orientation === "col" && "w-full justify-start",
@@ -97,34 +100,33 @@ function ModeButtons({
           </button>
         );
       })}
-      <button
-        type="button"
-        aria-pressed={tastingPick}
-        onClick={() => {
-          toggleTastingPick();
-          onSelect?.();
-        }}
-        className={cn(
-          "inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-sm font-medium ring-1 ring-ink/15 transition",
-          orientation === "col" && "w-full justify-start",
-          tastingPick
-            ? "bg-ink text-paper shadow-lg shadow-black/10 ring-ink"
-            : "bg-white/80 text-ink hover:bg-white",
-        )}
-      >
-        <Library className="size-4" strokeWidth={1.6} />
-        Por em degustação
-      </button>
+      {mode === "write" ? (
+        <button
+          type="button"
+          aria-pressed={tastingPick}
+          onClick={() => {
+            toggleTastingPick();
+            onSelect?.();
+          }}
+          className={cn(
+            "inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-sm font-medium ring-1 ring-ink/15 transition",
+            orientation === "col" && "w-full justify-start",
+            tastingPick
+              ? "bg-ink text-paper shadow-lg shadow-black/10 ring-ink"
+              : "bg-white/80 text-ink hover:bg-white",
+          )}
+        >
+          <Library className="size-4" strokeWidth={1.6} />
+          Por em degustação
+        </button>
+      ) : null}
       {styleMode ? (
         <StyleModeButton
           active={mode === styleMode.id}
           icon={styleMode.icon}
           label={styleMode.label}
           stretch={orientation === "col"}
-          onClick={() => {
-            setMode(styleMode.id);
-            onSelect?.();
-          }}
+          onClick={() => chooseMode(styleMode.id)}
         />
       ) : null}
     </div>
@@ -132,11 +134,18 @@ function ModeButtons({
 }
 
 export function WorkspaceToolbar() {
+  const { mode } = useWorkspace();
+  const { tastingPick, closeTastingPick } = useManuscript();
   const barRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [toolbarVisible, setToolbarVisible] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
+
+  useEffect(() => {
+    if (mode === "write" || !tastingPick) return;
+    closeTastingPick();
+  }, [mode, tastingPick, closeTastingPick]);
 
   useEffect(() => {
     const bar = barRef.current;

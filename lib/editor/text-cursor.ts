@@ -46,8 +46,9 @@ export const TextCursor = Extension.create({
           disarmUneditable(view);
 
           return {
-            update() {
-              disarmUneditable(view);
+            update(current, prev) {
+              if (current.state.doc === prev.doc) return;
+              disarmUneditable(current);
             },
             destroy() {
               view.dom.removeEventListener("beforeinput", blockEdit, true);

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
 import { FileText, StickyNote } from "lucide-react";
@@ -11,16 +11,22 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import type { AnnotationStore } from "@/lib/editor/annotation-store";
 import { wordAtCursor } from "@/lib/spellcheck/words";
 import { cn } from "@/lib/utils";
 
 export const FLOATING_RAIL_INSET = 52;
 
+function subscribeNothing(listener: () => void) {
+  void listener;
+  return () => {};
+}
+
 type BubbleOpenerProps = {
   editor: Editor;
   offsetRight?: number;
   bubbleVisible?: boolean;
-  annotationCount?: number;
+  annotationStore?: AnnotationStore | null;
   annotationsOpen?: boolean;
   sapienteOpen?: boolean;
   sapienteLocked?: boolean;
@@ -34,7 +40,7 @@ export function BubbleOpener({
   editor,
   offsetRight = 0,
   bubbleVisible = false,
-  annotationCount = 0,
+  annotationStore = null,
   annotationsOpen = false,
   sapienteOpen = false,
   sapienteLocked = false,
@@ -43,6 +49,12 @@ export function BubbleOpener({
   onToggleSapiente,
   children,
 }: BubbleOpenerProps) {
+  const annotationCount = useSyncExternalStore(
+    annotationStore ? annotationStore.subscribe : subscribeNothing,
+    () => annotationStore?.getSnapshot().items.length ?? 0,
+    () => annotationStore?.getServerSnapshot().items.length ?? 0,
+  );
+
   function openBubble() {
     const range = wordAtCursor(editor.state);
     editor.commands.focus();

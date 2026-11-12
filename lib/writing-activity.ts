@@ -48,22 +48,36 @@ export function activityLevel(
     | 5;
 }
 
+const chapterWordCache = new Map<string, { words: number; content: unknown }>();
+
 export function countManuscriptWords(
   nodes: ManuscriptNode[],
-  active?: { id: string; text: string },
+  active?: { id: string; text?: string; words?: number },
 ): number {
   let total = 0;
-  for (const node of nodes) {
-    if (node.type === "folder") {
-      total += countManuscriptWords(node.children, active);
-      continue;
+  const visit = (list: ManuscriptNode[]) => {
+    for (const node of list) {
+      if (node.type === "folder") {
+        visit(node.children);
+        continue;
+      }
+      if (active && node.id === active.id) {
+        const words = active.words ?? countWords(active.text);
+        chapterWordCache.set(node.id, { words, content: node.content });
+        total += words;
+        continue;
+      }
+      const cached = chapterWordCache.get(node.id);
+      if (cached && cached.content === node.content) {
+        total += cached.words;
+        continue;
+      }
+      const words = countWords(node.content);
+      chapterWordCache.set(node.id, { words, content: node.content });
+      total += words;
     }
-    if (active && node.id === active.id) {
-      total += countWords(active.text);
-    } else {
-      total += countWords(node.content);
-    }
-  }
+  };
+  visit(nodes);
   return total;
 }
 

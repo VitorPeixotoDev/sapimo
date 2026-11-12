@@ -2,6 +2,7 @@
 
 import { Loader2, NotebookPen } from "lucide-react";
 import { ProfileLink } from "@/components/dashboard/profile-link";
+import { sliceTastingRuns, type TastingRun } from "@/lib/tasting/content";
 import {
   highlightsForParagraph,
   splitHighlightedText,
@@ -13,6 +14,7 @@ import { cn } from "@/lib/utils";
 
 export function HighlightedParagraph({
   text,
+  runs,
   paragraphIndex,
   sourceOffset = 0,
   comments,
@@ -22,6 +24,7 @@ export function HighlightedParagraph({
   onOpen,
 }: {
   text: string;
+  runs?: TastingRun[];
   paragraphIndex: number;
   sourceOffset?: number;
   comments: TastingComment[];
@@ -30,27 +33,33 @@ export function HighlightedParagraph({
   selectionColor?: string;
   onOpen: (id: string) => void;
 }) {
-  const parts = paintSelection(
-    splitHighlightedText(
-      text,
-      highlightsForParagraph(comments, paragraphIndex, text, sourceOffset),
+  const parts = mergeRuns(
+    sliceTastingRuns(runs ?? [], sourceOffset, text.length),
+    paintSelection(
+      splitHighlightedText(
+        text,
+        highlightsForParagraph(comments, paragraphIndex, text, sourceOffset),
+      ),
+      selection,
     ),
-    selection,
   );
 
   return (
     <>
       {parts.map((part, index) => {
+        const style = {
+          fontWeight: part.bold ? 700 : undefined,
+          fontSize: part.fontSize ?? undefined,
+          backgroundColor: part.selected
+            ? (selectionColor ?? "rgba(64, 112, 214, 0.28)")
+            : undefined,
+        };
         const marked = part.selected ? (
-          <span
-            data-live-selection=""
-            className="rounded-xs text-inherit"
-            style={{ backgroundColor: selectionColor ?? "rgba(64, 112, 214, 0.28)" }}
-          >
+          <span data-live-selection="" className="rounded-xs text-inherit" style={style}>
             {part.text}
           </span>
         ) : (
-          part.text
+          <span style={style}>{part.text}</span>
         );
 
         return part.id ? (
@@ -63,16 +72,75 @@ export function HighlightedParagraph({
               onOpen(part.id!);
             }}
             className="cursor-pointer rounded-xs text-inherit"
-            style={{ backgroundColor: part.selected ? undefined : highlightColor }}
+            style={{
+              backgroundColor: part.selected ? undefined : highlightColor,
+              fontWeight: part.bold ? 700 : undefined,
+              fontSize: part.fontSize ?? undefined,
+            }}
           >
             {marked}
           </mark>
         ) : (
-          <span key={`t-${index}`}>{marked}</span>
+          <span key={`t-${index}`} style={style}>
+            {part.selected ? marked : part.text}
+          </span>
         );
       })}
     </>
   );
+}
+
+function mergeRuns(
+  runs: TastingRun[],
+  parts: { text: string; id?: string; selected: boolean }[],
+) {
+  const styled: {
+    text: string;
+    id?: string;
+    selected: boolean;
+    bold: boolean;
+    fontSize: string | null;
+  }[] = [];
+  const source = runs.length > 0 ? runs : [{ text: parts.map((part) => part.text).join(""), bold: false, fontSize: null }];
+  let runIndex = 0;
+  let runCursor = 0;
+  for (const part of parts) {
+    let left = part.text;
+    while (left.length > 0) {
+      const run = source[runIndex];
+      if (!run) {
+        styled.push({
+          text: left,
+          id: part.id,
+          selected: part.selected,
+          bold: false,
+          fontSize: null,
+        });
+        break;
+      }
+      const available = run.text.length - runCursor;
+      if (available <= 0) {
+        runIndex += 1;
+        runCursor = 0;
+        continue;
+      }
+      const take = Math.min(available, left.length);
+      styled.push({
+        text: left.slice(0, take),
+        id: part.id,
+        selected: part.selected,
+        bold: run.bold,
+        fontSize: run.fontSize,
+      });
+      left = left.slice(take);
+      runCursor += take;
+      if (runCursor >= run.text.length) {
+        runIndex += 1;
+        runCursor = 0;
+      }
+    }
+  }
+  return styled;
 }
 
 function paintSelection(

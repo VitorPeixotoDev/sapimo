@@ -5,7 +5,11 @@ import type { JSONContent } from "@tiptap/react";
 import { useDebouncedCallback } from "use-debounce";
 import type { SaveState } from "@/components/editor/editor-status-bar";
 import { persistChapterContent } from "@/lib/documents/chapter-cache";
-import { readLocalDraft, writeLocalDraft } from "@/lib/documents/draft-storage";
+import {
+  flushScheduledDrafts,
+  readLocalDraft,
+  scheduleLocalDraft,
+} from "@/lib/documents/draft-storage";
 
 export const CHAPTER_CLOUD_SAVE_MS = 20_000;
 
@@ -63,7 +67,7 @@ export function useChapterCloudSave(
 
   const api = useRef({
     queueChapterSave(chapterId: string, content: JSONContent) {
-      const stored = writeLocalDraft(chapterId, content);
+      const stored = scheduleLocalDraft(chapterId, content);
       pendingRef.current = { chapterId, content };
       setSaveStateRef.current(stored ? "local" : "unsaved");
       persistRef.current(chapterId, content);
@@ -91,6 +95,7 @@ export function useChapterCloudSave(
 
   useEffect(() => {
     function flush() {
+      if (!flushScheduledDrafts()) setSaveStateRef.current("unsaved");
       api.current.flushChapterSave();
     }
     function onVisibility() {

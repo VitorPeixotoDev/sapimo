@@ -1,4 +1,5 @@
 import type { TastingRatingScore } from "@/lib/tasting/rating";
+import type { TastingRun } from "@/lib/tasting/content";
 
 export type TastingListItem = {
   chapterId: string;
@@ -43,6 +44,7 @@ export type TastingComment = {
 
 export type TastingChapter = TastingListItem & {
   paragraphs: string[];
+  formatting: TastingRun[][];
   comments: TastingComment[];
   rating: TastingRatingScore | null;
 };

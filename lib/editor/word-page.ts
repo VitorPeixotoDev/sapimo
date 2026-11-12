@@ -218,28 +218,63 @@ export function syncWordPageOverlay(
   const boxes = [header, ...breakers].map((node) => localBox(node, origin, scale));
   if (boxes.some((box) => box.width < 1 || box.height < 1)) return;
 
-  const key = `${chrome.header}\n${chrome.footerMode}\n${boxes
-    .map((box) =>
-      [box.left, box.top, box.width, box.height].map((value) => String(Math.round(value))).join(","),
-    )
-    .join(";")}`;
-  if (overlay.dataset.layout === key) return;
+  const structure = `${chrome.header}\n${chrome.footerMode}\n${breakers.length}`;
+  const pieces = [...overlay.children].filter(
+    (node): node is HTMLElement => node instanceof HTMLElement,
+  );
+  if (overlay.dataset.structure !== structure || pieces.length !== boxes.length) {
+    copyPageVars(editor, overlay);
+    const next: HTMLElement[] = [];
+    const headerPiece = createWordFirstPageHeader(chrome.header);
+    placeOverlayPiece(headerPiece, boxes[0]);
+    next.push(headerPiece);
+    breakers.forEach((_, index) => {
+      const piece = overlayBreaker(index + 1, breakers.length, chrome);
+      if (!piece) return;
+      placeOverlayPiece(piece, boxes[index + 1]);
+      next.push(piece);
+    });
+    overlay.replaceChildren(...next);
+    overlay.dataset.structure = structure;
+    overlay.dataset.vars = pageVarsKey(editor);
+    rememberBoxes(next, boxes);
+    return;
+  }
 
-  copyPageVars(editor, overlay);
-  const pieces: HTMLElement[] = [];
-  const headerPiece = createWordFirstPageHeader(chrome.header);
-  placeOverlayPiece(headerPiece, boxes[0]);
-  pieces.push(headerPiece);
-
-  breakers.forEach((_, index) => {
-    const piece = overlayBreaker(index + 1, breakers.length, chrome);
-    if (!piece) return;
-    placeOverlayPiece(piece, boxes[index + 1]);
-    pieces.push(piece);
+  const vars = pageVarsKey(editor);
+  if (overlay.dataset.vars !== vars) {
+    copyPageVars(editor, overlay);
+    overlay.dataset.vars = vars;
+  }
+  pieces.forEach((piece, index) => {
+    const box = boxes[index];
+    if (!box) return;
+    const key = boxKey(box);
+    if (piece.dataset.box === key) return;
+    piece.style.left = `${box.left}px`;
+    piece.style.top = `${box.top}px`;
+    piece.style.width = `${box.width}px`;
+    piece.style.height = `${box.height}px`;
+    piece.dataset.box = key;
   });
+}
 
-  overlay.replaceChildren(...pieces);
-  overlay.dataset.layout = key;
+function boxKey(box: OverlayBox) {
+  return [box.left, box.top, box.width, box.height]
+    .map((value) => String(Math.round(value)))
+    .join(",");
+}
+
+function rememberBoxes(pieces: HTMLElement[], boxes: OverlayBox[]) {
+  pieces.forEach((piece, index) => {
+    const box = boxes[index];
+    if (box) piece.dataset.box = boxKey(box);
+  });
+}
+
+function pageVarsKey(from: HTMLElement) {
+  const style = getComputedStyle(from);
+  return OVERLAY_VARS.map((name) => style.getPropertyValue(name).trim()).join("|");
 }
 
 function layoutScale(root: HTMLElement) {
@@ -275,23 +310,14 @@ function isChrome(node: Element) {
 }
 
 function contentBottom(root: HTMLElement) {
-  let bottom = root.getBoundingClientRect().top;
-
-  const visit = (node: Element) => {
-    if (isChrome(node)) return;
-    if (node.classList.contains("manual-page-break")) {
-      bottom = Math.max(bottom, node.getBoundingClientRect().bottom);
-      return;
-    }
-    if (node.classList.contains("word-page-contents")) {
-      for (const child of node.children) visit(child);
-      return;
-    }
-    bottom = Math.max(bottom, node.getBoundingClientRect().bottom);
-  };
-
-  for (const child of root.children) visit(child);
-  return bottom;
+  const top = root.getBoundingClientRect().top;
+  for (let index = root.children.length - 1; index >= 0; index -= 1) {
+    const child = root.children[index];
+    if (!(child instanceof HTMLElement) || isChrome(child)) continue;
+    if (child.classList.contains("word-page-contents")) return contentBottom(child);
+    return child.getBoundingClientRect().bottom;
+  }
+  return top;
 }
 
 function contentAreaPx(root: HTMLElement) {

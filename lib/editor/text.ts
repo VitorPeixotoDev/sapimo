@@ -43,6 +43,17 @@ export function extractCountableText(
   return extractText(content, { countable: true });
 }
 
+export function measureCountableContent(content: DocumentContent | string | undefined) {
+  const text = extractCountableText(content);
+  const characters = countCharacters(content);
+  return {
+    text,
+    words: countWordTokens(text),
+    withSpaces: characters.withSpaces,
+    withoutSpaces: characters.withoutSpaces,
+  };
+}
+
 export function extractPlainText(
   content: DocumentContent | string | undefined,
 ): string {

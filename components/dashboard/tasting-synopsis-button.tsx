@@ -20,7 +20,6 @@ export function TastingSynopsisButton({
   onClose: () => void;
 }) {
   const text = synopsis.trim();
-  if (!text) return null;
 
   return (
     <>
@@ -31,8 +30,12 @@ export function TastingSynopsisButton({
           event.stopPropagation();
           onOpen();
         }}
-        aria-label={`Sinopse de ${bookTitle}`}
-        title="Sinopse"
+        aria-label={
+          text
+            ? `Sinopse de ${bookTitle}`
+            : `Quando ${bookTitle} foi posto em degustação`
+        }
+        title={text ? "Sinopse" : "Data da degustação"}
         className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-ink/85 text-paper shadow-md shadow-black/25 transition hover:bg-ink"
       >
         <AlignLeft className="size-4" strokeWidth={1.6} />
@@ -90,13 +93,21 @@ function SynopsisModal({
         className="w-full max-w-md rounded-3xl border border-white/50 bg-white/90 p-6 shadow-xl shadow-black/10 backdrop-blur-lg"
       >
         <p className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase">
-          Sinopse
+          {synopsis ? "Sinopse" : "Degustação"}
         </p>
         <h2 id={titleId} className="mt-2 text-xl font-medium tracking-tight text-ink">
           {bookTitle}
         </h2>
-        <p className="mt-2 text-sm text-ink/55">{formatTastingPublishedAt(publishedAt)}</p>
-        <p className="mt-4 text-sm leading-relaxed text-ink/80">{synopsis}</p>
+        {synopsis ? (
+          <>
+            <p className="mt-2 text-sm text-ink/55">{formatTastingPublishedAt(publishedAt)}</p>
+            <p className="mt-4 text-sm leading-relaxed text-ink/80">{synopsis}</p>
+          </>
+        ) : (
+          <p className="mt-4 text-sm leading-relaxed text-ink/80">
+            {formatTastingPublishedAt(publishedAt, true)}
+          </p>
+        )}
         <button
           type="button"
           onClick={onClose}
@@ -110,9 +121,12 @@ function SynopsisModal({
   );
 }
 
-function formatTastingPublishedAt(value: string) {
+function formatTastingPublishedAt(value: string, withTime = false) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Data de degustação indisponível.";
-  const formatted = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long" }).format(date);
+  const formatted = new Intl.DateTimeFormat(
+    "pt-BR",
+    withTime ? { dateStyle: "long", timeStyle: "short" } : { dateStyle: "long" },
+  ).format(date);
   return `Posto em degustação em ${formatted}.`;
 }

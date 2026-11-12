@@ -1,19 +1,25 @@
 import { jsPDF } from "jspdf";
-import { pageDimensions, formatPageFooter, type PageSetup } from "@/lib/editor/page-setup";
+import { formatPageFooter, type PageSetup } from "@/lib/editor/page-setup";
 import {
   downloadBlob,
+  PUBLISHER_BODY_PT,
+  PUBLISHER_INDENT_EM,
+  PUBLISHER_LEADING,
+  publisherFontSizePt,
+  publisherSheet,
   type ExportBlock,
   type TextRun,
 } from "@/lib/editor/publisher-export";
 
 const PT_TO_MM = 25.4 / 72;
-const BODY_PT = 12;
-const LINE_MM = BODY_PT * 2 * PT_TO_MM;
-const INDENT_MM = BODY_PT * 2 * PT_TO_MM;
+const BODY_PT = PUBLISHER_BODY_PT;
+const LINE_MM = BODY_PT * PUBLISHER_LEADING * PT_TO_MM;
+const INDENT_MM = BODY_PT * PUBLISHER_INDENT_EM * PT_TO_MM;
 
 type PdfToken = TextRun & {
   width: number;
   space: boolean;
+  size: number;
 };
 
 type PdfOp =
@@ -41,7 +47,7 @@ export function downloadPublisherPdf(
 }
 
 export function renderPublisherPdf(blocks: ExportBlock[], pageSetup: PageSetup, title: string) {
-  const page = pageDimensions(pageSetup);
+  const page = publisherSheet();
   const doc = new jsPDF({
     unit: "mm",
     format: [page.widthMm, page.heightMm],
@@ -58,9 +64,10 @@ export function renderPublisherPdf(blocks: ExportBlock[], pageSetup: PageSetup, 
     return doc.getTextWidth(pdfSafe(text));
   };
 
-  const contentWidth = page.widthMm - pageSetup.marginMm * 2;
-  const startBaseline = pageSetup.marginMm + BODY_PT * PT_TO_MM;
-  const bottom = page.heightMm - pageSetup.marginMm;
+  const contentWidth = page.widthMm - page.marginMm * 2;
+  const textMargin = page.marginMm;
+  const startBaseline = page.marginMm + BODY_PT * PT_TO_MM;
+  const bottom = page.heightMm - page.marginMm;
   const pages: PdfPage[] = [{ ops: [] }];
   let current = pages[0]!;
   let y = startBaseline;
@@ -75,10 +82,10 @@ export function renderPublisherPdf(blocks: ExportBlock[], pageSetup: PageSetup, 
     y = startBaseline;
   }
 
-  function placeLine(draw: (baseline: number) => void) {
+  function placeLine(draw: (baseline: number) => void, step = LINE_MM) {
     if (y > bottom) newPage();
     draw(y);
-    y += LINE_MM;
+    y += step;
   }
 
   for (const block of blocks) {
@@ -87,7 +94,7 @@ export function renderPublisherPdf(blocks: ExportBlock[], pageSetup: PageSetup, 
       continue;
     }
     if (block.kind === "scene") {
-      placeLine((baseline) => drawTracked(current, "* * *", baseline, contentWidth, pageSetup.marginMm, measure));
+      placeLine((baseline) => drawTracked(current, "* * *", baseline, contentWidth, textMargin, measure));
       continue;
     }
     if (block.kind === "heading") {
@@ -100,7 +107,7 @@ export function renderPublisherPdf(blocks: ExportBlock[], pageSetup: PageSetup, 
         forceItalic: block.level === 2,
         measure,
         contentWidth,
-        margin: pageSetup.marginMm,
+        margin: textMargin,
         placeLine,
         page: () => current,
       });
@@ -115,7 +122,7 @@ export function renderPublisherPdf(blocks: ExportBlock[], pageSetup: PageSetup, 
       forceItalic: block.forceItalic,
       measure,
       contentWidth,
-      margin: pageSetup.marginMm,
+      margin: textMargin,
       placeLine,
       page: () => current,
     });
@@ -131,7 +138,7 @@ export function renderPublisherPdf(blocks: ExportBlock[], pageSetup: PageSetup, 
         doc,
         pageSetup.header.trim(),
         page.widthMm / 2,
-        Math.max(8, pageSetup.marginMm * 0.45),
+        Math.max(8, page.marginMm * 0.45),
         10,
         "center",
       );
@@ -142,8 +149,8 @@ export function renderPublisherPdf(blocks: ExportBlock[], pageSetup: PageSetup, 
         doc,
         footer,
         page.widthMm / 2,
-        page.heightMm - Math.max(6, pageSetup.marginMm * 0.38),
-        11,
+        page.heightMm - Math.max(6, page.marginMm * 0.38),
+        10,
         "center",
       );
     }
@@ -172,10 +179,10 @@ function drawWrapped(
     inset: boolean;
     forceBold: boolean;
     forceItalic: boolean;
-    measure: (text: string, bold: boolean, italic: boolean) => number;
+    measure: (text: string, bold: boolean, italic: boolean, size?: number) => number;
     contentWidth: number;
     margin: number;
-    placeLine: (draw: (baseline: number) => void) => void;
+    placeLine: (draw: (baseline: number) => void, step?: number) => void;
     page: () => PdfPage;
   },
 ) {
@@ -229,6 +236,10 @@ function drawWrapped(
       x = options.margin + options.contentWidth - inset - contentWidth;
     }
 
+    const step = tokensInLine.reduce(
+      (largest, token) => Math.max(largest, token.size * PUBLISHER_LEADING * PT_TO_MM),
+      LINE_MM,
+    );
     options.placeLine((baseline) => {
       const sheet = options.page();
       for (const token of tokensInLine) {
@@ -240,7 +251,7 @@ function drawWrapped(
             text: token.text,
             bold: token.bold || options.forceBold,
             italic: token.italic || options.forceItalic,
-            size: BODY_PT,
+            size: token.size,
           });
           if (token.underline) {
             sheet.ops.push({
@@ -252,7 +263,7 @@ function drawWrapped(
             });
           }
           if (token.strike) {
-            const strikeY = baseline - BODY_PT * PT_TO_MM * 0.28;
+            const strikeY = baseline - token.size * PT_TO_MM * 0.28;
             sheet.ops.push({
               t: "line",
               x1: x,
@@ -264,7 +275,7 @@ function drawWrapped(
         }
         x += token.width + (token.space && justify ? extra : 0);
       }
-    });
+    }, step);
   });
 }
 
@@ -314,13 +325,14 @@ function tokenize(
   options: {
     forceBold: boolean;
     forceItalic: boolean;
-    measure: (text: string, bold: boolean, italic: boolean) => number;
+    measure: (text: string, bold: boolean, italic: boolean, size?: number) => number;
   },
 ) {
   const tokens: PdfToken[] = [];
   for (const run of runs) {
+    const size = publisherFontSizePt(run.fontSize, BODY_PT);
     if (run.hardBreak) {
-      tokens.push({ ...run, text: "", width: 0, space: false });
+      tokens.push({ ...run, text: "", width: 0, space: false, size });
       continue;
     }
     const bold = run.bold || options.forceBold;
@@ -333,7 +345,8 @@ function tokenize(
         text: space ? " " : part,
         bold,
         italic,
-        width: measureToken(space ? " " : part, bold, italic, options.measure),
+        size,
+        width: measureToken(space ? " " : part, bold, italic, size, options.measure),
         space,
       });
     }
@@ -345,28 +358,29 @@ function measureToken(
   text: string,
   bold: boolean,
   italic: boolean,
-  measure: (text: string, bold: boolean, italic: boolean) => number,
+  size: number,
+  measure: (text: string, bold: boolean, italic: boolean, size?: number) => number,
 ) {
-  const width = measure(text, bold, italic);
+  const width = measure(text, bold, italic, size);
   return Number.isFinite(width) ? width : 0;
 }
 
 function splitWide(
   token: PdfToken,
   maxWidth: number,
-  measure: (text: string, bold: boolean, italic: boolean) => number,
+  measure: (text: string, bold: boolean, italic: boolean, size?: number) => number,
 ) {
   if (token.space || token.hardBreak || token.width <= maxWidth || maxWidth <= 0) return [token];
   const pieces: PdfToken[] = [];
   let current = "";
   for (const char of token.text) {
     const next = current + char;
-    const width = measureToken(next, token.bold, token.italic, measure);
+    const width = measureToken(next, token.bold, token.italic, token.size, measure);
     if (current && width > maxWidth) {
       pieces.push({
         ...token,
         text: current,
-        width: measureToken(current, token.bold, token.italic, measure),
+        width: measureToken(current, token.bold, token.italic, token.size, measure),
         space: false,
       });
       current = char;
@@ -378,7 +392,7 @@ function splitWide(
     pieces.push({
       ...token,
       text: current,
-      width: measureToken(current, token.bold, token.italic, measure),
+      width: measureToken(current, token.bold, token.italic, token.size, measure),
       space: false,
     });
   }

@@ -1,6 +1,16 @@
 import type { JSONContent } from "@tiptap/react";
 
+const DRAFT_WRITE_MS = 400;
+
 const revisions = new Map<string, number>();
+
+type PendingDraft = {
+  revision: number;
+  content: JSONContent;
+  timer: number;
+};
+
+const pendingDrafts = new Map<string, PendingDraft>();
 
 export type LocalDraft = {
   revision: number;
@@ -48,6 +58,8 @@ function currentRevision(chapterId: string) {
 }
 
 export function readLocalDraft(chapterId: string) {
+  const pending = pendingDrafts.get(chapterId);
+  if (pending) return { revision: pending.revision, content: pending.content };
   return readStored(chapterId);
 }
 
@@ -56,10 +68,16 @@ export function peekDraftRevision(chapterId: string) {
   return revision > 0 ? revision : null;
 }
 
-export function writeLocalDraft(chapterId: string, content: JSONContent) {
-  if (!chapterId || typeof window === "undefined") return false;
+function rememberRevision(chapterId: string, content: JSONContent) {
+  const current = pendingDrafts.get(chapterId);
+  if (current) window.clearTimeout(current.timer);
   const revision = currentRevision(chapterId) + 1;
   revisions.set(chapterId, revision);
+  return { revision, content };
+}
+
+function persistDraft(chapterId: string, revision: number, content: JSONContent) {
+  if (typeof window === "undefined") return true;
   try {
     window.localStorage.setItem(
       draftStorageKey(chapterId),
@@ -71,8 +89,50 @@ export function writeLocalDraft(chapterId: string, content: JSONContent) {
   }
 }
 
+export function writeLocalDraft(chapterId: string, content: JSONContent) {
+  if (!chapterId || typeof window === "undefined") return false;
+  const pending = pendingDrafts.get(chapterId);
+  if (pending) {
+    window.clearTimeout(pending.timer);
+    pendingDrafts.delete(chapterId);
+  }
+  const next = rememberRevision(chapterId, content);
+  return persistDraft(chapterId, next.revision, next.content);
+}
+
+export function scheduleLocalDraft(chapterId: string, content: JSONContent) {
+  if (!chapterId || typeof window === "undefined") return false;
+  const next = rememberRevision(chapterId, content);
+  const timer = window.setTimeout(() => {
+    flushScheduledDraft(chapterId);
+  }, DRAFT_WRITE_MS);
+  pendingDrafts.set(chapterId, { ...next, timer });
+  return true;
+}
+
+export function flushScheduledDraft(chapterId: string) {
+  const pending = pendingDrafts.get(chapterId);
+  if (!pending) return true;
+  window.clearTimeout(pending.timer);
+  pendingDrafts.delete(chapterId);
+  return persistDraft(chapterId, pending.revision, pending.content);
+}
+
+export function flushScheduledDrafts() {
+  let ok = true;
+  for (const chapterId of [...pendingDrafts.keys()]) {
+    if (!flushScheduledDraft(chapterId)) ok = false;
+  }
+  return ok;
+}
+
 export function clearLocalDraftIfCurrent(chapterId: string, revision: number) {
   if (!chapterId || currentRevision(chapterId) !== revision) return false;
+  const pending = pendingDrafts.get(chapterId);
+  if (pending) {
+    window.clearTimeout(pending.timer);
+    pendingDrafts.delete(chapterId);
+  }
   revisions.delete(chapterId);
   if (typeof window === "undefined") return true;
   try {

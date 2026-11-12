@@ -1,6 +1,7 @@
 import type { Editor, JSONContent } from "@tiptap/react";
-import type { Node as PMNode } from "@tiptap/pm/model";
+import type { Node as PMNode, Slice } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
+import { AddMarkStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep } from "@tiptap/pm/transform";
 
 export const ANNOTATION_MARK = "annotation";
 export const ANNOTATION_SIDEBAR_WIDTH = 320;
@@ -293,6 +294,47 @@ export function ensureSelectionAnnotation(
   });
   editor.commands.setAnnotation(attrs);
   return getRangeAnnotation(editor, range.from, range.to) ?? attrs;
+}
+
+function nodeHasAnnotation(node: PMNode) {
+  return node.marks.some((mark) => mark.type.name === ANNOTATION_MARK);
+}
+
+function rangeHasAnnotation(doc: PMNode, from: number, to: number) {
+  const max = doc.content.size;
+  const start = Math.max(0, Math.min(from, to, max));
+  const end = Math.max(start, Math.min(Math.max(from, to), max));
+  if (start === end) return doc.resolve(start).marks().some((mark) => mark.type.name === ANNOTATION_MARK);
+  let found = false;
+  doc.nodesBetween(start, end, (node) => {
+    if (found) return false;
+    if (nodeHasAnnotation(node)) found = true;
+  });
+  return found;
+}
+
+function sliceHasAnnotation(slice: Slice) {
+  let found = false;
+  slice.content.descendants((node) => {
+    if (found) return false;
+    if (nodeHasAnnotation(node)) found = true;
+  });
+  return found;
+}
+
+export function transactionEditsAnnotations(transaction: Transaction) {
+  if (!transaction.docChanged) return false;
+  for (const step of transaction.steps) {
+    if (step instanceof AddMarkStep || step instanceof RemoveMarkStep) {
+      if (step.mark.type.name === ANNOTATION_MARK) return true;
+      continue;
+    }
+    if (!(step instanceof ReplaceStep || step instanceof ReplaceAroundStep)) continue;
+    if (rangeHasAnnotation(transaction.before, step.from, step.to) || sliceHasAnnotation(step.slice)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function saveSelectionAnnotationNote(editor: Editor, note: string) {

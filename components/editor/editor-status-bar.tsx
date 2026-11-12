@@ -1,8 +1,10 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { Redo2, Undo2 } from "lucide-react";
 import { ZOOM_PRESETS, zoomLabel, type ZoomValue } from "@/lib/editor/zoom";
 import { withShortcut } from "@/lib/editor/mod-key";
+import type { WriterChromeStore } from "@/lib/editor/writer-chrome-store";
 import { formatWordCount } from "@/lib/writing-activity";
 import { cn } from "@/lib/utils";
 
@@ -51,7 +53,24 @@ export function SaveStateLabel({ state }: { state: SaveState }) {
   );
 }
 
-export function EditorStatusBar({ chrome }: { chrome: WriterChrome }) {
+export function EditorSaveState({ store }: { store: WriterChromeStore }) {
+  const snapshot = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getServerSnapshot,
+  );
+  if (!snapshot.ready) return null;
+  return <SaveStateLabel state={snapshot.saveState} />;
+}
+
+export function EditorStatusBar({ store }: { store: WriterChromeStore }) {
+  const chrome = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getServerSnapshot,
+  );
+  if (!chrome.ready) return null;
+  const actions = () => store.getChrome();
   return (
     <div
       data-preserve-editor-focus
@@ -61,9 +80,10 @@ export function EditorStatusBar({ chrome }: { chrome: WriterChrome }) {
         <button
           type="button"
           onClick={() => {
-            const raw = window.prompt("Ir para a página", String(chrome.currentPage));
+            const live = actions();
+            const raw = window.prompt("Ir para a página", String(live?.currentPage ?? chrome.currentPage));
             const page = Number.parseInt(raw ?? "", 10);
-            if (Number.isInteger(page)) chrome.onGoToPage(page);
+            if (Number.isInteger(page)) live?.onGoToPage(page);
           }}
           className="rounded-xl px-2 py-1 tabular-nums transition hover:bg-white/70 hover:text-ink"
         >
@@ -86,7 +106,7 @@ export function EditorStatusBar({ chrome }: { chrome: WriterChrome }) {
 
       <button
         type="button"
-        onClick={chrome.onFind}
+        onClick={() => actions()?.onFind()}
         className="rounded-xl px-2 py-1 transition hover:bg-white/70 hover:text-ink"
       >
         {withShortcut("Localizar", "Mod-f")}
@@ -102,7 +122,7 @@ export function EditorStatusBar({ chrome }: { chrome: WriterChrome }) {
             key={preset.id}
             type="button"
             aria-pressed={zoomLabel(chrome.zoom) === preset.label}
-            onClick={() => chrome.setZoom(preset.value)}
+            onClick={() => actions()?.setZoom(preset.value)}
             className={cn(
               "rounded-xl px-2 py-1 transition hover:bg-white/70 hover:text-ink",
               zoomLabel(chrome.zoom) === preset.label && "bg-white/80 text-ink",
@@ -116,7 +136,13 @@ export function EditorStatusBar({ chrome }: { chrome: WriterChrome }) {
   );
 }
 
-export function EditorUndoButtons({ chrome }: { chrome: WriterChrome }) {
+export function EditorUndoButtons({ store }: { store: WriterChromeStore }) {
+  const chrome = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getServerSnapshot,
+  );
+  if (!chrome.ready) return null;
   return (
     <div className="flex items-center gap-1" data-preserve-editor-focus>
       <button
@@ -124,7 +150,7 @@ export function EditorUndoButtons({ chrome }: { chrome: WriterChrome }) {
         aria-label={withShortcut("Desfazer", "Mod-z")}
         title={withShortcut("Desfazer", "Mod-z")}
         disabled={!chrome.canUndo}
-        onClick={chrome.undo}
+        onClick={() => store.getChrome()?.undo()}
         className="inline-flex size-9 shrink-0 items-center justify-center rounded-2xl border border-white/50 bg-white/50 text-ink/70 shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/70 hover:text-ink disabled:opacity-40"
       >
         <Undo2 className="size-4" />
@@ -134,7 +160,7 @@ export function EditorUndoButtons({ chrome }: { chrome: WriterChrome }) {
         aria-label={withShortcut("Refazer", "Mod-y")}
         title={withShortcut("Refazer", "Mod-y")}
         disabled={!chrome.canRedo}
-        onClick={chrome.redo}
+        onClick={() => store.getChrome()?.redo()}
         className="inline-flex size-9 shrink-0 items-center justify-center rounded-2xl border border-white/50 bg-white/50 text-ink/70 shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/70 hover:text-ink disabled:opacity-40"
       >
         <Redo2 className="size-4" />
