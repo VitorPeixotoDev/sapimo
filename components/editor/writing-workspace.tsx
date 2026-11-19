@@ -185,7 +185,9 @@ export function WritingWorkspace({
   const chromeDraft = useRef<WriterChrome | null>(null);
   const setWriterChromeRef = useRef(chromeStore.publish);
   const currentPageRef = useRef(1);
+  const pageCountRef = useRef(1);
   const publisherPageCountRef = useRef(1);
+  const updateVisiblePageRef = useRef(() => {});
   const goToPageRef = useRef<(page: number) => void>(() => {});
   const syncChromeRef = useRef<(patch: Partial<WriterChrome>) => void>(() => {});
   const [forceBubble, setForceBubble] = useState(false);
@@ -229,6 +231,7 @@ export function WritingWorkspace({
   reportChapterMeasureRef.current = reportChapterMeasure;
   setWriterChromeRef.current = chromeStore.publish;
   currentPageRef.current = currentPage;
+  pageCountRef.current = pageCount;
   publisherPageCountRef.current = publisherPageCount;
   syncChromeRef.current = (patch) => {
     const previous = chromeDraft.current;
@@ -761,13 +764,23 @@ export function WritingWorkspace({
     chromeStore.publish(initial);
     setPageCount((current) => (current === stats.pageCount ? current : stats.pageCount));
 
-    const onTransaction = () => {
+    let frame = 0;
+    const publishStats = () => {
+      frame = 0;
+      if (editor.isDestroyed) return;
       const next = editorStats(editor);
       setPageCount((current) => (current === next.pageCount ? current : next.pageCount));
       syncChromeRef.current(next);
     };
+    // Page recount dispatches while React may already be committing. Updating
+    // here would nest setPageCount inside that commit until React aborts it.
+    const onTransaction = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(publishStats);
+    };
     editor.on("transaction", onTransaction);
     return () => {
+      window.cancelAnimationFrame(frame);
       editor.off("transaction", onTransaction);
       chromeDraft.current = null;
       chromeStore.publish(null);
@@ -816,7 +829,8 @@ export function WritingWorkspace({
       breakers.forEach((node, index) => {
         if (node.getBoundingClientRect().top < top) page = index + 2;
       });
-      const total = mode === "publisher" ? publisherPageCountRef.current : pageCount;
+      const total =
+        mode === "publisher" ? publisherPageCountRef.current : pageCountRef.current;
       const next = Math.min(Math.max(1, page), Math.max(1, total));
       setCurrentPage((current) => (current === next ? current : next));
     }
@@ -828,13 +842,20 @@ export function WritingWorkspace({
       });
     }
 
+    updateVisiblePageRef.current = update;
     update();
     root.addEventListener("scroll", onScroll, { passive: true });
     return () => {
+      updateVisiblePageRef.current = () => {};
       window.cancelAnimationFrame(frame);
       root.removeEventListener("scroll", onScroll);
     };
-  }, [editor, mode, pageCount, publisherPageCount]);
+  }, [editor, mode]);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => updateVisiblePageRef.current());
+    return () => window.cancelAnimationFrame(frame);
+  }, [pageCount, publisherPageCount]);
 
   function updatePreferences(patch: Partial<EditorPreferences>) {
     void saveUserPreferences(patch);
