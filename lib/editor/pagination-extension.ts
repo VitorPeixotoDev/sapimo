@@ -535,8 +535,10 @@ function bindPageDrag(view: EditorView, enabled: () => boolean, onOwnedRelease: 
   };
 }
 
+const layingOut = new WeakSet<EditorView>();
+
 function recount(view: EditorView, enabled: boolean, storage: PaginationStorage) {
-  if (view.isDestroyed || !enabled || view.dom.offsetWidth <= 0) return;
+  if (layingOut.has(view) || view.isDestroyed || !enabled || view.dom.offsetWidth <= 0) return;
 
   const wanted = measureWordPageCount(view.dom);
   const current = existingWordPageCount(view.dom) || 1;
@@ -546,7 +548,12 @@ function recount(view: EditorView, enabled: boolean, storage: PaginationStorage)
     return;
   }
 
-  view.dispatch(view.state.tr.setMeta(PAGE_META, wanted));
+  layingOut.add(view);
+  try {
+    view.dispatch(view.state.tr.setMeta(PAGE_META, wanted));
+  } finally {
+    layingOut.delete(view);
+  }
 }
 
 export const WordPagination = Extension.create<Record<string, never>, PaginationStorage>({

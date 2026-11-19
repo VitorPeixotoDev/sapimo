@@ -71,19 +71,39 @@ export function useWordPageCount(enabled: boolean, syncKey: string) {
     const root = rootRef.current;
     if (!root || !enabled) return;
 
-    function update() {
+    let frame = 0;
+    let suppressResize = false;
+    function apply() {
       if (!root) return;
+      const before = root.style.minHeight;
       const next = measureWordPageCount(root);
       refreshWordPageMinHeight(root);
+      if (root.style.minHeight !== before) suppressResize = true;
       setPageCount((current) => (current === next ? current : next));
     }
+    function update() {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        apply();
+      });
+    }
 
-    update();
-    const observer = new ResizeObserver(update);
+    apply();
+    const observer = new ResizeObserver(() => {
+      if (suppressResize) {
+        suppressResize = false;
+        return;
+      }
+      update();
+    });
     observer.observe(root);
     void document.fonts?.ready.then(update);
 
-    return () => observer.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, [enabled, syncKey]);
 
   return { rootRef, pageCount };

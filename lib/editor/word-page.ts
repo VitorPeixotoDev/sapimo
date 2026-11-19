@@ -309,11 +309,22 @@ function isChrome(node: Element) {
   );
 }
 
+function isPageGeometry(node: HTMLElement) {
+  return (
+    isChrome(node) ||
+    node.classList.contains("word-page-slot") ||
+    node.classList.contains("word-page-breaker") ||
+    node.classList.contains("word-page-break") ||
+    node.classList.contains("word-page-overlay") ||
+    node.classList.contains("word-page-overlay-piece")
+  );
+}
+
 function contentBottom(root: HTMLElement) {
   const top = root.getBoundingClientRect().top;
   for (let index = root.children.length - 1; index >= 0; index -= 1) {
     const child = root.children[index];
-    if (!(child instanceof HTMLElement) || isChrome(child)) continue;
+    if (!(child instanceof HTMLElement) || isPageGeometry(child)) continue;
     if (child.classList.contains("word-page-contents")) return contentBottom(child);
     return child.getBoundingClientRect().bottom;
   }
@@ -347,6 +358,14 @@ function lastWordPageBreaker(root: HTMLElement) {
   return root.querySelector(
     "[data-word-pagination] > .word-page-break.is-last .word-page-breaker",
   );
+}
+
+function previousWordPageBreaker(root: HTMLElement) {
+  const breakers = root.querySelectorAll(
+    "[data-word-pagination] > .word-page-break:not(.is-last) .word-page-breaker",
+  );
+  const breaker = breakers[breakers.length - 1];
+  return breaker instanceof HTMLElement ? breaker : null;
 }
 
 function pageStridePx(root: HTMLElement, area: number) {
@@ -390,24 +409,28 @@ export function measureWordPageCount(root: HTMLElement) {
   const scale = layoutScale(root);
   const contentEnd = contentBottom(root);
   const footerBox = lastBreak.getBoundingClientRect();
-  // The writable area ends at the top of the last footer. Waiting until the
-  // line passed the footer bottom left it in the gap, and the new page was
-  // removed on the next frame, so the footer flickered.
+  // The writable area ends at the top of the last footer. A line that has
+  // crossed it needs another page. Dropping that page in the same breath,
+  // because the new float still looks empty, put the line back over the
+  // footer and the count never settled.
   const pastContent = (contentEnd - footerBox.top) / scale;
 
   if (pastContent > PAGE_EDGE_SLOP) {
     return Math.min(200, current + Math.max(1, Math.ceil(pastContent / area)));
   }
 
-  const shortfall = (footerBox.top - area * scale - contentEnd) / scale;
-  if (shortfall > PAGE_EDGE_SLOP) {
-    const stride = pageStridePx(root, area);
-    if (stride > 1) {
-      return Math.max(1, current - Math.max(1, Math.ceil(shortfall / stride)));
-    }
-  }
+  const previous = previousWordPageBreaker(root);
+  if (!(previous instanceof HTMLElement)) return current;
 
-  return current;
+  const abovePrevious = (previous.getBoundingClientRect().top - contentEnd) / scale;
+  if (abovePrevious <= PAGE_EDGE_SLOP) return current;
+
+  const stride = pageStridePx(root, area);
+  if (stride <= 1) return Math.max(1, current - 1);
+
+  const gap = (footerBox.top - contentEnd) / scale;
+  const extra = Math.max(1, Math.ceil((gap - stride) / stride));
+  return Math.max(1, current - extra);
 }
 
 export function refreshWordPageMinHeight(root: HTMLElement) {
