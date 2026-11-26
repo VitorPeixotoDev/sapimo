@@ -26,6 +26,11 @@ export function releaseReadingPlace(documentId: string) {
   heldUntil.set(documentId, 0);
 }
 
+export function cancelReadingPlaceRestore(documentId: string) {
+  releaseReadingPlace(documentId);
+  scrollRestoreStop?.();
+}
+
 export function editorScrollRoot(dom: HTMLElement | null) {
   const root = dom?.closest("[data-editor-scroll]");
   return root instanceof HTMLElement ? root : null;
@@ -101,12 +106,20 @@ export function usePersistReadingPlace(
   documentId: string,
   chapterId: string,
   editor: Editor | null,
+  persist = true,
 ) {
   const chapterRef = useRef(chapterId);
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
 
   useEffect(() => {
     chapterRef.current = chapterId;
   }, [chapterId]);
+
+  useEffect(() => {
+    if (!persist) return;
+    flushDocumentWorkspace(documentId);
+  }, [documentId, persist]);
 
   useEffect(() => {
     if (!editor) return;
@@ -133,7 +146,7 @@ export function usePersistReadingPlace(
     };
     const publish = () => {
       if (!latest) return;
-      rememberReadingPlace(documentId, latest);
+      rememberReadingPlace(documentId, latest, { persist: persistRef.current });
     };
     const schedule = () => {
       note();

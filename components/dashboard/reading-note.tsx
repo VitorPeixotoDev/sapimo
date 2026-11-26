@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Loader2, NotebookPen } from "lucide-react";
 import { ProfileLink } from "@/components/dashboard/profile-link";
 import { sliceTastingRuns, type TastingRun } from "@/lib/tasting/content";
@@ -8,9 +9,15 @@ import {
   splitHighlightedText,
   type QuoteAnchor,
 } from "@/lib/tasting/highlights";
-import { MAX_TASTING_COMMENT } from "@/lib/tasting/constants";
+import {
+  MAX_TASTING_FINAL_COMMENT,
+  MAX_TASTING_PASSAGE_COMMENT,
+} from "@/lib/tasting/constants";
 import type { TastingComment } from "@/lib/tasting/types";
 import { cn } from "@/lib/utils";
+
+export const tastingCommentFieldClass =
+  "w-full select-text rounded-2xl border border-current/10 bg-white/40 px-4 py-4 text-xl leading-8 outline-none placeholder:text-current/40 focus:border-current/25 md:border-white/50 md:bg-white/70 md:text-ink md:placeholder:text-ink/40 md:focus:border-ink/25 md:focus:ring-1 md:focus:ring-ink/15";
 
 export function HighlightedParagraph({
   text,
@@ -243,7 +250,6 @@ export function ReadingNoteComposer({
   draft,
   error,
   pending,
-  panelBackground,
   foreground,
   muted,
   onDraftChange,
@@ -254,7 +260,6 @@ export function ReadingNoteComposer({
   draft: string;
   error?: string;
   pending: boolean;
-  panelBackground: string;
   foreground: string;
   muted: string;
   onDraftChange: (value: string) => void;
@@ -282,14 +287,11 @@ export function ReadingNoteComposer({
         value={draft}
         onChange={(event) => onDraftChange(event.target.value)}
         rows={4}
-        maxLength={MAX_TASTING_COMMENT}
+        maxLength={MAX_TASTING_PASSAGE_COMMENT}
         autoFocus
         placeholder="Escreva uma nota sobre este trecho"
-        className="w-full rounded-2xl px-4 py-3 text-sm outline-none"
-        style={{
-          backgroundColor: panelBackground,
-          color: foreground,
-        }}
+        className={tastingCommentFieldClass}
+        style={{ userSelect: "text", WebkitUserSelect: "text" }}
       />
       <div className="mt-3 flex items-center justify-between gap-3">
         <button
@@ -317,13 +319,59 @@ export function ReadingNoteCard({
   comment,
   muted,
   prominent = false,
+  onSave,
+  onDelete,
 }: {
   comment: TastingComment;
   muted: string;
   prominent?: boolean;
+  onSave?: (
+    body: string,
+  ) => Promise<{ ok: true; body: string } | { ok: false; error: string }>;
+  onDelete?: () => Promise<{ ok: true } | { ok: false; error: string }>;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [draft, setDraft] = useState(comment.body);
+  const [error, setError] = useState<string>();
+  const [pending, setPending] = useState<"save" | "delete" | null>(null);
+  const canManage = comment.own && Boolean(onSave) && Boolean(onDelete);
+  const maxLength = comment.quote
+    ? MAX_TASTING_PASSAGE_COMMENT
+    : MAX_TASTING_FINAL_COMMENT;
+
+  useEffect(() => {
+    if (!editing) setDraft(comment.body);
+  }, [comment.body, editing]);
+
+  async function save() {
+    if (!onSave) return;
+    setPending("save");
+    setError(undefined);
+    const result = await onSave(draft);
+    setPending(null);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setDraft(result.body);
+    setEditing(false);
+  }
+
+  async function remove() {
+    if (!onDelete) return;
+    setPending("delete");
+    setError(undefined);
+    const result = await onDelete();
+    setPending(null);
+    if (!result.ok) setError(result.error);
+  }
+
   return (
-    <li>
+    <li
+      onClick={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.stopPropagation()}
+    >
       {comment.quote ? (
         <blockquote
           className={cn(
@@ -342,14 +390,108 @@ export function ReadingNoteCard({
         author={comment.isAuthor}
         className={comment.quote ? "mt-2" : undefined}
       />
-      <p
-        className={cn(
-          "mt-1 leading-relaxed opacity-80",
-          prominent ? "text-lg" : "text-sm",
-        )}
-      >
-        {comment.body}
-      </p>
+      {editing ? (
+        <form
+          className="mt-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <label className="sr-only" htmlFor={`tasting-comment-${comment.id}`}>
+            Editar comentário
+          </label>
+          <textarea
+            id={`tasting-comment-${comment.id}`}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            rows={4}
+            maxLength={maxLength}
+            className={tastingCommentFieldClass}
+            style={{ userSelect: "text", WebkitUserSelect: "text" }}
+          />
+          <div className="mt-2 flex items-center justify-end gap-3 text-sm">
+            <button
+              type="button"
+              onClick={() => {
+                setDraft(comment.body);
+                setError(undefined);
+                setEditing(false);
+              }}
+              style={{ color: muted }}
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={pending !== null}
+              className="inline-flex h-9 items-center justify-center rounded-full bg-[#1c1c1e] px-4 text-sm font-medium text-white disabled:opacity-50"
+            >
+              {pending === "save" ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                "Salvar"
+              )}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <p
+          className={cn(
+            "mt-1 leading-relaxed whitespace-pre-wrap break-words opacity-80",
+            prominent ? "text-lg" : "text-sm",
+          )}
+        >
+          {comment.body}
+        </p>
+      )}
+      {canManage && !editing ? (
+        confirming ? (
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-[12px]">
+            <span style={{ color: muted }}>Excluir este comentário?</span>
+            <button
+              type="button"
+              onClick={() => setConfirming(false)}
+              style={{ color: muted }}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => void remove()}
+              disabled={pending === "delete"}
+              className="font-medium"
+            >
+              {pending === "delete" ? "Excluindo…" : "Excluir"}
+            </button>
+          </div>
+        ) : (
+          <div className="mt-2 flex items-center gap-3 text-[12px]" style={{ color: muted }}>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirming(false);
+                setError(undefined);
+                setEditing(true);
+              }}
+              className="underline-offset-2 hover:underline"
+            >
+              Editar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setError(undefined);
+                setConfirming(true);
+              }}
+              className="underline-offset-2 hover:underline"
+            >
+              Excluir
+            </button>
+          </div>
+        )
+      ) : null}
+      {error ? <p className="mt-2 text-sm text-rose-700">{error}</p> : null}
     </li>
   );
 }

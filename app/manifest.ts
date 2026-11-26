@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "SAPIMO",
-    short_name: "SAPIMO",
+    name: "Sapimo",
+    short_name: "Sapimo",
     description: "Editor de texto focado em escritores.",
     id: "/",
     start_url: "/",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bookmark, ChevronDown, Eye, MessageCircle, Share2, Smile } from "lucide-react";
 import { BetaReaderDesk } from "@/components/dashboard/beta-reader-desk";
@@ -84,6 +85,7 @@ export function AuthorPanel({
   const [featureError, setFeatureError] = useState<string>();
   const [busyCommentId, setBusyCommentId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [commentSource, setCommentSource] = useState<CommentSource>("public");
   const [statusError, setStatusError] = useState<string>();
   const [busyChapterId, setBusyChapterId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
@@ -99,9 +101,12 @@ export function AuthorPanel({
   }
   const selected = catalog.find((text) => text.chapterId === selectedId) ?? null;
   const circulating = catalog.filter((text) => text.status === "active").length;
-  const visibleComments = selected
+  const scopedComments = selected
     ? notes.filter((comment) => comment.chapterId === selected.chapterId)
     : notes;
+  const visibleComments = scopedComments.filter((comment) =>
+    commentSource === "beta" ? comment.beta : !comment.beta,
+  );
 
   function toggleFeatured(comment: AuthorPanelComment) {
     const next = !comment.featured;
@@ -273,67 +278,103 @@ export function AuthorPanel({
                 ? `O que escreveram em ${textLabel(selected)}. Marque os que devem aparecer na sua página.`
                 : "Tudo o que escreveram sobre os trechos que você disponibilizou. Marque os que devem aparecer na sua página."}
             </p>
-            {visibleComments.length === 0 ? (
-              <EmptyNote
-                title="Nenhum comentário ainda"
-                body={
-                  selected
-                    ? "Este texto ainda não recebeu comentários."
-                    : "Quando alguém comentar um texto em degustação, a nota aparece aqui."
-                }
+            <div
+              role="group"
+              aria-label="Origem dos comentários"
+              className="mt-4 grid grid-cols-2 gap-1 rounded-2xl bg-[#f4f1e9] p-1"
+            >
+              <CommentSourceButton
+                pressed={commentSource === "public"}
+                label="Leitores"
+                count={scopedComments.filter((comment) => !comment.beta).length}
+                onClick={() => setCommentSource("public")}
               />
-            ) : (
-              <ul className="mt-4 flex flex-col gap-3.5">
-                {visibleComments.map((comment) => (
-                  <li key={comment.id}>
-                    <article className="space-y-3 rounded-2xl border border-[#ebe6dc] bg-white p-5 shadow-sm">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                          <ProfileLink
-                            userId={comment.readerId}
-                            name={comment.readerName}
-                            image={comment.readerImage}
-                            author={comment.author}
-                          />
-                          <CommentReaction score={comment.reaction} />
+              <CommentSourceButton
+                pressed={commentSource === "beta"}
+                label="Leitores beta"
+                count={scopedComments.filter((comment) => comment.beta).length}
+                onClick={() => setCommentSource("beta")}
+              />
+            </div>
+            <div className="mt-4 max-h-[32rem] overflow-y-auto overscroll-contain pr-1">
+              {visibleComments.length === 0 ? (
+                <EmptyNote
+                  title={
+                    commentSource === "beta"
+                      ? "Nenhum comentário de leitor beta"
+                      : "Nenhum comentário de leitores"
+                  }
+                  body={
+                    commentSource === "beta"
+                      ? "Quando um leitor beta comentar um texto exclusivo, a nota aparece aqui."
+                      : selected
+                        ? "Este texto ainda não recebeu comentários de leitores."
+                        : "Quando alguém comentar um texto em degustação pública, a nota aparece aqui."
+                  }
+                />
+              ) : (
+                <ul className="flex flex-col gap-3.5">
+                  {visibleComments.map((comment) => (
+                    <li key={comment.id}>
+                      <article className="space-y-3 rounded-2xl border border-[#ebe6dc] bg-white p-5 shadow-sm">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                            <ProfileLink
+                              userId={comment.readerId}
+                              name={comment.readerName}
+                              image={comment.readerImage}
+                              author={comment.author}
+                            />
+                            <CommentReaction score={comment.reaction} />
+                          </div>
+                          <time
+                            dateTime={comment.createdAt}
+                            className="shrink-0 text-[11px] text-[#938d81]"
+                          >
+                            {formatWhen(comment.createdAt)}
+                          </time>
                         </div>
-                        <time
-                          dateTime={comment.createdAt}
-                          className="shrink-0 text-[11px] text-[#938d81]"
-                        >
-                          {formatWhen(comment.createdAt)}
-                        </time>
-                      </div>
-                      <p className="text-[11px] font-medium text-[#7d776a]">
-                        {comment.bookTitle} · {comment.chapterTitle}
-                      </p>
-                      {comment.quote ? (
-                        <p className="rounded-r-lg border-l-2 border-[#d5cfbe] bg-[#fbfaf7] py-1 pl-3.5 text-xs text-[#6e685a] italic">
-                          “{comment.quote}”
+                        <p className="text-[11px] font-medium text-[#7d776a]">
+                          {comment.bookTitle} · {comment.chapterTitle}
                         </p>
-                      ) : null}
-                      <p className="text-xs font-medium whitespace-pre-wrap text-[#292723]">
-                        {comment.body}
-                      </p>
-                      <button
-                        type="button"
-                        aria-pressed={comment.featured}
-                        disabled={busyCommentId === comment.id}
-                        onClick={() => toggleFeatured(comment)}
-                        className={cn(
-                          "inline-flex h-8 items-center rounded-full px-3 text-[11px] font-semibold disabled:opacity-50",
-                          comment.featured
-                            ? "bg-[#1c1b1a] text-white"
-                            : "border border-[#ded8c9] bg-white text-[#454139]",
-                        )}
-                      >
-                        {comment.featured ? "Na página" : "Exibir na página"}
-                      </button>
-                    </article>
-                  </li>
-                ))}
-              </ul>
-            )}
+                        {comment.quote ? (
+                          <p className="rounded-r-lg border-l-2 border-[#d5cfbe] bg-[#fbfaf7] py-1 pl-3.5 text-xs text-[#6e685a] italic">
+                            “{comment.quote}”
+                          </p>
+                        ) : null}
+                        <p className="text-xs font-medium whitespace-pre-wrap text-[#292723]">
+                          {comment.body}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            aria-pressed={comment.featured}
+                            disabled={busyCommentId === comment.id}
+                            onClick={() => toggleFeatured(comment)}
+                            className={cn(
+                              "inline-flex h-8 items-center rounded-full px-3 text-[11px] font-semibold disabled:opacity-50",
+                              comment.featured
+                                ? "bg-[#1c1b1a] text-white"
+                                : "border border-[#ded8c9] bg-white text-[#454139]",
+                            )}
+                          >
+                            {comment.featured ? "Na página" : "Exibir na página"}
+                          </button>
+                          {comment.beta ? (
+                            <Link
+                              href={`/editor/${comment.manuscriptId}?ofensiva=1#devolutiva-card-${comment.id}`}
+                              className="inline-flex h-8 items-center rounded-full border border-[#ded8c9] bg-white px-3 text-[11px] font-semibold text-[#454139]"
+                            >
+                              Devolutiva
+                            </Link>
+                          ) : null}
+                        </div>
+                      </article>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             {featureError ? <p className="mt-3 text-xs text-[#a63b2c]">{featureError}</p> : null}
           </PanelSection>
         </div>
@@ -474,6 +515,37 @@ const REACTION_TONE: Record<number, string> = {
   1: "bg-[#f4f1e9] text-[#696356]",
   2: "bg-[#e8f6ec] text-[#1b7f36]",
 };
+
+type CommentSource = "public" | "beta";
+
+function CommentSourceButton({
+  pressed,
+  label,
+  count,
+  onClick,
+}: {
+  pressed: boolean;
+  label: string;
+  count: number;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-semibold",
+        pressed ? "bg-white text-[#1c1b1a] shadow-sm" : "text-[#6f695c]",
+      )}
+    >
+      {label}
+      <span className={cn("tabular-nums", pressed ? "text-[#6f695c]" : "text-[#948d7f]")}>
+        {formatCount(count)}
+      </span>
+    </button>
+  );
+}
 
 function CommentReaction({ score }: { score: AuthorPanelComment["reaction"] }) {
   if (score == null) return null;

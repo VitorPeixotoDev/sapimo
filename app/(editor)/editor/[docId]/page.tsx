@@ -13,6 +13,7 @@ import { listOwnedDailyWords } from "@/lib/writing/dal";
 import { EditorPreferencesSync } from "@/components/editor/editor-preferences-sync";
 import { OpenSubscriberPaywall } from "@/components/subscription/subscriber-access";
 import { getSubscriberAuthors } from "@/lib/subscription/author-access";
+import { getOwnedManuscriptDevolutivas } from "@/lib/tasting/devolutivas";
 
 export default async function EditorPage({
   params,
@@ -22,6 +23,7 @@ export default async function EditorPage({
   const query = await searchParams;
   const openBriefing = query.briefing === "1";
   const openPaywall = query.assinatura === "1";
+  const openOffensive = query.ofensiva === "1";
   const session = await auth();
 
   if (!session?.user?.id) {
@@ -39,14 +41,15 @@ export default async function EditorPage({
 
   const userAgent = (await headers()).get("user-agent") ?? "";
   const subscriberAuthors = await getSubscriberAuthors(session.user.id);
-  const [image, editorPreferences, dailyWords] = await Promise.all([
+  const [image, editorPreferences, dailyWords, devolutivas] = await Promise.all([
     resolveUserImage(session.user.id, session.user.image),
     getOwnedEditorPreferences(),
     listOwnedDailyWords(),
+    getOwnedManuscriptDevolutivas(document.id),
   ]);
 
   return (
-    <WorkspaceProvider>
+    <WorkspaceProvider initialMode={openOffensive ? "offensive" : "write"}>
       <ManuscriptProvider key={document.id} document={document}>
         <EditorPreferencesSync value={editorPreferences} />
         <EditorSurface
@@ -54,6 +57,7 @@ export default async function EditorPage({
           dailyWords={dailyWords}
           handheld={isHandheldUserAgent(userAgent)}
           openBriefing={openBriefing && subscriberAuthors}
+          devolutivas={devolutivas}
           userMenu={<UserMenu user={{ ...session.user, image }} />}
         />
         {openPaywall ? <OpenSubscriberPaywall /> : null}

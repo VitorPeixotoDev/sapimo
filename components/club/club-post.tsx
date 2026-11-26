@@ -17,6 +17,7 @@ import { compressSiteImage } from "@/lib/author-site/compress-site-image";
 import { CLUB_POST_MAX } from "@/lib/club/limits";
 import { AuthorMark, ProfileLink } from "@/components/dashboard/profile-link";
 import { clubAuthorHref, clubCoverSrc } from "@/lib/club/paths";
+import { shareUrl } from "@/lib/site";
 import { formatClubTime } from "@/lib/club/text";
 import type { ClubCommentView, ClubPostView, ClubReplyView } from "@/lib/club/types";
 import {
@@ -275,7 +276,7 @@ function PostBody({
   }
 
   async function share() {
-    const url = `${window.location.origin}${clubAuthorHref(authorId)}#post-${post.id}`;
+    const url = shareUrl(`${clubAuthorHref(authorId)}#post-${post.id}`);
     const payload = {
       title: authorName,
       text: post.body.slice(0, 140),

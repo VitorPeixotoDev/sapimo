@@ -1,9 +1,13 @@
-import { and, count, desc, eq, inArray, or } from "drizzle-orm";
+import { cache } from "react";
+import { and, count, desc, eq, inArray, notExists, or, sql } from "drizzle-orm";
 import { auth } from "@/auth";
 import { avatarSrc } from "@/lib/avatar/constants";
 import { db } from "@/src/db";
 import {
+  betaFeedbackDismissals,
   betaReaderInvites,
+  tastingChapters,
+  tastingComments,
   userAvatars,
   userPreferences,
   users,
@@ -120,6 +124,50 @@ export async function getAuthorBetaDesk(authorId: string): Promise<AuthorBetaDes
     }),
   };
 }
+
+export const listBetaCommentCountsByManuscript = cache(
+  async (authorId: string): Promise<Record<string, number>> => {
+    const rows = await db
+      .select({
+        manuscriptId: tastingChapters.manuscriptId,
+        total: sql<number>`count(${tastingComments.id})::int`,
+      })
+      .from(tastingComments)
+      .innerJoin(
+        tastingChapters,
+        eq(tastingChapters.chapterId, tastingComments.chapterId),
+      )
+      .innerJoin(
+        betaReaderInvites,
+        and(
+          eq(betaReaderInvites.authorId, tastingChapters.authorId),
+          eq(betaReaderInvites.readerId, tastingComments.userId),
+          eq(betaReaderInvites.status, "accepted"),
+        ),
+      )
+      .where(
+        and(
+          eq(tastingChapters.authorId, authorId),
+          notExists(
+            db
+              .select({ commentId: betaFeedbackDismissals.commentId })
+              .from(betaFeedbackDismissals)
+              .where(
+                and(
+                  eq(betaFeedbackDismissals.commentId, tastingComments.id),
+                  eq(betaFeedbackDismissals.authorId, authorId),
+                ),
+              ),
+          ),
+        ),
+      )
+      .groupBy(tastingChapters.manuscriptId);
+
+    const counts: Record<string, number> = {};
+    for (const row of rows) counts[row.manuscriptId] = Number(row.total);
+    return counts;
+  },
+);
 
 export async function countPendingBetaReaderRequests(authorId: string) {
   if (!authorId) return 0;

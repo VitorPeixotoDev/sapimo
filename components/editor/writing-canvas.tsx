@@ -1,4 +1,3 @@
-import { Flame } from "lucide-react";
 import { WordDesk } from "@/components/editor/word-desk";
 import {
   getWritingFontSize,
@@ -14,7 +13,6 @@ type WritingCanvasProps = {
   preferences: EditorPreferences;
   pageSetup: PageSetup;
   zoom?: ZoomValue;
-  offensive?: boolean;
   children: React.ReactNode;
 };
 
@@ -22,7 +20,6 @@ export function WritingCanvas({
   preferences,
   pageSetup,
   zoom = "fit",
-  offensive = false,
   children,
 }: WritingCanvasProps) {
   const theme = getWritingTheme(preferences.theme);
@@ -35,28 +32,6 @@ export function WritingCanvas({
     "--word-page-height": page.height,
     "--word-page-margin": page.margin,
   } as React.CSSProperties;
-
-  if (offensive) {
-    return (
-      <div className="mx-auto w-full max-w-2xl px-4 pt-8 pb-40">
-        <div
-          className={cn(
-            "writing-canvas min-h-[70vh] rounded-xl p-8 shadow-inner sm:p-16",
-            theme.className,
-            size.className,
-            preferences.showFormattingMarks && "show-formatting-marks",
-          )}
-          style={fontStyle}
-        >
-          <p className="mb-6 flex items-center gap-2 text-sm opacity-70">
-            <Flame size={16} />
-            Ofensiva
-          </p>
-          {children}
-        </div>
-      </div>
-    );
-  }
 
   return (
     <WordDesk pageColor={theme.swatch} theme={preferences.theme} pageWidth={page.width} zoom={zoom}>

@@ -13,7 +13,7 @@ export async function generateMetadata({
 }: PageProps<"/dashboard/clube/[authorId]">) {
   const { authorId } = await params;
   const title = isUserId(authorId) ? await getClubTitle(authorId) : null;
-  return { title: title ? `${title} · SAPIMO` : "Clube do Autor · SAPIMO" };
+  return { title: title ? `${title} · Sapimo` : "Clube do Autor · Sapimo" };
 }
 
 export default async function AuthorClubPage({

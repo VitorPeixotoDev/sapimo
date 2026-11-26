@@ -5,7 +5,7 @@ import { requireAuthorWorkspace } from "@/lib/dashboard/viewer";
 import { getOwnedNote } from "@/lib/notes/dal";
 
 export const metadata = {
-  title: "Anotação · SAPIMO",
+  title: "Anotação · Sapimo",
 };
 
 export default async function NotePage({

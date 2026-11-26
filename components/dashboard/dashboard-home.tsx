@@ -19,6 +19,7 @@ export function DashboardHome({
   betaTastings = [],
   savedTastings,
   initialDrawer,
+  betaCommentCounts = {},
   paywallOpen = false,
 }: {
   user: AuthUser;
@@ -31,6 +32,7 @@ export function DashboardHome({
   betaTastings?: TastingListItem[];
   savedTastings: TastingListItem[];
   initialDrawer?: typeof NOTES_DRAWER_ID;
+  betaCommentCounts?: Record<string, number>;
   paywallOpen?: boolean;
 }) {
   return (
@@ -46,6 +48,7 @@ export function DashboardHome({
           notes={notes}
           dailyWords={dailyWords}
           initialDrawer={initialDrawer}
+          betaCommentCounts={betaCommentCounts}
         />
       ) : (
         <BibliotecaPanel

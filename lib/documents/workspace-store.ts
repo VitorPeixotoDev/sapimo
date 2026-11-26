@@ -15,6 +15,7 @@ const seeds = new Map<string, DocumentWorkspace>();
 const listeners = new Map<string, Set<() => void>>();
 const pending = new Map<string, DocumentWorkspace>();
 const persistTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const readingPlaceUnsynced = new Set<string>();
 
 function notify(documentId: string) {
   listeners.get(documentId)?.forEach((callback) => callback());
@@ -145,19 +146,29 @@ function sameReadingSpot(current: ReadingPlace | null, next: ReadingPlace) {
 
 const READING_PLACE_PREFIX = "sapimo:reading-place:";
 
-export function rememberReadingPlace(documentId: string, place: ReadingPlace) {
+export function rememberReadingPlace(
+  documentId: string,
+  place: ReadingPlace,
+  options?: { persist?: boolean },
+) {
   const safe = sanitizeReadingPlace(place);
   if (!safe) return;
   const current = getDocumentWorkspace(documentId);
   if (sameReadingSpot(current.readingPlace, safe)) return;
   const next = sanitizeDocumentWorkspace({ ...current, readingPlace: safe });
   cache.set(documentId, next);
-  schedulePersist(documentId, next);
   try {
     localStorage.setItem(`${READING_PLACE_PREFIX}${documentId}`, JSON.stringify(safe));
   } catch {
     // The server copy still lands on the next flush.
   }
+  if (options?.persist === false) {
+    if (persistTimers.has(documentId)) pending.set(documentId, next);
+    else readingPlaceUnsynced.add(documentId);
+    return;
+  }
+  readingPlaceUnsynced.delete(documentId);
+  schedulePersist(documentId, next);
 }
 
 export function readRememberedReadingPlace(documentId: string): ReadingPlace | null {
@@ -183,7 +194,14 @@ export function flushDocumentWorkspace(documentId: string) {
   }
 
   const next = pending.get(documentId);
-  if (!next) return;
-  pending.delete(documentId);
-  void persistToServer(documentId, next);
+  if (next) {
+    pending.delete(documentId);
+    readingPlaceUnsynced.delete(documentId);
+    void persistToServer(documentId, next);
+    return;
+  }
+  if (!readingPlaceUnsynced.has(documentId)) return;
+  readingPlaceUnsynced.delete(documentId);
+  const current = cache.get(documentId);
+  if (current) void persistToServer(documentId, current);
 }

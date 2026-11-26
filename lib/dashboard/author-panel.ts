@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { and, asc, count, desc, eq, sql, type AnyColumn } from "drizzle-orm";
+import { and, asc, count, desc, eq, notExists, sql, type AnyColumn } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { auth } from "@/auth";
 import { avatarSrc } from "@/lib/avatar/constants";
@@ -18,6 +18,7 @@ import { getSubscriberAuthors, SUBSCRIBER_AUTHOR_DENIED } from "@/lib/subscripti
 import { db } from "@/src/db";
 import {
   authorSites,
+  betaFeedbackDismissals,
   documents,
   librarySaves,
   tastingChapters,
@@ -33,6 +34,7 @@ import {
 export type AuthorPanelComment = {
   id: string;
   chapterId: string;
+  manuscriptId: string;
   body: string;
   quote: string | null;
   createdAt: string;
@@ -40,6 +42,7 @@ export type AuthorPanelComment = {
   readerName: string;
   readerImage: string | null;
   author: boolean;
+  beta: boolean;
   bookTitle: string;
   chapterTitle: string;
   reaction: TastingRatingScore | null;
@@ -187,6 +190,8 @@ async function listAuthorTastingComments(authorId: string): Promise<AuthorPanelC
     .select({
       id: tastingComments.id,
       chapterId: tastingComments.chapterId,
+      manuscriptId: tastingChapters.manuscriptId,
+      audience: tastingChapters.audience,
       body: tastingComments.body,
       quote: tastingComments.quote,
       createdAt: tastingComments.createdAt,
@@ -218,12 +223,14 @@ async function listAuthorTastingComments(authorId: string): Promise<AuthorPanelC
   return rows.map((row) => ({
     id: row.id,
     chapterId: row.chapterId,
+    manuscriptId: row.manuscriptId,
     body: row.body,
     quote: row.quote,
     createdAt: row.createdAt.toISOString(),
     readerId: row.readerId,
     readerName: readerName(row.readerName, row.primaryRole),
     author: row.primaryRole === "author",
+    beta: row.audience === "beta",
     readerImage: readerImage(row.readerId, row.avatarUpdatedAt, row.oauthImage),
     bookTitle: row.bookTitle,
     chapterTitle: row.chapterTitle,
@@ -338,6 +345,17 @@ export const countUnseenAuthorComments = cache(async (authorId: string) => {
           ${userPreferences.authorPanelSeenAt} is null
           or ${tastingComments.createdAt} > ${userPreferences.authorPanelSeenAt}
         )`,
+        notExists(
+          db
+            .select({ commentId: betaFeedbackDismissals.commentId })
+            .from(betaFeedbackDismissals)
+            .where(
+              and(
+                eq(betaFeedbackDismissals.commentId, tastingComments.id),
+                eq(betaFeedbackDismissals.authorId, authorId),
+              ),
+            ),
+        ),
       ),
     );
 

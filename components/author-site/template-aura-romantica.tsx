@@ -366,7 +366,7 @@ export function TemplateAuraRomantica({
           data.theme.buttonColor,
         )}
       >
-        COPYRIGHT © 2026 {data.header.authorName} | SAPIMO
+        COPYRIGHT © 2026 {data.header.authorName} | <span className="normal-case">Sapimo</span>
       </footer>
     </div>
   );

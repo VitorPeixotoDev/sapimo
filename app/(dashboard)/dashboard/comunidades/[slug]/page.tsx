@@ -13,7 +13,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const title = isCommunitySlug(slug) ? await getCommunityTitle(slug) : null;
   return {
-    title: title ? `${title} · SAPIMO` : "Comunidade · SAPIMO",
+    title: title ? `${title} · Sapimo` : "Comunidade · Sapimo",
   };
 }
 

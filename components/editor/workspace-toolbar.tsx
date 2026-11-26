@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Edit3, FileText, Flame, Library, Menu, Settings, X } from "lucide-react";
+import { Edit3, FileText, Library, Menu, MessageSquareText, Settings, X } from "lucide-react";
 import { useManuscript } from "@/components/editor/manuscript-provider";
 import {
   useWorkspace,
@@ -15,7 +15,7 @@ const CHIPS: {
   icon: typeof Edit3;
 }[] = [
   { id: "write", label: "Escrever", icon: Edit3 },
-  { id: "offensive", label: "Ofensiva", icon: Flame },
+  { id: "offensive", label: "Devolutivas", icon: MessageSquareText },
   { id: "publisher", label: "Padrão Editora", icon: FileText },
   { id: "settings", label: "Estilo", icon: Settings },
 ];

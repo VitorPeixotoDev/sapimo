@@ -30,11 +30,13 @@ export function OriginaisPanel({
   notes,
   dailyWords,
   initialDrawer,
+  betaCommentCounts = {},
 }: {
   documents: DocumentListItem[];
   notes: NoteListItem[];
   dailyWords: { date: string; words: number }[];
   initialDrawer?: typeof NOTES_DRAWER_ID;
+  betaCommentCounts?: Record<string, number>;
 }) {
   const router = useRouter();
   const [isCreating, setIsCreating] = useState(false);
@@ -200,6 +202,7 @@ export function OriginaisPanel({
           pendingId={pendingId}
           initialDrawer={initialDrawer}
           betaPick={betaPick}
+          betaCommentCounts={betaCommentCounts}
           onBetaPick={setBetaDoc}
           onDelete={handleDelete}
           onDeleteNote={handleDeleteNote}
@@ -217,6 +220,7 @@ export function OriginaisPanel({
         initialDrawer={initialDrawer}
         pendingId={pendingId}
         betaPick={betaPick}
+        betaCommentCounts={betaCommentCounts}
         onToggleBetaPick={() => setBetaPick((current) => !current)}
         onBetaPick={setBetaDoc}
         onOpenPicker={handleOpenPicker}

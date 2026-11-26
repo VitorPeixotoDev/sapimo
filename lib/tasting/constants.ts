@@ -14,6 +14,7 @@ export function isTastingPassageChapter(chapterId: string) {
   return chapterId.startsWith("tasting-passage:");
 }
 export const TASTING_EXCERPT_WORDS = 48;
-export const MAX_TASTING_COMMENT = 280;
+export const MAX_TASTING_PASSAGE_COMMENT = 2000;
+export const MAX_TASTING_FINAL_COMMENT = 5000;
 export const MIN_TASTING_QUOTE = 4;
 export const MAX_TASTING_QUOTE = 800;

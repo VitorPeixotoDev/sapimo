@@ -7,7 +7,7 @@ import { COMUNIDADES_HREF } from "@/lib/dashboard/section";
 import { requireDashboardViewer } from "@/lib/dashboard/viewer";
 
 export const metadata = {
-  title: "Criar comunidade · SAPIMO",
+  title: "Criar comunidade · Sapimo",
 };
 
 export default async function NovaComunidadePage() {

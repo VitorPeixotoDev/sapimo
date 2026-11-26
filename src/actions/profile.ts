@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
@@ -12,6 +12,11 @@ import {
   isProseStyle,
   parsePreferenceList,
 } from "@/lib/onboarding/parse";
+import {
+  canonicalizeUsername,
+  isUniqueViolation,
+  usernameError,
+} from "@/lib/profile/username";
 import { db } from "@/src/db";
 import { userPreferences, users } from "@/src/db/schema";
 
@@ -49,6 +54,18 @@ export async function updateProfile(
     return { error: "Informe como você quer ser chamado." };
   }
 
+  const username = canonicalizeUsername(String(formData.get("username") ?? ""));
+  const invalidUsername = usernameError(username);
+  if (invalidUsername) return { error: invalidUsername };
+
+  const [taken] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.username, username), ne(users.id, user.id)))
+    .limit(1);
+
+  if (taken) return { error: "Esse nome de usuário já está em uso." };
+
   const primaryRole = String(formData.get("primaryRole") ?? "");
   const proseStyle = String(formData.get("proseStyle") ?? "");
 
@@ -78,7 +95,14 @@ export async function updateProfile(
     return { error: "Selecione entre 1 e 5 autores de cabeceira." };
   }
 
-  await db.update(users).set({ name }).where(eq(users.id, user.id));
+  try {
+    await db.update(users).set({ name, username }).where(eq(users.id, user.id));
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      return { error: "Esse nome de usuário já está em uso." };
+    }
+    throw error;
+  }
 
   const avatar = formData.get("avatar");
   if (avatar instanceof File && avatar.size > 0) {
@@ -113,6 +137,7 @@ export async function updateProfile(
     });
 
   revalidatePath("/dashboard");
+  revalidatePath(`/dashboard/autor/${user.id}`);
   revalidatePath(ORIGINAIS_HREF);
   revalidatePath("/");
   revalidatePath("/editor", "layout");

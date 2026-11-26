@@ -8,7 +8,7 @@ import { communityHref } from "@/lib/communities/paths";
 import { requireDashboardViewer } from "@/lib/dashboard/viewer";
 
 export const metadata = {
-  title: "Editar comunidade · SAPIMO",
+  title: "Editar comunidade · Sapimo",
 };
 
 export default async function EditarComunidadePage({

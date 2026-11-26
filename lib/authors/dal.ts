@@ -14,6 +14,7 @@ import {
 export type PublicAuthor = {
   id: string;
   name: string;
+  username: string | null;
   image: string | null;
   primaryRole: PrimaryRole | null;
   favoriteGenres: string[];
@@ -28,6 +29,7 @@ export const getPublicAuthor = cache(
       .select({
         id: users.id,
         name: users.name,
+        username: users.username,
         oauthImage: users.image,
         avatarUpdatedAt: userAvatars.updatedAt,
         primaryRole: userPreferences.primaryRole,
@@ -52,6 +54,7 @@ export const getPublicAuthor = cache(
       name:
         row.name?.trim() ||
         (row.completed && row.primaryRole === "author" ? "Autor" : "Leitor"),
+      username: row.username,
       image,
       primaryRole: row.completed ? row.primaryRole : null,
       favoriteGenres: row.completed ? (row.favoriteGenres ?? []) : [],

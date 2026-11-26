@@ -14,7 +14,7 @@ export async function generateMetadata({
   const { userId } = await params;
   const author = await getPublicAuthor(userId);
   return {
-    title: author ? `${author.name} · SAPIMO` : "Perfil · SAPIMO",
+    title: author ? `${author.name} · Sapimo` : "Perfil · Sapimo",
   };
 }
 

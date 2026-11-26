@@ -10,7 +10,7 @@ import { communityHref } from "@/lib/communities/paths";
 import { requireDashboardViewer } from "@/lib/dashboard/viewer";
 
 export const metadata = {
-  title: "Novo tópico · SAPIMO",
+  title: "Novo tópico · Sapimo",
 };
 
 export default async function NovoTopicoPage({

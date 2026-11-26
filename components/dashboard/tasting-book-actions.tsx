@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { RostinhoMini } from "@/components/dashboard/tasting-rating-face";
 import { authorProfileHref } from "@/lib/authors/paths";
+import { shareUrl } from "@/lib/site";
 import { estadoPorValor } from "@/lib/tasting/rating";
 import type { TastingListItem } from "@/lib/tasting/types";
 import { cn } from "@/lib/utils";
@@ -211,11 +212,8 @@ function formatStat(value: number) {
 }
 
 async function recommendTasting(item: TastingListItem) {
-  const url =
-    typeof window === "undefined"
-      ? authorProfileHref(item.authorId)
-      : `${window.location.origin}${authorProfileHref(item.authorId)}`;
-  const text = `Deguste “${item.bookTitle}” de ${item.authorName} na SAPIMO.`;
+  const url = shareUrl(authorProfileHref(item.authorId));
+  const text = `Deguste “${item.bookTitle}” de ${item.authorName} na Sapimo.`;
 
   try {
     if (typeof navigator !== "undefined" && navigator.share) {

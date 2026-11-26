@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Check, Share2 } from "lucide-react";
+import { shareUrl } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 export function AuthorShareButton({
@@ -20,7 +21,7 @@ export function AuthorShareButton({
 
   async function share() {
     if (!href) return;
-    const url = href.startsWith("http") ? href : `${window.location.origin}${href}`;
+    const url = shareUrl(href);
     const text = `Perfil de ${author}`;
     const payload = { title: author, text, url };
     try {

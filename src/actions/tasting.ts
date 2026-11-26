@@ -3,6 +3,7 @@
 import type { JSONContent } from "@tiptap/react";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { authorSiteHref } from "@/lib/author-site/paths";
 import { authorProfileHref } from "@/lib/authors/paths";
 import { PAINEL_HREF } from "@/lib/dashboard/section";
 import type { TastingPublishInput } from "@/lib/tasting/audience";
@@ -10,6 +11,7 @@ import type { TastingCirculationStatus } from "@/lib/tasting/circulation";
 import { listOwnedAcceptedBetaReaders } from "@/lib/beta-reader/dal";
 import {
   addTastingComment,
+  deleteOwnedTastingComment,
   getPublicTastingChapter,
   recordTastingShare,
   recordTastingView,
@@ -18,6 +20,7 @@ import {
   setOwnedChapterTasting,
   setOwnedTastingCirculation,
   setOwnedSectionTasting,
+  updateOwnedTastingComment,
   upsertTastingRating,
   withdrawOwnedManuscriptTasting,
 } from "@/lib/tasting/dal";
@@ -126,6 +129,31 @@ export async function postTastingComment(
     revalidatePath("/dashboard");
   }
   return result;
+}
+
+export async function editTastingComment(commentId: string, body: string) {
+  const result = await updateOwnedTastingComment(commentId, body);
+  if (result.ok) revalidateTastingComment(result);
+  return result;
+}
+
+export async function deleteTastingComment(commentId: string) {
+  const result = await deleteOwnedTastingComment(commentId);
+  if (result.ok) revalidateTastingComment(result);
+  return result;
+}
+
+function revalidateTastingComment(result: {
+  authorId: string;
+  featured: boolean;
+  siteSlug: string | null;
+}) {
+  revalidatePath("/dashboard");
+  revalidatePath(PAINEL_HREF);
+  revalidatePath(authorProfileHref(result.authorId));
+  if (result.featured && result.siteSlug) {
+    revalidatePath(authorSiteHref(result.siteSlug));
+  }
 }
 
 export async function saveTastingRating(chapterId: string, score: number) {

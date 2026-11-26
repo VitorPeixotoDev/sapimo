@@ -29,6 +29,7 @@ import {
   selectAuthorSiteTemplate,
 } from "@/lib/author-site/draft";
 import { authorSiteHref } from "@/lib/author-site/paths";
+import { SITE_ORIGIN } from "@/lib/site";
 import type { ReaderComment } from "@/lib/author-site/reader-comments";
 import { authorSiteDisplayName } from "@/lib/author-site/portrait";
 import { compressAuthorPageImages } from "@/lib/author-site/compress-site-image";
@@ -147,7 +148,7 @@ export function AuthorPageBuilder({
     );
   }
 
-  const publicHref = slug ? authorSiteHref(slug) : null;
+  const publicHref = slug ? `${SITE_ORIGIN}${authorSiteHref(slug)}` : null;
 
   return (
     <div className="min-h-dvh">

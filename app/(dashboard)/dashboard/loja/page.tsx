@@ -5,7 +5,7 @@ import { redirectUnlessSubscriberAuthor } from "@/lib/subscription/author-access
 import { listOwnedShopBooks } from "@/lib/shop/dal";
 
 export const metadata = {
-  title: "Loja do Autor · SAPIMO",
+  title: "Loja do Autor · Sapimo",
 };
 
 export default async function AuthorShopPage() {

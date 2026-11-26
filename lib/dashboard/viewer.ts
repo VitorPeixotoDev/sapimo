@@ -1,7 +1,10 @@
+import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { resolveUserImage } from "@/lib/avatar/dal";
 import type { AuthUser } from "@/lib/auth/types";
+import { db } from "@/src/db";
+import { users } from "@/src/db/schema";
 import { countUnseenAuthorComments } from "@/lib/dashboard/author-panel";
 import {
   BIBLIOTECA_HREF,
@@ -23,9 +26,15 @@ export async function requireDashboardViewer(): Promise<DashboardViewer> {
     redirect("/login");
   }
 
-  const [preferences, image] = await Promise.all([
+  const [preferences, image, identity] = await Promise.all([
     getLiteraryPreferences(session.user.id),
     resolveUserImage(session.user.id, session.user.image),
+    db
+      .select({ username: users.username })
+      .from(users)
+      .where(eq(users.id, session.user.id))
+      .limit(1)
+      .then((rows) => rows[0] ?? null),
   ]);
 
   if (!preferences) {
@@ -38,7 +47,7 @@ export async function requireDashboardViewer(): Promise<DashboardViewer> {
 
   return {
     userId: session.user.id,
-    user: { ...session.user, image },
+    user: { ...session.user, image, username: identity?.username ?? null },
     preferences,
   };
 }

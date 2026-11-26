@@ -257,7 +257,7 @@ function BibliotecaSearch({
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Textos, autores ou gêneros"
+          placeholder="Textos, autores, @usuário ou gêneros"
           autoComplete="off"
           className="w-full rounded-2xl border border-white/50 bg-white/70 py-3 pr-4 pl-11 text-sm text-ink shadow-sm shadow-black/5 outline-none backdrop-blur-md placeholder:text-ink/40 focus:border-ink/25 focus:ring-1 focus:ring-ink/15"
         />
@@ -288,7 +288,13 @@ function BibliotecaSearch({
 
 function tastingMatches(item: TastingListItem, needle: string) {
   return normalizeSearch(
-    [item.bookTitle, item.chapterTitle, item.authorName, item.excerpt].join(" "),
+    [
+      item.bookTitle,
+      item.chapterTitle,
+      item.authorName,
+      item.authorUsername ? `@${item.authorUsername}` : "",
+      item.excerpt,
+    ].join(" "),
   ).includes(needle);
 }
 

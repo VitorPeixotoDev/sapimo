@@ -17,7 +17,7 @@ export async function generateMetadata({
   const { slug, id } = await params;
   const title =
     isCommunitySlug(slug) && isCommunityId(id) ? await getTopicTitle(slug, id) : null;
-  return { title: title ? `${title} · SAPIMO` : "Tópico · SAPIMO" };
+  return { title: title ? `${title} · Sapimo` : "Tópico · Sapimo" };
 }
 
 export default async function TopicoPage({

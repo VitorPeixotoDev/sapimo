@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRightLeft, Loader2, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Loader2, Trash2, createLucideIcon } from "lucide-react";
+import { NoticeBadge } from "@/components/dashboard/notice-badge";
 import { DRAWER_ICONS } from "@/components/documents/drawer-icons";
 import { DOCUMENT_STATUS_OPTIONS, type DocumentStatus } from "@/lib/documents/status";
 import type { DocumentListItem } from "@/lib/documents/types";
@@ -12,12 +13,30 @@ import { getDocumentWordCount } from "@/src/actions/documents";
 
 const DELETE_NAME_CONFIRM_ABOVE = 500;
 
+const FolderUsers = createLucideIcon("folder-users", [
+  [
+    "path",
+    {
+      d: "M5.254 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2V9.255",
+    },
+  ],
+  ["circle", { cx: "13", cy: "15", r: "3" }],
+  ["path", { d: "M17 22a4 4 0 0 0-8 0" }],
+  [
+    "path",
+    {
+      d: "M22 22A4 4 0 0 0 20.24 18.686 1 1 0 0 1 20.1 17.143 3 3 0 0 0 19.5 12.402",
+    },
+  ],
+]);
+
 export function OriginalCard({
   document: doc,
   deleting,
   moving,
   disabled,
   betaPick,
+  betaCommentCount = 0,
   onDelete,
   onMove,
   onBetaPick,
@@ -27,6 +46,7 @@ export function OriginalCard({
   moving?: boolean;
   disabled: boolean;
   betaPick?: boolean;
+  betaCommentCount?: number;
   onDelete: (doc: DocumentListItem) => Promise<void>;
   onMove?: (doc: DocumentListItem, status: DocumentStatus) => Promise<void>;
   onBetaPick?: (doc: DocumentListItem) => void;
@@ -48,7 +68,7 @@ export function OriginalCard({
           onClick={() => onBetaPick?.(doc)}
           className={cn(
             "flex h-full w-full flex-col p-5 text-left",
-            onMove ? "pr-28" : "pr-14",
+            onMove ? "pr-40" : "pr-28",
           )}
         >
           <CardBody doc={doc} betaPick />
@@ -56,13 +76,25 @@ export function OriginalCard({
       ) : (
       <Link
         href={`/editor/${doc.id}`}
-        className={cn("flex h-full flex-col p-5", onMove ? "pr-28" : "pr-14")}
+        className={cn("flex h-full flex-col p-5", onMove ? "pr-40" : "pr-28")}
       >
         <CardBody doc={doc} />
       </Link>
       )}
 
-      <div className="absolute top-3.5 right-3.5 flex items-start gap-1.5">
+      <div className="absolute top-3.5 right-3.5 flex items-start gap-3">
+        <Link
+          href={`/editor/${doc.id}?ofensiva=1`}
+          aria-label={betaCommentsLabel(doc.title, betaCommentCount)}
+          className="relative inline-flex size-10 items-center justify-center rounded-2xl border border-white/50 bg-white/70 text-ink/70 shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white hover:text-ink"
+        >
+          <FolderUsers className="size-4" strokeWidth={1.6} />
+          {betaCommentCount > 0 ? (
+            <span aria-hidden className="absolute -top-1.5 -right-1.5">
+              <NoticeBadge count={betaCommentCount} className="ml-0" />
+            </span>
+          ) : null}
+        </Link>
         {onMove ? (
           <MoveTextMenu
             title={doc.title}
@@ -363,6 +395,16 @@ function DeleteConfirmDialog({
     </div>,
     document.body,
   );
+}
+
+function betaCommentsLabel(title: string, count: number) {
+  const comments =
+    count === 1
+      ? "1 comentário de leitor beta"
+      : `${count.toLocaleString("pt-BR")} comentários de leitores beta`;
+  return count > 0
+    ? `${comments} em ${title}. Abrir as devolutivas.`
+    : `Comentários de leitores beta em ${title}. Abrir as devolutivas.`;
 }
 
 function formatUpdatedAt(value: string) {

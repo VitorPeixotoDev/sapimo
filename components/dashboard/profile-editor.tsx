@@ -34,6 +34,11 @@ import {
   PROSE_OPTIONS,
   ROLE_OPTIONS,
 } from "@/lib/onboarding/options";
+import {
+  canonicalizeUsername,
+  draftUsername,
+  usernameError,
+} from "@/lib/profile/username";
 import { cn } from "@/lib/utils";
 import {
   updateProfile,
@@ -48,6 +53,7 @@ const ROLE_ICONS = {
 const PROFILE_SECTIONS = [
   { id: "foto", label: "Foto" },
   { id: "nome", label: "Nome" },
+  { id: "usuario", label: "Usuário" },
   { id: "uso", label: "Uso" },
   { id: "generos", label: "Gêneros" },
   { id: "ritmo", label: "Ritmo" },
@@ -136,7 +142,11 @@ export function ProfileEditor({
             <span className="mt-1 block truncate text-base font-medium tracking-tight text-ink">
               {label}
             </span>
-            {user.email && user.name ? (
+            {user.username ? (
+              <span className="mt-0.5 block truncate text-sm text-ink/55">
+                @{user.username}
+              </span>
+            ) : user.email && user.name ? (
               <span className="mt-0.5 block truncate text-sm text-ink/55">
                 {user.email}
               </span>
@@ -174,9 +184,11 @@ function ProfileEditorOverlay({
   const titleId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const usernameRef = useRef<HTMLInputElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
   const [name, setName] = useState(user.name ?? "");
+  const [username, setUsername] = useState(user.username ?? "");
   const [preview, setPreview] = useState(user.image ?? "");
   const [removeAvatar, setRemoveAvatar] = useState(false);
   const [compressing, setCompressing] = useState(false);
@@ -280,6 +292,13 @@ function ProfileEditorOverlay({
   function validate() {
     if (!name.trim()) {
       setStepError("Informe como você quer ser chamado.");
+      return false;
+    }
+
+    const invalidUsername = usernameError(canonicalizeUsername(username));
+    if (invalidUsername) {
+      setStepError(invalidUsername);
+      usernameRef.current?.focus();
       return false;
     }
 
@@ -407,6 +426,9 @@ function ProfileEditorOverlay({
             <p className="mt-4 truncate text-base font-medium tracking-tight text-ink">
               {name || user.email || "Conta"}
             </p>
+            {username ? (
+              <p className="mt-1 truncate text-sm text-ink/55">@{username.replace(/_+$/g, "")}</p>
+            ) : null}
             <p className="mt-1 text-sm leading-relaxed text-ink/55">
               Edição da sua conta
             </p>
@@ -500,6 +522,7 @@ function ProfileEditorOverlay({
           <div id="perfil-foto" className="scroll-mt-6">
           <MobileProfileIdentity
             name={name}
+            username={username}
             email={user.email}
             preview={preview}
             removeAvatar={removeAvatar}
@@ -593,6 +616,36 @@ function ProfileEditorOverlay({
               className="h-14 w-full rounded-3xl border border-white/50 bg-white/50 px-4 text-sm text-ink shadow-sm shadow-black/5 backdrop-blur-md outline-none placeholder:text-ink/45 focus:bg-white/70"
               placeholder="Seu nome"
             />
+          </FieldGroup>
+
+          <FieldGroup
+            id="perfil-usuario"
+            kicker="Usuário"
+            title="Qual é o seu nome de usuário?"
+            subtitle="Único na Sapimo. Outras pessoas encontram você por ele na busca, com ou sem @."
+          >
+            <div className="relative">
+              <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-sm text-ink/45">
+                @
+              </span>
+              <input
+                ref={usernameRef}
+                type="text"
+                name="username"
+                value={username}
+                maxLength={30}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                autoComplete="username"
+                onChange={(event) => {
+                  setStepError(undefined);
+                  setUsername(draftUsername(event.target.value));
+                }}
+                className="h-14 w-full rounded-3xl border border-white/50 bg-white/50 pr-4 pl-9 text-sm text-ink shadow-sm shadow-black/5 backdrop-blur-md outline-none placeholder:text-ink/45 focus:bg-white/70"
+                placeholder="seu_usuario"
+              />
+            </div>
           </FieldGroup>
 
           <FieldGroup
@@ -885,6 +938,7 @@ function MobileProfileChrome({
 
 function MobileProfileIdentity({
   name,
+  username,
   email,
   preview,
   removeAvatar,
@@ -897,6 +951,7 @@ function MobileProfileIdentity({
   onRemove,
 }: {
   name: string;
+  username: string;
   email?: string | null;
   preview: string;
   removeAvatar: boolean;
@@ -939,6 +994,11 @@ function MobileProfileIdentity({
       <p className="mt-4 max-w-full truncate text-lg font-medium tracking-tight text-ink">
         {name || email || "Conta"}
       </p>
+      {username ? (
+        <p className="mt-0.5 max-w-full truncate text-sm text-ink/55">
+          @{username.replace(/_+$/g, "")}
+        </p>
+      ) : null}
       {email && name ? (
         <p className="mt-0.5 max-w-full truncate text-sm text-ink/55">{email}</p>
       ) : null}

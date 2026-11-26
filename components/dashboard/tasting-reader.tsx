@@ -24,6 +24,7 @@ import {
 import {
   ReadingNoteCard,
   ReadingNoteComposer,
+  tastingCommentFieldClass,
 } from "@/components/dashboard/reading-note";
 import {
   TastingKindleStage,
@@ -36,7 +37,10 @@ import { AuthorMark } from "@/components/dashboard/profile-link";
 import { LibrarySaveButton } from "@/components/dashboard/library-save-button";
 import { authorProfileHref } from "@/lib/authors/paths";
 import { takeShopReturn } from "@/lib/shop/return";
-import { MAX_TASTING_WORDS } from "@/lib/tasting/constants";
+import {
+  MAX_TASTING_FINAL_COMMENT,
+  MAX_TASTING_WORDS,
+} from "@/lib/tasting/constants";
 import {
   clampFontStep,
   DEFAULT_READING_PREFERENCES,
@@ -55,7 +59,13 @@ import type {
   TastingComment,
   TastingListItem,
 } from "@/lib/tasting/types";
-import { getTastingChapter, postTastingComment } from "@/src/actions/tasting";
+import { markTastingOpenedInSession } from "@/lib/tasting/opened-session";
+import {
+  deleteTastingComment,
+  editTastingComment,
+  getTastingChapter,
+  postTastingComment,
+} from "@/src/actions/tasting";
 import { cn } from "@/lib/utils";
 
 export function TastingReader({
@@ -84,6 +94,7 @@ export function TastingReader({
       setLoading(true);
       setError(undefined);
       const result = await getTastingChapter(chapterId);
+      if (result.chapter) markTastingOpenedInSession(chapterId);
       if (cancelled) return;
       if (!result.chapter) {
         setError("Este trecho não está mais disponível.");
@@ -145,6 +156,26 @@ export function TastingReader({
     });
   }
 
+  async function editComment(commentId: string, body: string) {
+    const result = await editTastingComment(commentId, body);
+    if (result.ok) {
+      setComments((current) =>
+        current.map((item) =>
+          item.id === commentId ? { ...item, body: result.body } : item,
+        ),
+      );
+    }
+    return result;
+  }
+
+  async function removeComment(commentId: string) {
+    const result = await deleteTastingComment(commentId);
+    if (result.ok) {
+      setComments((current) => current.filter((item) => item.id !== commentId));
+    }
+    return result;
+  }
+
   const commentsProps = {
     comments,
     draft,
@@ -156,6 +187,8 @@ export function TastingReader({
     onSubmit: () => submitComment(),
     onSubmitQuote: (quote: QuoteAnchor, onDone: () => void) =>
       submitComment(quote, onDone),
+    onEditComment: editComment,
+    onDeleteComment: removeComment,
   };
 
   return createPortal(
@@ -253,7 +286,8 @@ function MobileTastingReader({
 
   const theme = getReadingTheme(prefs.theme);
   const type = READING_FONT_STEPS[prefs.fontStep] ?? READING_FONT_STEPS[1];
-  const mineCount = comments.comments.filter((item) => item.own).length;
+  const commentCount = comments.comments.length;
+  const ownMarks = comments.comments.filter((item) => item.own);
 
   function updatePrefs(patch: Partial<ReadingPreferences>) {
     setPrefs((current) => ({ ...current, ...patch }));
@@ -267,6 +301,14 @@ function MobileTastingReader({
   }
 
   const openNote = comments.comments.find((item) => item.id === openNoteId);
+
+  useEffect(() => {
+    if (panel === "inspect" && !openNote) {
+      setPanel(null);
+      setOpenNoteId(null);
+    }
+  }, [openNote, panel]);
+
   const highlightColor = theme.dark
     ? "rgba(212, 180, 74, 0.38)"
     : "rgba(243, 214, 123, 0.72)";
@@ -321,7 +363,7 @@ function MobileTastingReader({
           </p>
         </div>
         <HeaderCommentButton
-          count={mineCount}
+          count={commentCount}
           badgeBackground={theme.foreground}
           badgeColor={theme.background}
           onClick={() => setPanel("mine")}
@@ -352,7 +394,7 @@ function MobileTastingReader({
           className="px-0 pt-[calc(4.75rem+env(safe-area-inset-top))] pb-[calc(2.75rem+env(safe-area-inset-bottom))]"
           paragraphs={chapter.paragraphs}
           formatting={chapter.formatting}
-          comments={comments.comments}
+          comments={ownMarks}
           openingKey={`${title}\n${subtitle}\n${authorName ?? ""}`}
           renderOpening={(labelled) => (
             <ReaderOpening
@@ -640,8 +682,16 @@ function DesktopTastingDialog({
   const [openNoteId, setOpenNoteId] = useState<string | null>(null);
   const [jumpToken, setJumpToken] = useState(0);
   const restoreShop = useAuthorShopRestore(authorId, true);
-  const mineCount = comments.comments.filter((item) => item.own).length;
+  const commentCount = comments.comments.length;
+  const ownMarks = comments.comments.filter((item) => item.own);
   const openNote = comments.comments.find((item) => item.id === openNoteId);
+
+  useEffect(() => {
+    if (panel === "inspect" && !openNote) {
+      setPanel(null);
+      setOpenNoteId(null);
+    }
+  }, [openNote, panel]);
 
   useEffect(() => {
     setPage(0);
@@ -708,7 +758,7 @@ function DesktopTastingDialog({
           </div>
           <div className="flex shrink-0 items-center">
             <HeaderCommentButton
-              count={mineCount}
+              count={commentCount}
               badgeBackground="#1c1c1e"
               badgeColor="#f7f4ec"
               onClick={() => setPanel("mine")}
@@ -740,7 +790,7 @@ function DesktopTastingDialog({
             className="px-0 pt-6 pb-10"
             paragraphs={chapter.paragraphs}
             formatting={chapter.formatting}
-            comments={comments.comments}
+            comments={ownMarks}
             ending={
               <ReadingEnding
                 anchorId={commentsAnchor}
@@ -810,6 +860,13 @@ type CommentsProps = {
   onQuoteDraftChange: (value: string) => void;
   onSubmit: () => void;
   onSubmitQuote: (quote: QuoteAnchor, onDone: () => void) => void;
+  onEditComment: (
+    commentId: string,
+    body: string,
+  ) => Promise<{ ok: true; body: string } | { ok: false; error: string }>;
+  onDeleteComment: (
+    commentId: string,
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
 };
 
 type ReaderPanel =
@@ -843,6 +900,8 @@ function TastingComments({
   pending,
   onDraftChange,
   onSubmit,
+  onEditComment,
+  onDeleteComment,
   fieldId,
   anchorId,
   scope = "general",
@@ -910,13 +969,10 @@ function TastingComments({
             id={fieldId}
             value={draft}
             onChange={(event) => onDraftChange(event.target.value)}
-            rows={prominent ? 4 : 3}
-            maxLength={280}
+            rows={4}
+            maxLength={MAX_TASTING_FINAL_COMMENT}
             placeholder="Escreva um comentário geral sobre a obra"
-            className={cn(
-              "w-full select-text rounded-2xl border border-current/10 bg-white/40 px-4 outline-none placeholder:text-current/40 focus:border-current/25 md:border-white/50 md:bg-white/70 md:text-ink md:placeholder:text-ink/40 md:focus:border-ink/25 md:focus:ring-1 md:focus:ring-ink/15",
-              prominent ? "py-4 text-xl leading-8" : "py-3 text-sm",
-            )}
+            className={tastingCommentFieldClass}
             style={{ userSelect: "text", WebkitUserSelect: "text" }}
           />
           <div className="mt-2 flex items-center justify-between gap-3">
@@ -952,6 +1008,14 @@ function TastingComments({
               comment={comment}
               muted="currentColor"
               prominent={prominent}
+              onSave={
+                comment.own
+                  ? (body) => onEditComment(comment.id, body)
+                  : undefined
+              }
+              onDelete={
+                comment.own ? () => onDeleteComment(comment.id) : undefined
+              }
             />
           ))}
         </ul>
@@ -1254,7 +1318,6 @@ function ReaderUtilitySheets({
           draft={comments.quoteDraft}
           error={comments.error}
           pending={comments.pending}
-          panelBackground={theme.background}
           foreground={theme.foreground}
           muted={theme.muted}
           onDraftChange={comments.onQuoteDraftChange}
@@ -1269,7 +1332,20 @@ function ReaderUtilitySheets({
     return (
       <ReadingSheet title="Comentário" theme={theme} onClose={onClose}>
         <ul>
-          <ReadingNoteCard comment={openNote} muted={theme.muted} />
+          <ReadingNoteCard
+            comment={openNote}
+            muted={theme.muted}
+            onSave={
+              openNote.own
+                ? (body) => comments.onEditComment(openNote.id, body)
+                : undefined
+            }
+            onDelete={
+              openNote.own
+                ? () => comments.onDeleteComment(openNote.id)
+                : undefined
+            }
+          />
         </ul>
       </ReadingSheet>
     );

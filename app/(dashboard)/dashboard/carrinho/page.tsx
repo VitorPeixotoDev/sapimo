@@ -4,7 +4,7 @@ import { requireDashboardViewer } from "@/lib/dashboard/viewer";
 import { listCatalogShopBooks } from "@/lib/shop/dal";
 
 export const metadata = {
-  title: "Carrinho · SAPIMO",
+  title: "Carrinho · Sapimo",
 };
 
 export default async function CartPage() {

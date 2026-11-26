@@ -8,6 +8,7 @@ export type TastingListItem = {
   chapterTitle: string;
   authorId: string;
   authorName: string;
+  authorUsername: string | null;
   authorImage: string | null;
   excerpt: string;
   synopsis: string;
@@ -16,6 +17,7 @@ export type TastingListItem = {
   createdAt: string;
   updatedAt: string;
   saved: boolean;
+  viewed: boolean;
   own: boolean;
   templateId: string;
   authorFavoriteAuthors: string[];
