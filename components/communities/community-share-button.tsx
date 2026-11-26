@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, Share2 } from "lucide-react";
 import { communityHref } from "@/lib/communities/paths";
+import { shareUrl } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 export function CommunityShareButton({
@@ -20,7 +21,7 @@ export function CommunityShareButton({
   const title = name.trim() || "Comunidade";
 
   async function share() {
-    const url = `${window.location.origin}${communityHref(slug)}`;
+    const url = shareUrl(communityHref(slug));
     const text = description.trim() || `Comunidade ${title} no Sapimo`;
     const payload = { title, text, url };
     try {

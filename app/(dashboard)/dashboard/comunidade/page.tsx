@@ -5,7 +5,7 @@ import { COMMUNITY_CREATE_LIMIT } from "@/lib/communities/limits";
 import { requireAuthorWorkspace } from "@/lib/dashboard/viewer";
 
 export const metadata = {
-  title: "Suas comunidades · SAPIMO",
+  title: "Suas comunidades · Sapimo",
 };
 
 export default async function ComunidadePage() {

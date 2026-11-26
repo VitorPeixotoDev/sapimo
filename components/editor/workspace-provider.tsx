@@ -18,8 +18,14 @@ type WorkspaceContextValue = {
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
-export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
-  const [mode, setMode] = useState<WorkspaceMode>("write");
+export function WorkspaceProvider({
+  children,
+  initialMode = "write",
+}: {
+  children: React.ReactNode;
+  initialMode?: WorkspaceMode;
+}) {
+  const [mode, setMode] = useState<WorkspaceMode>(initialMode);
   const value = useMemo(() => ({ mode, setMode }), [mode]);
 
   return (

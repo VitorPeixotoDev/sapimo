@@ -274,6 +274,20 @@
       "when": 1793900000000,
       "tag": "0038_subscriber_authors",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1794000000000,
+      "tag": "0039_beta_feedback_dismissals",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1794100000000,
+      "tag": "0040_user_usernames",
+      "breakpoints": true
     }
   ]
 }

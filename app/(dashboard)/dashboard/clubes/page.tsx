@@ -4,7 +4,7 @@ import { listDiscoveryClubPosts, listFollowedClubPosts } from "@/lib/club/dal";
 import { requireDashboardViewer } from "@/lib/dashboard/viewer";
 
 export const metadata = {
-  title: "Clubes de autores · SAPIMO",
+  title: "Clubes de autores · Sapimo",
 };
 
 export default async function ClubesPage() {

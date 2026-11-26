@@ -11,7 +11,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const SAFARI_HINT =
-  "No menu Arquivo do Safari, escolha Adicionar ao Dock. O SAPIMO abre numa janela própria, com o ícone no Dock.";
+  "No menu Arquivo do Safari, escolha Adicionar ao Dock. O Sapimo abre numa janela própria, com o ícone no Dock.";
 
 export function DesktopInstallControl({
   variant = "sidebar",
@@ -40,8 +40,8 @@ export function DesktopInstallControl({
     return (
       <button
         type="button"
-        aria-label="Instalar SAPIMO na área de trabalho"
-        title="Instalar SAPIMO na área de trabalho"
+        aria-label="Instalar Sapimo na área de trabalho"
+        title="Instalar Sapimo na área de trabalho"
         onClick={() => void promptDesktopInstall()}
         className="hidden size-9 shrink-0 items-center justify-center rounded-2xl border border-white/50 bg-white/50 text-ink/70 shadow-sm shadow-black/5 backdrop-blur-md transition hover:bg-white/70 hover:text-ink lg:inline-flex"
       >
@@ -59,7 +59,7 @@ export function DesktopInstallControl({
       >
         <Download className="size-4 shrink-0 text-ink/70" strokeWidth={1.6} />
         <span className="min-w-0">
-          <span className="block truncate text-sm font-medium text-ink">Instalar SAPIMO</span>
+          <span className="block truncate text-sm font-medium text-ink">Instalar Sapimo</span>
           <span className="block truncate text-[11px] text-ink/50">Atalho na área de trabalho</span>
         </span>
       </button>
@@ -115,7 +115,7 @@ function SafariToolbar({
         type="button"
         aria-expanded={open}
         aria-controls={open ? hintId : undefined}
-        aria-label="Como adicionar o SAPIMO ao Dock"
+        aria-label="Como adicionar o Sapimo ao Dock"
         title="Adicionar ao Dock"
         onClick={onToggle}
         className={cn(

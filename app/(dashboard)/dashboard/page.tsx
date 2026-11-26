@@ -15,7 +15,7 @@ import {
 import { EditorPreferencesSync } from "@/components/editor/editor-preferences-sync";
 
 export const metadata = {
-  title: "Painel · SAPIMO",
+  title: "Painel · Sapimo",
 };
 
 export default async function DashboardPage({

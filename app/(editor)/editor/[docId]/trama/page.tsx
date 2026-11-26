@@ -19,7 +19,7 @@ import {
 import { getSubscriberAuthors } from "@/lib/subscription/author-access";
 
 export const metadata = {
-  title: "Trama · SAPIMO",
+  title: "Trama · Sapimo",
 };
 
 export default async function TramaPage({

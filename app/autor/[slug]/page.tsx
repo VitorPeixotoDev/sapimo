@@ -1,4 +1,3 @@
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { AuthorSiteView } from "@/components/author-site/author-site-view";
 import { getPublishedAuthorSiteBySlug } from "@/lib/author-site/dal";
@@ -9,6 +8,7 @@ import {
   authorSiteDisplayName,
 } from "@/lib/author-site/portrait";
 import { authorProfileHref } from "@/lib/authors/paths";
+import { requestSiteOrigin } from "@/lib/request-origin";
 
 export const dynamic = "force-dynamic";
 
@@ -19,14 +19,14 @@ export async function generateMetadata({
   const site = await getPublishedAuthorSiteBySlug(slug);
   if (!site) {
     return {
-      title: "Autor · SAPIMO",
+      title: "Autor · Sapimo",
       robots: { index: false, follow: false },
     };
   }
 
   const name = authorSiteDisplayName(site.pageData);
   const description = site.pageData.hero.bio.replace(/\s+/g, " ").trim();
-  const origin = await requestOrigin();
+  const origin = await requestSiteOrigin();
   const portrait = authorProfilePortrait(site.pageData);
   const image = portrait
     ? `${origin}${authorSiteHref(slug)}/capa?v=${site.updatedAt.getTime()}`
@@ -34,7 +34,7 @@ export async function generateMetadata({
 
   return {
     metadataBase: new URL(origin),
-    title: `${name} · SAPIMO`,
+    title: `${name} · Sapimo`,
     description,
     openGraph: {
       title: name,
@@ -77,13 +77,4 @@ export default async function PublicAuthorSitePage({
       comments={comments}
     />
   );
-}
-
-async function requestOrigin() {
-  const headerList = await headers();
-  const host = headerList.get("x-forwarded-host") ?? headerList.get("host") ?? "localhost:3000";
-  const proto =
-    headerList.get("x-forwarded-proto") ??
-    (host.startsWith("localhost") ? "http" : "https");
-  return `${proto}://${host}`;
 }

@@ -6,7 +6,7 @@ import { dashboardHomeHref } from "@/lib/dashboard/section";
 import { getLiteraryPreferences } from "@/lib/onboarding";
 
 export const metadata = {
-  title: "Onboarding · SAPIMO",
+  title: "Onboarding · Sapimo",
 };
 
 export default async function OnboardingPage() {

@@ -1,6 +1,13 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import {
+  Children,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   BetaInviteConfirm,
@@ -191,6 +198,7 @@ export function BetaReaderDesk({ desk }: { desk: AuthorBetaDesk }) {
         empty="Você ainda não tem Leitores Beta ativos confirmados."
         detail="Confirmado"
         people={betas}
+        visibleCount={3}
         renderAction={(person) => (
           <DeskButton
             busy={busyId === person.inviteId}
@@ -302,6 +310,7 @@ function BetaGroup({
   detail,
   people,
   variant = "list",
+  visibleCount,
   renderAction,
 }: {
   title: string;
@@ -310,6 +319,7 @@ function BetaGroup({
   detail?: string | ((person: AuthorBetaPerson) => string);
   people: AuthorBetaPerson[];
   variant?: "list" | "panel";
+  visibleCount?: number;
   renderAction: (person: AuthorBetaPerson) => ReactNode;
 }) {
   const cards = people.map((person) => (
@@ -344,7 +354,9 @@ function BetaGroup({
         {people.length === 0 ? (
           <p className="text-xs text-[#8c8678]">{empty}</p>
         ) : (
-          <ul className="mt-3 flex flex-col gap-3">{cards}</ul>
+          <ProfileList className="mt-3 flex flex-col gap-3" visibleCount={visibleCount}>
+            {cards}
+          </ProfileList>
         )}
       </section>
     );
@@ -359,9 +371,67 @@ function BetaGroup({
       {people.length === 0 ? (
         <p className="text-xs text-[#8c8678]">{empty}</p>
       ) : (
-        <ul className="flex flex-col gap-3">{cards}</ul>
+        <ProfileList className="flex flex-col gap-3" visibleCount={visibleCount}>
+          {cards}
+        </ProfileList>
       )}
     </section>
+  );
+}
+
+function ProfileList({
+  className,
+  visibleCount,
+  children,
+}: {
+  className: string;
+  visibleCount?: number;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLUListElement>(null);
+  const [maxHeight, setMaxHeight] = useState<number>();
+  const count = Children.count(children);
+  const limited = visibleCount != null && count > visibleCount;
+
+  useLayoutEffect(() => {
+    const list = ref.current;
+    const limit = visibleCount;
+    if (!list || !limited || limit == null) return;
+    const scroller: HTMLUListElement = list;
+    const slots = limit;
+
+    function measure() {
+      const item = scroller.children.item(slots - 1);
+      if (!(item instanceof HTMLElement)) return;
+      const next = Math.ceil(
+        item.getBoundingClientRect().bottom -
+          scroller.getBoundingClientRect().top +
+          scroller.scrollTop,
+      );
+      setMaxHeight((current) => (current === next ? current : next));
+    }
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    for (const child of list.children) {
+      if (child instanceof HTMLElement) observer.observe(child);
+    }
+    return () => observer.disconnect();
+  }, [limited, visibleCount, count]);
+
+  return (
+    <ul
+      ref={ref}
+      className={cn(
+        className,
+        limited &&
+          "max-h-[30rem] overflow-y-auto overscroll-y-contain scrollbar-none md:max-h-[18.5rem]",
+      )}
+      style={limited && maxHeight ? { maxHeight } : undefined}
+    >
+      {children}
+    </ul>
   );
 }
 

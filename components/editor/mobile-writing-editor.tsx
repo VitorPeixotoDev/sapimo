@@ -17,6 +17,7 @@ import { TextCursor } from "@/lib/editor/text-cursor";
 import { SuggestionDock } from "@/components/editor/suggestion-dock";
 import { TastingContextDialog } from "@/components/editor/tasting-context-dialog";
 import { ArrowLeft, Bold, Italic, Monitor, Type } from "lucide-react";
+import { useBetaPassageAnchor, type BetaPassageAnchor } from "@/components/editor/beta-passage-anchor";
 import { DrawerStatusMenu } from "@/components/editor/drawer-status-menu";
 import { SaveStateLabel, type SaveState } from "@/components/editor/editor-status-bar";
 import { useManuscript } from "@/components/editor/manuscript-provider";
@@ -56,11 +57,15 @@ export function MobileWritingEditor({
   initialTitle,
   initialStatus,
   initialWorkspace,
+  passageAnchor = null,
+  onPassageAnchored,
 }: {
   documentId: string;
   initialTitle: string;
   initialStatus: DocumentStatus;
   initialWorkspace?: DocumentWorkspace;
+  passageAnchor?: BetaPassageAnchor | null;
+  onPassageAnchored?: () => void;
 }) {
   seedDocumentWorkspace(documentId, initialWorkspace);
   const {
@@ -87,6 +92,8 @@ export function MobileWritingEditor({
   const nodesRef = useRef(nodes);
   const saveActiveContentRef = useRef(saveActiveContent);
   const hydratedKeyRef = useRef<string | null>(null);
+  const passageRef = useRef<BetaPassageAnchor | null>(passageAnchor);
+  passageRef.current = passageAnchor;
   const lastTotalRef = useRef<number | null>(null);
   const titleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queueChapterSaveRef = useRef(queueChapterSave);
@@ -194,7 +201,9 @@ export function MobileWritingEditor({
         prepareMobileContent(stripInvalidAnnotationMarksFromJSON(content)),
         { emitUpdate: false },
       );
-      restoreReadingPlace(instance, documentId, activeNodeId);
+      if (passageRef.current?.chapterId !== activeNodeId) {
+        restoreReadingPlace(instance, documentId, activeNodeId);
+      }
       rememberChapterContent(
         activeNodeId,
         instance.getJSON(),
@@ -224,6 +233,15 @@ export function MobileWritingEditor({
       cancelled = true;
     };
   }, [activeDocument?.content, activeNodeId, documentId, editor]);
+
+  useBetaPassageAnchor({
+    editor,
+    documentId,
+    activeNodeId,
+    passage: passageAnchor,
+    ready: true,
+    onDone: () => onPassageAnchored?.(),
+  });
 
   useEffect(() => {
     return () => {

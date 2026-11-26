@@ -6,7 +6,7 @@ import type { CommunityExploreFilter } from "@/lib/communities/types";
 import { requireDashboardViewer } from "@/lib/dashboard/viewer";
 
 export const metadata = {
-  title: "Comunidades · SAPIMO",
+  title: "Comunidades · Sapimo",
 };
 
 export default async function ComunidadesPage({

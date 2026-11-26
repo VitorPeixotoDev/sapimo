@@ -69,8 +69,8 @@ export function TastingFeed({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Buscar por autor ou título"
-            aria-label="Buscar por autor ou título"
+            placeholder="Buscar por autor, @usuário ou título"
+            aria-label="Buscar por autor, @usuário ou título"
             autoComplete="off"
             className="w-full rounded-2xl border border-white/50 bg-white/70 py-3 pr-4 pl-11 text-sm text-ink shadow-sm shadow-black/5 outline-none backdrop-blur-md placeholder:text-ink/40 focus:border-ink/25 focus:ring-1 focus:ring-ink/15"
           />
@@ -133,7 +133,12 @@ export function TastingFeed({
 
 function tastingQueryMatches(item: TastingListItem, needle: string) {
   return normalizeSearch(
-    [item.bookTitle, item.chapterTitle, item.authorName].join(" "),
+    [
+      item.bookTitle,
+      item.chapterTitle,
+      item.authorName,
+      item.authorUsername ? `@${item.authorUsername}` : "",
+    ].join(" "),
   ).includes(needle);
 }
 

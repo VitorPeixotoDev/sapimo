@@ -127,9 +127,9 @@ export function EditorShell({
               </Link>
               <Link
                 href={ORIGINAIS_HREF}
-                className="text-muted-foreground hover:text-foreground text-xs tracking-wide uppercase"
+                className="text-muted-foreground hover:text-foreground text-xs tracking-wide"
               >
-                SAPIMO
+                Sapimo
               </Link>
             </div>
             <OutlineNav docId={docId} />
@@ -167,6 +167,7 @@ export function EditorShell({
             {immersive ? null : <EditorUndoButtons store={chromeStore} />}
             <input
               value={documentTitle}
+              readOnly={immersive}
               onChange={(event) => setDocumentTitle(event.target.value)}
               onBlur={() => {
                 const normalized = documentTitle.trim() || "Sem título";
@@ -200,16 +201,21 @@ export function EditorShell({
             {userMenu}
           </header>
           <div className="flex min-h-0 min-w-0 flex-1">
-            <div data-editor-scroll className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+            <div
+              data-editor-scroll
+              className="min-h-0 min-w-0 flex-1 overflow-y-auto"
+            >
               {children}
             </div>
-            <AnnotationSidebar
-              open={annotationsOpen}
-              onClose={() => setAnnotationsOpen(false)}
-              store={annotationStore}
-            />
+            {immersive ? null : (
+              <AnnotationSidebar
+                open={annotationsOpen}
+                onClose={() => setAnnotationsOpen(false)}
+                store={annotationStore}
+              />
+            )}
           </div>
-          <EditorStatusBar store={chromeStore} />
+          {immersive ? null : <EditorStatusBar store={chromeStore} />}
         </div>
       </div>
     </EditorChromeContext.Provider>

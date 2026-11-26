@@ -46,6 +46,7 @@ export type DiscoveryClubPost = {
 export type ProfileSearchHit = {
   authorId: string;
   authorName: string;
+  username: string;
   authorImage: string | null;
   clubName: string | null;
   following: boolean;

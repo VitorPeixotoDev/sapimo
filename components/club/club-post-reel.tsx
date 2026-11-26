@@ -7,6 +7,7 @@ import { ArrowLeft, Heart, Loader2, MessageCircle, Share, X } from "lucide-react
 import { AuthorMark } from "@/components/dashboard/profile-link";
 import { CLUB_COMMENT_MAX } from "@/lib/club/limits";
 import { clubAuthorHref, clubCoverSrc } from "@/lib/club/paths";
+import { shareUrl } from "@/lib/site";
 import { formatClubTime } from "@/lib/club/text";
 import type { ClubCommentView, ClubPostView } from "@/lib/club/types";
 import { dashboardScroller } from "@/lib/navigation/place";
@@ -155,7 +156,7 @@ function ReelSlide({
   }
 
   async function share() {
-    const url = `${window.location.origin}${clubAuthorHref(authorId)}#post-${post.id}`;
+    const url = shareUrl(`${clubAuthorHref(authorId)}#post-${post.id}`);
     const payload = { title: authorName, text: post.body.slice(0, 140), url };
     setError(null);
     setPending("share");

@@ -22,6 +22,8 @@ import { selectedDocument } from "@/lib/editor/selection-slice";
 import { TastingContextDialog } from "@/components/editor/tasting-context-dialog";
 import { SlashCommandMenu } from "@/components/editor/slash-command-menu";
 import { StyleSettings } from "@/components/editor/style-settings";
+import { useBetaPassageAnchor, type BetaPassageAnchor } from "@/components/editor/beta-passage-anchor";
+import { Devolutivas } from "@/components/editor/devolutivas";
 import { isWritingMode, useWorkspace } from "@/components/editor/workspace-provider";
 import { WorkspaceToolbar } from "@/components/editor/workspace-toolbar";
 import { WritingCanvas } from "@/components/editor/writing-canvas";
@@ -38,9 +40,9 @@ import {
   EMPTY_DOCUMENT_CONTENT,
   type OwnedDocument,
 } from "@/lib/documents/types";
+import type { DevolutivaComment, ManuscriptDevolutivas } from "@/lib/tasting/devolutivas";
 import {
   DEFAULT_EDITOR_PREFERENCES,
-  getWritingTheme,
   normalizeEditorPreferences,
   type EditorPreferences,
 } from "@/lib/editor-preferences";
@@ -76,6 +78,7 @@ import {
   restoreReadingPlace,
   usePersistReadingPlace,
 } from "@/lib/editor/reading-place";
+import { chapterForBetaQuote } from "@/lib/editor/quote-anchor";
 import {
   collectFindMatches,
   nextFindIndex,
@@ -149,9 +152,11 @@ function passageAround(editor: Editor, from: number, to: number) {
 export function WritingWorkspace({
   document,
   openBriefing = false,
+  devolutivas,
 }: {
   document: OwnedDocument;
   openBriefing?: boolean;
+  devolutivas: ManuscriptDevolutivas;
 }) {
   const docId = document.id;
   const { annotationsOpen, setAnnotationsOpen, chromeStore, annotationStore } =
@@ -171,7 +176,8 @@ export function WritingWorkspace({
     publishTastingPassage,
   } = useManuscript();
   const { mode, setMode } = useWorkspace();
-  const writing = isWritingMode(mode);
+  const writing = mode === "write";
+  const devolutivaMode = mode === "offensive";
   const saveActiveContentRef = useRef(saveActiveContent);
   const nodesRef = useRef(nodes);
   const activeNodeIdRef = useRef(activeNodeId);
@@ -180,6 +186,9 @@ export function WritingWorkspace({
   const tastingPickRef = useRef(tastingPick);
   const sapienteOpenRef = useRef(false);
   const modeRef = useRef(mode);
+  const [betaPassage, setBetaPassage] = useState<BetaPassageAnchor | null>(null);
+  const betaPassageRef = useRef<BetaPassageAnchor | null>(null);
+  betaPassageRef.current = betaPassage;
   const reportChapterMeasureRef = useRef(reportChapterMeasure);
   const tastingMeasureTimer = useRef(0);
   const chromeDraft = useRef<WriterChrome | null>(null);
@@ -373,7 +382,7 @@ export function WritingWorkspace({
     [docId],
   );
 
-  usePersistReadingPlace(docId, activeNodeId, editor);
+  usePersistReadingPlace(docId, activeNodeId, editor, mode !== "offensive");
 
   const activeContent = activeDocument?.content ?? EMPTY_DOCUMENT_CONTENT;
   const sapiente = sapienteOpen
@@ -466,8 +475,12 @@ export function WritingWorkspace({
       instance.commands.setContent(stripInvalidAnnotationMarksFromJSON(content), {
         emitUpdate: false,
       });
-      const restored = restoreReadingPlace(instance, docId, activeNodeId);
+      const anchoring = betaPassageRef.current?.chapterId === activeNodeId;
+      const restored = anchoring
+        ? false
+        : restoreReadingPlace(instance, docId, activeNodeId);
       if (
+        !anchoring &&
         !restored &&
         instance.state.selection.empty &&
         (instance.state.selection.from === 0 ||
@@ -547,6 +560,15 @@ export function WritingWorkspace({
       cancelled = true;
     };
   }, [activeContent, activeNodeId, annotationStore, docId, editor, revealBriefing]);
+
+  useBetaPassageAnchor({
+    editor,
+    documentId: docId,
+    activeNodeId,
+    passage: betaPassage,
+    ready: writing,
+    onDone: () => setBetaPassage(null),
+  });
 
   useEffect(() => {
     if (!editor) return;
@@ -882,16 +904,29 @@ export function WritingWorkspace({
     setTastingPassage({ content, words });
   }
 
+  function openBetaPassage(comment: DevolutivaComment) {
+    if (!comment.quote) return;
+    const chapterId = chapterForBetaQuote(nodesRef.current, comment.chapterId, comment.quote);
+    setMode("write");
+    if (!chapterId) return;
+    const next = { chapterId, quote: comment.quote };
+    betaPassageRef.current = next;
+    setBetaPassage(next);
+    if (chapterId !== activeNodeIdRef.current) selectNode(chapterId);
+  }
+
   return (
     <div
       data-writing-theme={mode === "write" ? preferences.theme : undefined}
       className={cn(
         "min-h-full transition-colors duration-500",
         (mode === "write" || mode === "publisher") && "word-desk-surface",
-        mode === "offensive" && getWritingTheme(preferences.theme).className,
       )}
     >
       <WorkspaceToolbar />
+      {devolutivaMode ? (
+        <Devolutivas data={devolutivas} onOpenInEditor={openBetaPassage} />
+      ) : null}
 
       {mode === "publisher" ? (
         <div
@@ -1065,6 +1100,7 @@ export function WritingWorkspace({
 
       <div
         aria-hidden={!writing}
+        inert={!writing ? true : undefined}
         className={cn(
           !writing && "pointer-events-none invisible h-0 overflow-hidden",
         )}
@@ -1073,7 +1109,6 @@ export function WritingWorkspace({
           preferences={preferences}
           pageSetup={pageSetup}
           zoom={zoom}
-          offensive={mode === "offensive"}
         >
           <EditorContent editor={editor} />
         </WritingCanvas>

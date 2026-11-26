@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { and, asc, desc, eq, exists, inArray, lt, ne, not, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { avatarSrc } from "@/lib/avatar/constants";
 import {
   CLUB_COVER_DATA_URL_MAX,
@@ -129,14 +130,17 @@ export async function searchAuthorProfiles(query: string): Promise<ProfileSearch
   const folded = foldProfileQuery(query);
   if (folded.length < 2) return [];
 
-  const pattern = `%${folded}%`;
+  const pattern = `%${escapeLike(folded)}%`;
+  const prefix = `${escapeLike(folded)}%`;
   const nameFold = foldedColumn(users.name);
   const clubFold = foldedColumn(authorClubs.name);
+  const usernameFold = foldedColumn(users.username);
 
   const rows = await db
     .select({
       authorId: users.id,
       authorName: users.name,
+      username: users.username,
       image: users.image,
       avatarUpdatedAt: userAvatars.updatedAt,
       primaryRole: userPreferences.primaryRole,
@@ -154,16 +158,24 @@ export async function searchAuthorProfiles(query: string): Promise<ProfileSearch
     .where(
       and(
         eq(userPreferences.onboardingCompleted, true),
-        sql`(${nameFold} like ${pattern} or ${clubFold} like ${pattern})`,
+        sql`(${nameFold} like ${pattern} escape '\\' or ${clubFold} like ${pattern} escape '\\' or ${usernameFold} like ${pattern} escape '\\')`,
       ),
     )
-    .orderBy(asc(users.name))
+    .orderBy(
+      sql`case
+        when ${users.username} = ${folded} then 0
+        when ${users.username} like ${prefix} escape '\\' then 1
+        else 2
+      end`,
+      asc(users.name),
+    )
     .limit(20);
 
   return rows.map((row) => ({
     authorId: row.authorId,
     authorName:
       row.authorName?.trim() || (row.primaryRole === "author" ? "Autor" : "Leitor"),
+    username: row.username,
     authorImage: row.avatarUpdatedAt
       ? avatarSrc(row.authorId, row.avatarUpdatedAt)
       : row.image,
@@ -721,14 +733,18 @@ const PROFILE_ASCII = "aaaaaeeeeiiiiooooouuuucn";
 function foldProfileQuery(value: string) {
   return value
     .trim()
+    .replace(/^@+/, "")
     .slice(0, 80)
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[%_\\]/g, "");
+    .toLowerCase();
 }
 
-function foldedColumn(column: typeof users.name | typeof authorClubs.name) {
+function escapeLike(value: string) {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+function foldedColumn(column: AnyPgColumn) {
   return sql`translate(lower(coalesce(${column}, '')), ${PROFILE_FOLDS}, ${PROFILE_ASCII})`;
 }
 

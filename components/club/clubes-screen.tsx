@@ -247,7 +247,7 @@ function ProfileSearchField({
           type="search"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          placeholder="Buscar perfis"
+          placeholder="Buscar por nome ou @usuário"
           autoComplete="off"
           className="w-full rounded-2xl border border-white/50 bg-white/70 py-3 pr-4 pl-11 text-sm text-ink shadow-sm shadow-black/5 outline-none backdrop-blur-md placeholder:text-ink/40 focus:border-ink/25 focus:ring-1 focus:ring-ink/15"
         />
@@ -374,7 +374,8 @@ function ProfileResults({
                   {profile.isAuthor ? <AuthorMark className="text-ink/70" /> : null}
                 </span>
                 <span className="mt-0.5 block truncate text-xs text-ink/50">
-                  {profile.clubName ?? "Perfil"}
+                  @{profile.username}
+                  {profile.clubName ? ` · ${profile.clubName}` : ""}
                   {profile.following ? " · Seguindo" : ""}
                 </span>
               </span>

@@ -33,6 +33,7 @@ export const users = pgTable("users", {
     .primaryKey()
     .$defaultFn(() => crypto.randomUUID()),
   name: text("name"),
+  username: varchar("username", { length: 30 }).notNull().unique(),
   email: text("email").unique(),
   emailVerified: timestamp("emailVerified", { mode: "date" }),
   image: text("image"),
@@ -345,6 +346,20 @@ export const tastingComments = pgTable(
     index("tastingComments_chapterId_idx").on(table.chapterId),
     index("tastingComments_createdAt_idx").on(table.createdAt),
   ],
+);
+
+export const betaFeedbackDismissals = pgTable(
+  "betaFeedbackDismissals",
+  {
+    commentId: text("commentId")
+      .primaryKey()
+      .references(() => tastingComments.id, { onDelete: "cascade" }),
+    authorId: text("authorId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [index("betaFeedbackDismissals_authorId_idx").on(table.authorId)],
 );
 
 export const tastingRatings = pgTable(

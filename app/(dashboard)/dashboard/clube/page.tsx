@@ -7,7 +7,7 @@ import { requireAuthorWorkspace } from "@/lib/dashboard/viewer";
 import { redirectUnlessSubscriberAuthor } from "@/lib/subscription/author-access";
 
 export const metadata = {
-  title: "Clube do Autor · SAPIMO",
+  title: "Clube do Autor · Sapimo",
 };
 
 export default async function ClubeDoAutorPage() {

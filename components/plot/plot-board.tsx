@@ -966,9 +966,9 @@ export function PlotBoard({
           </Link>
           <Link
             href={ORIGINAIS_HREF}
-            className="text-[11px] font-medium tracking-[0.22em] text-ink/45 uppercase transition hover:text-ink/70"
+            className="text-[11px] font-medium tracking-[0.22em] text-ink/45 transition hover:text-ink/70"
           >
-            SAPIMO
+            Sapimo
           </Link>
         </div>
         <EditorSectionTabs

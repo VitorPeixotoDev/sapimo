@@ -3,7 +3,7 @@ import { PaperScene } from "@/components/shell/paper-scene";
 import { requireAuthorWorkspace } from "@/lib/dashboard/viewer";
 
 export const metadata = {
-  title: "Criar nota · SAPIMO",
+  title: "Criar nota · Sapimo",
 };
 
 export default async function NewNotePage() {

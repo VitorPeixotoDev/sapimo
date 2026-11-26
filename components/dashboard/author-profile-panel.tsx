@@ -76,6 +76,9 @@ export function AuthorProfilePanel({
             <span className="min-w-0 truncate">{author.name}</span>
             {author.primaryRole === "author" ? <AuthorMark className="text-ink/70" /> : null}
           </h1>
+          {author.username ? (
+            <p className="mt-1 truncate text-sm text-ink/55">@{author.username}</p>
+          ) : null}
           {role ? (
             <p className="mt-2 inline-flex rounded-full border border-white/50 bg-white/50 px-2.5 py-1 text-[10px] font-medium tracking-[0.16em] text-ink/70 uppercase shadow-sm shadow-black/5 backdrop-blur-md">
               {role.kicker}

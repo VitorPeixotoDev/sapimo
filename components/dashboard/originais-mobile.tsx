@@ -34,6 +34,7 @@ export function OriginaisMobile({
   pendingId,
   initialDrawer,
   betaPick,
+  betaCommentCounts = {},
   onToggleBetaPick,
   onBetaPick,
   onOpenPicker,
@@ -48,6 +49,7 @@ export function OriginaisMobile({
   pendingId: string | null;
   initialDrawer?: typeof NOTES_DRAWER_ID;
   betaPick: boolean;
+  betaCommentCounts?: Record<string, number>;
   onToggleBetaPick: () => void;
   onBetaPick: (doc: DocumentListItem) => void;
   onOpenPicker: () => void;
@@ -106,6 +108,7 @@ export function OriginaisMobile({
               pendingId={pendingId}
               initialDrawer={initialDrawer}
               betaPick={betaPick}
+              betaCommentCounts={betaCommentCounts}
               onBetaPick={onBetaPick}
               onDelete={onDelete}
               onDeleteNote={onDeleteNote}

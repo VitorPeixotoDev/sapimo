@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { SITE_ORIGIN } from "@/lib/site";
+
+const PROVISIONAL_HOST = "sapimo.vercel.app";
 
 function isLoginPath(pathname: string) {
   return pathname === "/login" || pathname.startsWith("/login/");
@@ -25,6 +28,18 @@ function safeCallbackUrl(pathname: string) {
 }
 
 export const proxy = auth((req) => {
+  const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "")
+    .split(",")[0]
+    ?.trim()
+    .replace(/:\d+$/, "");
+  if (host === PROVISIONAL_HOST) {
+    const destination = new URL(
+      `${req.nextUrl.pathname}${req.nextUrl.search}`,
+      SITE_ORIGIN,
+    );
+    return NextResponse.redirect(destination, 308);
+  }
+
   const { pathname } = req.nextUrl;
   const isPublic = isPublicPath(pathname);
   const isApi = pathname.startsWith("/api/");

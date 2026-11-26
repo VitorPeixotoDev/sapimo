@@ -2,18 +2,21 @@ import type { Metadata, Viewport } from "next";
 import { geistMono, geistSans, writingFontVariables } from "@/app/fonts";
 import { RegisterServiceWorker } from "@/components/pwa/register-service-worker";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { SITE_ORIGIN } from "@/lib/site";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "SAPIMO",
+  metadataBase: new URL(SITE_ORIGIN),
+  title: "Sapimo",
   description: "Editor de texto focado em escritores.",
-  applicationName: "SAPIMO",
+  applicationName: "Sapimo",
   appleWebApp: {
     capable: true,
-    title: "SAPIMO",
+    title: "Sapimo",
     statusBarStyle: "default",
   },
   icons: {
+    icon: [{ url: "/icon_bg_phone.png", type: "image/png", sizes: "320x320" }],
     apple: [
       {
         url: "/icons/apple-touch-icon.png",

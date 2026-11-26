@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookSaleLinks } from "@/components/shop/book-sale-links";
@@ -11,6 +10,7 @@ import { getPublicShopBook } from "@/lib/shop/dal";
 import { shopCoverSrc } from "@/lib/shop/paths";
 import { shopShareText } from "@/lib/shop/share";
 import { sanitizeSynopsisHtml } from "@/lib/shop/synopsis";
+import { requestSiteOrigin } from "@/lib/request-origin";
 
 export const dynamic = "force-dynamic";
 
@@ -21,17 +21,17 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { bookId } = await params;
   const book = await getPublicShopBook(bookId);
-  if (!book) return { title: "Livro · SAPIMO" };
+  if (!book) return { title: "Livro · Sapimo" };
 
   const description = shopShareText(book);
-  const origin = await requestOrigin();
+  const origin = await requestSiteOrigin();
   const image = book.hasCover
     ? `${origin}${shopCoverSrc(book.id, book.updatedAt)}`
     : undefined;
 
   return {
     metadataBase: new URL(origin),
-    title: `${book.title} · SAPIMO`,
+    title: `${book.title} · Sapimo`,
     description,
     openGraph: {
       title: book.title,
@@ -118,18 +118,9 @@ export default async function ShopBookPage({
           href="/"
           className="mt-10 inline-flex text-sm font-medium text-ink/50 hover:text-ink"
         >
-          SAPIMO
+          Sapimo
         </Link>
       </article>
     </PaperScene>
   );
-}
-
-async function requestOrigin() {
-  const headerList = await headers();
-  const host = headerList.get("x-forwarded-host") ?? headerList.get("host") ?? "localhost:3000";
-  const proto =
-    headerList.get("x-forwarded-proto") ??
-    (host.startsWith("localhost") ? "http" : "https");
-  return `${proto}://${host}`;
 }

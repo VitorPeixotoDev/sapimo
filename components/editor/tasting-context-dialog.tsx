@@ -227,7 +227,7 @@ export function TastingContextDialog({
               </div>
               <p className="mt-2 text-sm leading-relaxed text-ink/65">
                 {audience === "public"
-                  ? "O texto fica na biblioteca, aberto para qualquer pessoa da SAPIMO, até 5.000 palavras."
+                  ? "O texto fica na biblioteca, aberto para qualquer pessoa da Sapimo, até 5.000 palavras."
                   : `Só os leitores beta que você escolher veem este texto. Não há limite de palavras. No máximo ${MAX_TASTING_BETA_READERS} leitores por texto.`}
               </p>
             </fieldset>

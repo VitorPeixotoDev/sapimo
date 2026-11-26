@@ -63,7 +63,7 @@ export function TastingShelf({
   const orderedItems = useMemo(() => sortTastingsByNewest(items), [items]);
   const description =
     subtitle ??
-    `Capítulos inteiros liberados pelos autores, até ${MAX_TASTING_WORDS.toLocaleString("pt-BR")} palavras. Abertos para qualquer pessoa da SAPIMO.`;
+    `Capítulos inteiros liberados pelos autores, até ${MAX_TASTING_WORDS.toLocaleString("pt-BR")} palavras. Abertos para qualquer pessoa da Sapimo.`;
   const showVacant = vacant && orderedItems.length === 0;
   const rowItems = showVacant ? suggestions : orderedItems;
   const pool = useMemo(() => {
@@ -330,16 +330,14 @@ function TastingThumb({
   onCloseSynopsis: () => void;
   onOpen: () => void;
 }) {
-  const storedNew = useTastingIsNew(item.chapterId);
-  const [dismissed, setDismissed] = useState(false);
-  const isNew = storedNew && !dismissed;
+  const isNew = useTastingIsNew(item.chapterId, item.viewed);
   const passageTitle = isTastingPassageChapter(item.chapterId)
     ? item.chapterTitle.trim()
     : "";
   const coverTitle = passageTitle || item.bookTitle;
 
   function open() {
-    setDismissed(true);
+    markTastingOpenedInSession(item.chapterId);
     onOpen();
   }
 

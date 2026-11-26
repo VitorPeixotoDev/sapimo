@@ -946,13 +946,21 @@ async function listTopics(communityId: string, viewerId: string) {
 
 async function listMembers(communityId: string, query = "") {
   const term = query.replace(/\s+/g, " ").trim().slice(0, 80);
+  const handle = term.replace(/^@+/, "");
   const filters = [eq(communityMembers.communityId, communityId)];
-  if (term) filters.push(ilike(users.name, likeContains(term)));
+  if (term) {
+    const match = or(
+      ilike(users.name, likeContains(term)),
+      ilike(users.username, likeContains(handle)),
+    );
+    if (match) filters.push(match);
+  }
 
   const rows = await db
     .select({
       userId: users.id,
       name: users.name,
+      username: users.username,
       image: users.image,
       avatarUpdatedAt: userAvatars.updatedAt,
       role: communityMembers.role,
@@ -972,6 +980,7 @@ async function listMembers(communityId: string, query = "") {
     (row): CommunityMemberView => ({
       userId: row.userId,
       name: displayName(row.name),
+      username: row.username,
       image: personImage(row.userId, row.image, row.avatarUpdatedAt),
       role: row.role,
       joinedAt: row.joinedAt.toISOString(),

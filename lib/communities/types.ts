@@ -57,6 +57,7 @@ export type CommunityTopicItem = {
 export type CommunityMemberView = {
   userId: string;
   name: string;
+  username: string;
   image: string | null;
   role: CommunityMemberRole;
   joinedAt: string;

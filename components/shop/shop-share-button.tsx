@@ -3,6 +3,7 @@
 import { useState, type MouseEvent } from "react";
 import { Check, Share2 } from "lucide-react";
 import { shopBookHref } from "@/lib/shop/paths";
+import { shareUrl } from "@/lib/site";
 import { shopShareText } from "@/lib/shop/share";
 import type { ShopBook } from "@/lib/shop/types";
 import { cn } from "@/lib/utils";
@@ -21,7 +22,7 @@ export function ShopShareButton({
   async function share(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
-    const url = `${window.location.origin}${shopBookHref(book.id)}`;
+    const url = shareUrl(shopBookHref(book.id));
     const text = shopShareText(book);
     const payload = { title: book.title, text, url };
     try {

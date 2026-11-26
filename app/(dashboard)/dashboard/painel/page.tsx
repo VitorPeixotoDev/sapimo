@@ -6,7 +6,7 @@ import { requireAuthorWorkspace } from "@/lib/dashboard/viewer";
 import { redirectUnlessSubscriberAuthor } from "@/lib/subscription/author-access";
 
 export const metadata = {
-  title: "Painel do Autor · SAPIMO",
+  title: "Painel do Autor · Sapimo",
 };
 
 export default async function AuthorPanelPage() {

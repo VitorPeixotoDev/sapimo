@@ -15,7 +15,7 @@ export async function generateMetadata({
   const { authorId } = await params;
   const community = isUserId(authorId) ? await getAuthorCommunity(authorId) : null;
   return {
-    title: community ? `${community.name} · SAPIMO` : "Comunidade · SAPIMO",
+    title: community ? `${community.name} · Sapimo` : "Comunidade · Sapimo",
   };
 }
 

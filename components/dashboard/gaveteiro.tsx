@@ -38,6 +38,7 @@ export function Gaveteiro({
   onDelete,
   onDeleteNote,
   betaPick = false,
+  betaCommentCounts = {},
   onBetaPick,
 }: {
   documents: DocumentListItem[];
@@ -47,6 +48,7 @@ export function Gaveteiro({
   onDelete: (doc: DocumentListItem) => Promise<void>;
   onDeleteNote: (note: NoteListItem) => Promise<void>;
   betaPick?: boolean;
+  betaCommentCounts?: Record<string, number>;
   onBetaPick?: (doc: DocumentListItem) => void;
 }) {
   const router = useRouter();
@@ -160,6 +162,7 @@ export function Gaveteiro({
                             moving={movingId === doc.id}
                             disabled={pendingId !== null || movingId !== null}
                             betaPick={betaPick}
+                            betaCommentCount={betaCommentCounts[doc.id] ?? 0}
                             onDelete={onDelete}
                             onMove={betaPick ? undefined : handleMove}
                             onBetaPick={onBetaPick}
