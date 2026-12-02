@@ -21,14 +21,18 @@ export function AuthorLink({
   const initial = name.slice(0, 1).toUpperCase() || "A";
 
   return (
+    <span
+      className={cn(
+        "flex min-w-0 items-center gap-1.5 rounded-full",
+        onCover ? "-ml-0.5 py-0.5" : "py-0.5 pl-0.5",
+      )}
+    >
     <Link
       href={authorProfileHref(authorId)}
       aria-label={`Perfil de ${name}, autor`}
       className={cn(
         "group/author flex min-w-0 items-center gap-1.5 rounded-full transition",
-        onCover
-          ? "-ml-0.5 py-0.5 pr-1 hover:bg-ink/25"
-          : "py-0.5 pr-1 pl-0.5 hover:bg-white/50",
+        onCover ? "hover:bg-ink/25" : "hover:bg-white/50",
       )}
     >
       {image ? (
@@ -68,7 +72,8 @@ export function AuthorLink({
       >
         {name}
       </span>
-      <AuthorMark className={onCover ? "text-paper" : "text-ink/70"} />
     </Link>
+    <AuthorMark userId={authorId} tone={onCover ? "inverse" : "default"} />
+    </span>
   );
 }

@@ -1,6 +1,7 @@
 export const DASHBOARD_SCROLL = "dashboard-scroll";
 
 const CLUBES_KEY = "sapimo:return:clubes";
+const RESENHAS_KEY = "sapimo:return:resenhas";
 const PROFILE_KEY = "sapimo:return:perfil";
 
 export type ClubesFeedId = "following" | "discovery";
@@ -35,6 +36,32 @@ export function rememberClubesPlace(feed: ClubesFeedId) {
     scrollTop: dashboardScroller()?.scrollTop ?? 0,
     feed,
     restore: true,
+  });
+}
+
+export function readResenhasPlace(): ClubesPlace | null {
+  return readPlace<ClubesPlace>(RESENHAS_KEY);
+}
+
+export function writeResenhasPlace(place: ClubesPlace) {
+  writePlace(RESENHAS_KEY, place);
+}
+
+export function rememberResenhasPlace(feed: ClubesFeedId) {
+  writeResenhasPlace({
+    scrollTop: dashboardScroller()?.scrollTop ?? 0,
+    feed,
+    restore: true,
+  });
+}
+
+export function trackResenhasPlace(feed: ClubesFeedId) {
+  const current = readResenhasPlace();
+  if (current?.restore) return;
+  writeResenhasPlace({
+    scrollTop: dashboardScroller()?.scrollTop ?? 0,
+    feed,
+    restore: false,
   });
 }
 

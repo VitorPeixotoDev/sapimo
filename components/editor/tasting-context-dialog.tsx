@@ -288,7 +288,7 @@ export function TastingContextDialog({
                                 className="size-4 accent-ink"
                               />
                               <span className="min-w-0 flex-1 truncate">{reader.name}</span>
-                              {reader.author ? <AuthorMark /> : null}
+                              {reader.author ? <AuthorMark userId={reader.userId} /> : null}
                             </label>
                           </li>
                         );

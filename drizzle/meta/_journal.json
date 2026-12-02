@@ -288,6 +288,20 @@
       "when": 1794100000000,
       "tag": "0040_user_usernames",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1794200000000,
+      "tag": "0041_review_clubs",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1794300000000,
+      "tag": "0042_review_club_images",
+      "breakpoints": true
     }
   ]
 }

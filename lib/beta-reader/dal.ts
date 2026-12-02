@@ -1,9 +1,12 @@
 import { cache } from "react";
-import { and, count, desc, eq, inArray, notExists, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, notExists, or, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { auth } from "@/auth";
 import { avatarSrc } from "@/lib/avatar/constants";
+import { SUBSCRIBER_AUTHOR_DENIED, getSubscriberAuthors } from "@/lib/subscription/author-access";
 import { db } from "@/src/db";
 import {
+  authorClubs,
   betaFeedbackDismissals,
   betaReaderInvites,
   tastingChapters,
@@ -45,6 +48,18 @@ export type AuthorBetaDesk = {
 export type BetaReaderLink = {
   id: string;
   status: BetaReaderInviteStatus;
+};
+
+export type BetaInviteRelation = "none" | "invited" | "requested" | "beta";
+
+export type BetaInviteCandidate = {
+  userId: string;
+  name: string;
+  username: string;
+  image: string | null;
+  author: boolean;
+  clubName: string | null;
+  relation: BetaInviteRelation;
 };
 
 export type BetaReaderCardState = {
@@ -200,6 +215,151 @@ export async function listOwnedAcceptedBetaReaders() {
       image: person.image,
       author: person.author,
     }));
+}
+
+const BETA_SEARCH_FOLDS = "áàâãäéèêëíìîïóòôõöúùûüçñ";
+const BETA_SEARCH_ASCII = "aaaaaeeeeiiiiooooouuuucn";
+
+export async function searchOwnedBetaInvitees(query: string) {
+  const userId = await currentUserId();
+  if (!userId) return fail("Entre para buscar pessoas.");
+
+  const [author, subscriber] = await Promise.all([
+    db
+      .select({ role: userPreferences.primaryRole })
+      .from(userPreferences)
+      .where(eq(userPreferences.userId, userId))
+      .limit(1),
+    getSubscriberAuthors(userId),
+  ]);
+  if (author[0]?.role !== "author") {
+    return fail("Só um autor pode convidar um Leitor Beta.");
+  }
+  if (!subscriber) return fail(SUBSCRIBER_AUTHOR_DENIED);
+
+  const raw = query.trim().slice(0, 80);
+  const folded = foldBetaSearch(raw);
+  const email = betaEmailQuery(raw);
+  if (folded.length < 2 && !email) return { ok: true as const, people: [] };
+
+  const pattern = `%${escapeBetaLike(folded)}%`;
+  const prefix = `${escapeBetaLike(folded)}%`;
+  const nameFold = foldedBetaColumn(users.name);
+  const clubFold = foldedBetaColumn(authorClubs.name);
+  const usernameFold = foldedBetaColumn(users.username);
+  const textMatch =
+    folded.length >= 2
+      ? sql`(${nameFold} like ${pattern} escape '\\' or ${clubFold} like ${pattern} escape '\\' or ${usernameFold} like ${pattern} escape '\\')`
+      : undefined;
+  const emailMatch = email ? sql`lower(${users.email}) = ${email}` : undefined;
+  const match =
+    textMatch && emailMatch ? or(textMatch, emailMatch) : (textMatch ?? emailMatch);
+  if (!match) return { ok: true as const, people: [] };
+
+  const rows = await db
+    .select({
+      userId: users.id,
+      name: users.name,
+      username: users.username,
+      oauthImage: users.image,
+      avatarUpdatedAt: userAvatars.updatedAt,
+      primaryRole: userPreferences.primaryRole,
+      clubName: authorClubs.name,
+    })
+    .from(users)
+    .leftJoin(userPreferences, eq(userPreferences.userId, users.id))
+    .leftJoin(userAvatars, eq(userAvatars.userId, users.id))
+    .leftJoin(authorClubs, eq(authorClubs.userId, users.id))
+    .where(and(ne(users.id, userId), match))
+    .orderBy(
+      email
+        ? sql`case
+            when ${users.username} = ${folded} then 0
+            when lower(${users.email}) = ${email} then 0
+            when ${users.username} like ${prefix} escape '\\' then 1
+            else 2
+          end`
+        : sql`case
+            when ${users.username} = ${folded} then 0
+            when ${users.username} like ${prefix} escape '\\' then 1
+            else 2
+          end`,
+      asc(users.name),
+    )
+    .limit(12);
+
+  const links =
+    rows.length === 0
+      ? []
+      : await db
+          .select({
+            readerId: betaReaderInvites.readerId,
+            status: betaReaderInvites.status,
+            origin: betaReaderInvites.origin,
+          })
+          .from(betaReaderInvites)
+          .where(
+            and(
+              eq(betaReaderInvites.authorId, userId),
+              inArray(
+                betaReaderInvites.readerId,
+                rows.map((row) => row.userId),
+              ),
+            ),
+          );
+  const relationByReader = new Map(links.map((link) => [link.readerId, link]));
+
+  return {
+    ok: true as const,
+    people: rows.map((row) => {
+      const link = relationByReader.get(row.userId);
+      return {
+        userId: row.userId,
+        name: personName(row.name, "reader", row.primaryRole),
+        username: row.username,
+        image: row.avatarUpdatedAt
+          ? avatarSrc(row.userId, row.avatarUpdatedAt)
+          : row.oauthImage,
+        author: row.primaryRole === "author",
+        clubName: row.clubName,
+        relation: betaInviteRelation(link?.status ?? null, link?.origin ?? null),
+      };
+    }),
+  };
+}
+
+function foldBetaSearch(value: string) {
+  return value
+    .trim()
+    .replace(/^@+/, "")
+    .slice(0, 80)
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase();
+}
+
+function betaEmailQuery(value: string) {
+  const email = value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+  return email;
+}
+
+function escapeBetaLike(value: string) {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+function foldedBetaColumn(column: AnyPgColumn) {
+  return sql`translate(lower(coalesce(${column}, '')), ${BETA_SEARCH_FOLDS}, ${BETA_SEARCH_ASCII})`;
+}
+
+function betaInviteRelation(
+  status: BetaReaderInviteStatus | null,
+  origin: BetaReaderInviteOrigin | null,
+): BetaInviteRelation {
+  if (status === "accepted") return "beta";
+  if (status === "pending" && origin === "invite") return "invited";
+  if (status === "pending" && origin === "request") return "requested";
+  return "none";
 }
 
 export async function inviteOwnedBetaReader(readerId: string) {

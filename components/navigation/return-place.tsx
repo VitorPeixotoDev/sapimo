@@ -8,7 +8,9 @@ import {
   dashboardScroller,
   readClubesPlace,
   readProfilePlace,
+  readResenhasPlace,
   writeClubesPlace,
+  writeResenhasPlace,
   type ClubesFeedId,
 } from "@/lib/navigation/place";
 
@@ -28,6 +30,26 @@ export function useRestoreClubesPlace(
       const current = readClubesPlace();
       if (!current?.restore) return;
       writeClubesPlace({ ...current, restore: false });
+    });
+  }, [feed, setFeed]);
+}
+
+export function useRestoreResenhasPlace(
+  feed: ClubesFeedId,
+  setFeed: (feed: ClubesFeedId) => void,
+) {
+  useLayoutEffect(() => {
+    const place = readResenhasPlace();
+    if (!place?.restore) return;
+    if (place.feed !== feed) {
+      setFeed(place.feed);
+      return;
+    }
+    scrollDashboard(place.scrollTop);
+    queueMicrotask(() => {
+      const current = readResenhasPlace();
+      if (!current?.restore) return;
+      writeResenhasPlace({ ...current, restore: false });
     });
   }, [feed, setFeed]);
 }

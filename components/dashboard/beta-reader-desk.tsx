@@ -14,6 +14,7 @@ import {
   betaInviteConfirmCopy,
   type BetaInviteDecision,
 } from "@/components/dashboard/beta-invite-confirm";
+import { BetaInviteSearch } from "@/components/dashboard/beta-invite-search";
 import { ProfileLink } from "@/components/dashboard/profile-link";
 import type { AuthorBetaDesk, AuthorBetaPerson } from "@/lib/beta-reader/dal";
 import { cn } from "@/lib/utils";
@@ -181,6 +182,27 @@ export function BetaReaderDesk({ desk }: { desk: AuthorBetaDesk }) {
         empty="Nenhum convite aguardando aceite."
         detail="Aguardando aceite"
         people={sent}
+        toolbar={
+          <BetaInviteSearch
+            onInvited={(person) => {
+              if (person.status === "accepted") {
+                setRequests((current) =>
+                  current.filter((item) => item.userId !== person.userId),
+                );
+                setBetas((current) => [
+                  person,
+                  ...current.filter((item) => item.userId !== person.userId),
+                ]);
+              } else {
+                setSent((current) => [
+                  person,
+                  ...current.filter((item) => item.userId !== person.userId),
+                ]);
+              }
+              router.refresh();
+            }}
+          />
+        }
         renderAction={(person) => (
           <DeskButton
             busy={busyId === person.inviteId}
@@ -311,6 +333,7 @@ function BetaGroup({
   people,
   variant = "list",
   visibleCount,
+  toolbar,
   renderAction,
 }: {
   title: string;
@@ -320,6 +343,7 @@ function BetaGroup({
   people: AuthorBetaPerson[];
   variant?: "list" | "panel";
   visibleCount?: number;
+  toolbar?: ReactNode;
   renderAction: (person: AuthorBetaPerson) => ReactNode;
 }) {
   const cards = people.map((person) => (
@@ -351,8 +375,9 @@ function BetaGroup({
             {people.length.toLocaleString("pt-BR")}
           </span>
         </div>
+        {toolbar ? <div className="mt-3">{toolbar}</div> : null}
         {people.length === 0 ? (
-          <p className="text-xs text-[#8c8678]">{empty}</p>
+          <p className={cn("text-xs text-[#8c8678]", toolbar && "mt-3")}>{empty}</p>
         ) : (
           <ProfileList className="mt-3 flex flex-col gap-3" visibleCount={visibleCount}>
             {cards}
@@ -368,6 +393,7 @@ function BetaGroup({
         <h3 className="text-xs font-bold tracking-wider text-[#454139] uppercase">{title}</h3>
         {meta ? <span className="text-[11px] font-medium text-[#868072]">{meta}</span> : null}
       </div>
+      {toolbar}
       {people.length === 0 ? (
         <p className="text-xs text-[#8c8678]">{empty}</p>
       ) : (

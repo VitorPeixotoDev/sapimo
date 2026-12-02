@@ -371,7 +371,7 @@ function ProfileResults({
               <span className="min-w-0">
                 <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-ink">
                   <span className="truncate">{profile.authorName}</span>
-                  {profile.isAuthor ? <AuthorMark className="text-ink/70" /> : null}
+                  {profile.isAuthor ? <AuthorMark userId={profile.authorId} /> : null}
                 </span>
                 <span className="mt-0.5 block truncate text-xs text-ink/50">
                   @{profile.username}

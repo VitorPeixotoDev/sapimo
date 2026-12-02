@@ -1069,7 +1069,7 @@ function ReaderOpening({
           style={{ color: muted }}
         >
           {authorName}
-          <AuthorMark />
+          <AuthorMark userId={authorId} />
         </Link>
       ) : null}
       <BookFlourish color={muted} />

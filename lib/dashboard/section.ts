@@ -13,6 +13,7 @@ export const PAINEL_HREF = "/dashboard/painel";
 export const COMUNIDADE_HREF = "/dashboard/comunidade";
 export const CLUBES_HREF = "/dashboard/clubes";
 export const COMUNIDADES_HREF = "/dashboard/comunidades";
+export const RESENHAS_HREF = "/dashboard/resenhas";
 export const CARRINHO_HREF = "/dashboard/carrinho";
 
 export const PRESENCE_NAV = [
@@ -56,6 +57,12 @@ export const READER_DIRECTORIES = [
     href: COMUNIDADES_HREF,
     label: "Comunidades",
     hint: "Fóruns de idéias",
+  },
+  {
+    id: "resenhas",
+    href: RESENHAS_HREF,
+    label: "Clube de Resenhas",
+    hint: "Resenhas de leitores",
   },
 ] as const;
 

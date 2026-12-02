@@ -304,7 +304,7 @@ function ReelAuthorHeader({
         <span className="min-w-0">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-sm font-medium">{entry.authorName}</span>
-            <AuthorMark className="text-white/80" />
+            <AuthorMark userId={entry.authorId} tone="inverse" />
           </span>
           {entry.authorHint ? (
             <span className="mt-0.5 block truncate text-[11px] text-white/55">{entry.authorHint}</span>

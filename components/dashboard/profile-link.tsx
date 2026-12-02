@@ -1,12 +1,28 @@
 import Link from "next/link";
 import { PenLine } from "lucide-react";
+import { AuthorQuickButton } from "@/components/dashboard/author-quick-button";
 import { authorProfileHref } from "@/lib/authors/paths";
 import { cn } from "@/lib/utils";
 
-export function AuthorMark({ className }: { className?: string }) {
+export function AuthorMark({
+  userId,
+  tone = "default",
+  className,
+}: {
+  userId?: string;
+  tone?: "default" | "inverse";
+  className?: string;
+}) {
+  if (userId) {
+    return <AuthorQuickButton userId={userId} tone={tone} className={className} />;
+  }
+
   return (
     <span
-      className={cn("inline-flex shrink-0 items-center text-current", className)}
+      className={cn(
+        "inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-ink/10 text-current",
+        className,
+      )}
       title="Autor"
     >
       <PenLine className="size-3.5" strokeWidth={1.7} aria-hidden />
@@ -34,13 +50,11 @@ export function ProfileLink({
   const initial = name.slice(0, 1).toUpperCase() || "L";
 
   return (
+    <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
     <Link
       href={authorProfileHref(userId)}
       aria-label={author ? `Perfil de ${name}, autor` : `Perfil de ${name}`}
-      className={cn(
-        "inline-flex min-w-0 items-center gap-2 rounded-full py-0.5 pr-1 text-inherit transition hover:underline focus-visible:ring-2 focus-visible:ring-ink/20 focus-visible:outline-none",
-        className,
-      )}
+      className="inline-flex min-w-0 items-center gap-2 rounded-full py-0.5 text-inherit transition hover:underline focus-visible:ring-2 focus-visible:ring-ink/20 focus-visible:outline-none"
     >
       {image ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -61,7 +75,8 @@ export function ProfileLink({
         </span>
       )}
       <span className="truncate text-sm font-medium">{name}</span>
-      {author ? <AuthorMark /> : null}
     </Link>
+    {author ? <AuthorMark userId={userId} /> : null}
+    </span>
   );
 }

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BookHeart,
   BookOpen,
   LayoutDashboard,
   Globe,
@@ -60,7 +61,8 @@ const PRESENCE_ICONS = {
 const DIRECTORY_ICONS = {
   clubes: Users,
   comunidades: MessageCircle,
-} as const;
+  resenhas: BookHeart,
+} as const satisfies Record<ReaderDirectoryId, LucideIcon>;
 
 export function MobileAreaMenu({
   authorLayout = true,
