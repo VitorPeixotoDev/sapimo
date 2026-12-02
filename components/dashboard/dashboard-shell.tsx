@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ShoppingCart } from "lucide-react";
+import { AuthorMobileTabs } from "@/components/dashboard/author-mobile-tabs";
+import { RememberDashboardSide } from "@/components/dashboard/remember-dashboard-side";
 import { DashboardSidebar } from "@/components/dashboard/dashboard-sidebar";
 import { MobileDashboardHeader } from "@/components/dashboard/mobile-dashboard-header";
 import { PaperScene } from "@/components/shell/paper-scene";
@@ -56,8 +58,12 @@ export async function DashboardShell({
     section === "comunidade" ||
     section === "clubes" ||
     section === "comunidades" ||
+    section === "resenhas" ||
     section === "carrinho";
-  const hasMobileTabBar = section === "biblioteca" || section === "originais";
+  const hasMobileTabBar =
+    section === "biblioteca" ||
+    section === "originais" ||
+    (authorLayout && section === "loja");
 
   return (
     <SubscriberAccessProvider
@@ -65,6 +71,7 @@ export async function DashboardShell({
       initialOpen={paywallOpen}
     >
     <PaperScene>
+      <RememberDashboardSide />
       <div
         className={cn(
           "flex h-dvh min-h-dvh w-full overflow-hidden bg-white/40 backdrop-blur-lg",
@@ -102,6 +109,7 @@ export async function DashboardShell({
           )}
           {children}
         </div>
+        {authorLayout ? <AuthorMobileTabs /> : null}
         {section === "carrinho" ? null : (
           <Link
             href={CARRINHO_HREF}

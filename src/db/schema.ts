@@ -866,3 +866,164 @@ export const communityCategoryLinks = pgTable(
     index("communityCategoryLinks_categoryId_idx").on(table.categoryId),
   ],
 );
+
+export const reviewClubFollowRoles = ["owner", "follower"] as const;
+export type ReviewClubFollowRole = (typeof reviewClubFollowRoles)[number];
+
+export const reviewClubs = pgTable(
+  "reviewClubs",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    name: varchar("name", { length: 80 }).notNull(),
+    slug: varchar("slug", { length: 80 }).notNull(),
+    description: text("description").notNull().default(""),
+    coverImage: text("coverImage"),
+    avatarImage: text("avatarImage"),
+    creatorId: text("creatorId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("reviewClubs_slug_idx").on(table.slug),
+    index("reviewClubs_creatorId_idx").on(table.creatorId),
+    index("reviewClubs_createdAt_idx").on(table.createdAt),
+  ],
+);
+
+export const reviewClubCovers = pgTable("reviewClubCovers", {
+  clubId: text("clubId")
+    .primaryKey()
+    .references(() => reviewClubs.id, { onDelete: "cascade" }),
+  bytes: bytea("bytes").notNull(),
+  mime: varchar("mime", { length: 32 }).notNull(),
+  updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const reviewClubAvatars = pgTable("reviewClubAvatars", {
+  clubId: text("clubId")
+    .primaryKey()
+    .references(() => reviewClubs.id, { onDelete: "cascade" }),
+  bytes: bytea("bytes").notNull(),
+  mime: varchar("mime", { length: 32 }).notNull(),
+  updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const reviewClubFollows = pgTable(
+  "reviewClubFollows",
+  {
+    clubId: text("clubId")
+      .notNull()
+      .references(() => reviewClubs.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: varchar("role", {
+      length: 16,
+      enum: reviewClubFollowRoles,
+    })
+      .notNull()
+      .default("follower"),
+    followedAt: timestamp("followedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.clubId, table.userId] }),
+    index("reviewClubFollows_userId_idx").on(table.userId),
+  ],
+);
+
+export const reviewClubReviews = pgTable(
+  "reviewClubReviews",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    clubId: text("clubId")
+      .notNull()
+      .references(() => reviewClubs.id, { onDelete: "cascade" }),
+    authorId: text("authorId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 160 }).notNull(),
+    content: text("content").notNull(),
+    coverImage: text("coverImage"),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("reviewClubReviews_clubId_createdAt_idx").on(table.clubId, table.createdAt),
+    index("reviewClubReviews_authorId_idx").on(table.authorId),
+  ],
+);
+
+export const reviewClubReviewCovers = pgTable("reviewClubReviewCovers", {
+  reviewId: text("reviewId")
+    .primaryKey()
+    .references(() => reviewClubReviews.id, { onDelete: "cascade" }),
+  bytes: bytea("bytes").notNull(),
+  mime: varchar("mime", { length: 32 }).notNull(),
+  updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const reviewClubReviewLoves = pgTable(
+  "reviewClubReviewLoves",
+  {
+    reviewId: text("reviewId")
+      .notNull()
+      .references(() => reviewClubReviews.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.reviewId, table.userId] }),
+    index("reviewClubReviewLoves_userId_idx").on(table.userId),
+  ],
+);
+
+export const reviewClubComments = pgTable(
+  "reviewClubComments",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    reviewId: text("reviewId")
+      .notNull()
+      .references(() => reviewClubReviews.id, { onDelete: "cascade" }),
+    authorId: text("authorId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    parentId: text("parentId").references((): AnyPgColumn => reviewClubComments.id, {
+      onDelete: "cascade",
+    }),
+    content: text("content").notNull(),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("reviewClubComments_reviewId_createdAt_idx").on(table.reviewId, table.createdAt),
+    index("reviewClubComments_parentId_idx").on(table.parentId),
+    index("reviewClubComments_authorId_idx").on(table.authorId),
+  ],
+);
+
+export const reviewClubCommentLoves = pgTable(
+  "reviewClubCommentLoves",
+  {
+    commentId: text("commentId")
+      .notNull()
+      .references(() => reviewClubComments.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("createdAt", { mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.commentId, table.userId] }),
+    index("reviewClubCommentLoves_userId_idx").on(table.userId),
+  ],
+);

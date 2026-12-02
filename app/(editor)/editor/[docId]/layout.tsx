@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { RememberDashboardSide } from "@/components/dashboard/remember-dashboard-side";
 import { MouseCursorLog } from "@/components/editor/mouse-cursor-log";
 import { SubscriberAccessProvider } from "@/components/subscription/subscriber-access";
 import { getOwnedDocument } from "@/lib/documents/dal";
@@ -30,6 +31,7 @@ export default async function EditorLayout({
 
   return (
     <SubscriberAccessProvider subscriberAuthors={subscriberAuthors}>
+      <RememberDashboardSide />
       <MouseCursorLog />
       {children}
     </SubscriberAccessProvider>

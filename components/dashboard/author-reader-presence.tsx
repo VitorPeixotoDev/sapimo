@@ -131,6 +131,8 @@ function SiteBanner({ site }: { site: AuthorSiteBanner }) {
   return (
     <Link
       href={`${site.href}?origem=perfil`}
+      target="_blank"
+      rel="noopener noreferrer"
       onClick={() => rememberProfilePlace()}
       className="group relative block min-h-56 overflow-hidden rounded-[28px] border border-ink/10 shadow-sm shadow-black/10 md:min-h-72"
     >

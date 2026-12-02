@@ -1,4 +1,5 @@
 import { AuthorPageBuilder } from "@/components/author-site/author-page-builder";
+import { RememberDashboardSide } from "@/components/dashboard/remember-dashboard-side";
 import { getOwnedAuthorSite } from "@/lib/author-site/dal";
 import { listFeaturedReaderComments } from "@/lib/author-site/reader-comments";
 import { requireAuthorWorkspace } from "@/lib/dashboard/viewer";
@@ -17,6 +18,8 @@ export default async function AuthorSitePage() {
   ]);
 
   return (
+    <>
+    <RememberDashboardSide />
     <AuthorPageBuilder
       userId={userId}
       authorName={user.name ?? "Autor"}
@@ -25,5 +28,6 @@ export default async function AuthorSitePage() {
       publishedPage={published?.pageData ?? null}
       comments={comments}
     />
+    </>
   );
 }

@@ -21,6 +21,10 @@ export default async function AuthorShopPage() {
     >
       <div className="px-4 py-6 md:px-0 md:py-0">
         <AuthorShop books={books} />
+        <div
+          aria-hidden
+          className="h-[calc(8.5rem+env(safe-area-inset-bottom))] md:hidden"
+        />
       </div>
     </DashboardShell>
   );

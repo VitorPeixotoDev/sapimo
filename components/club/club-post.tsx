@@ -133,6 +133,7 @@ function BlogPost(props: Omit<PostProps, "layout">) {
         <div className="flex items-center gap-3 px-7 pt-6 sm:px-8">
           <AuthorIdentity
             href={profileHref}
+            authorId={props.authorId}
             name={authorName}
             image={authorImage}
             hint={authorHint}
@@ -342,7 +343,7 @@ function PostBody({
             <Link href={profileHref} onClick={onProfileNavigate} className="min-w-0 flex-1">
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className="truncate text-sm font-medium text-ink">{authorName}</span>
-                <AuthorMark className="text-ink/70" />
+                <AuthorMark userId={authorId} />
               </span>
               {authorHint ? (
                 <span className="mt-0.5 block truncate text-[11px] text-ink/45">{authorHint}</span>
@@ -1042,12 +1043,14 @@ function AuthorLikeBadge() {
 
 function AuthorIdentity({
   href,
+  authorId,
   name,
   image,
   hint,
   onNavigate,
 }: {
   href: string;
+  authorId: string;
   name: string;
   image: string | null;
   hint?: string;
@@ -1064,7 +1067,7 @@ function AuthorIdentity({
       <span className="min-w-0">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-sm font-medium text-ink">{name}</span>
-          <AuthorMark className="text-ink/70" />
+          <AuthorMark userId={authorId} />
         </span>
         {hint ? (
           <span className="mt-0.5 block truncate text-[11px] text-ink/45">{hint}</span>

@@ -7,6 +7,7 @@ import {
   cancelOwnedBetaReaderRequest,
   inviteOwnedBetaReader,
   leaveOwnedBetaReaderInvite,
+  searchOwnedBetaInvitees,
   requestOwnedBetaReader,
   respondOwnedBetaReaderInvite,
   respondOwnedBetaReaderRequest,
@@ -19,6 +20,10 @@ function refreshBeta(authorId: string, readerId: string) {
   revalidatePath(PAINEL_HREF);
   revalidatePath(authorProfileHref(authorId));
   revalidatePath(authorProfileHref(readerId));
+}
+
+export async function searchBetaInvitees(query: string) {
+  return searchOwnedBetaInvitees(query);
 }
 
 export async function inviteBetaReader(readerId: string) {

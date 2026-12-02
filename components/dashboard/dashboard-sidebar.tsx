@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import {
+  BookHeart,
   BookOpen,
   ChevronDown,
   Globe,
@@ -33,6 +34,7 @@ import {
   READER_DIRECTORIES,
   SITE_HREF,
   type DashboardChrome,
+  type ReaderDirectoryId,
 } from "@/lib/dashboard/section";
 import {
   SubscriberPaywallLabel,
@@ -140,6 +142,7 @@ export function DashboardSidebar({
           section === "comunidade" ||
           section === "clubes" ||
           section === "comunidades" ||
+          section === "resenhas" ||
           section === "carrinho") &&
           "max-md:hidden",
       )}
@@ -247,8 +250,7 @@ export function DashboardSidebar({
               {item.id === "biblioteca" ? (
                 <div className="mt-2 flex flex-col gap-2">
                   {READER_DIRECTORIES.map((directory) => {
-                    const DirectoryIcon =
-                      directory.id === "clubes" ? Users : MessageCircle;
+                    const DirectoryIcon = DIRECTORY_ICONS[directory.id];
                     const directoryActive = section === directory.id;
                     return (
                       <Link
@@ -301,6 +303,12 @@ export function DashboardSidebar({
     </aside>
   );
 }
+
+const DIRECTORY_ICONS = {
+  clubes: Users,
+  comunidades: MessageCircle,
+  resenhas: BookHeart,
+} as const satisfies Record<ReaderDirectoryId, LucideIcon>;
 
 function navKey(sections: DashboardNavSections) {
   return `${sections.presenca}:${sections.escrever}:${sections.ler}`;

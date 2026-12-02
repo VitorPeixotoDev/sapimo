@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { LandingPage } from "@/components/landing/landing-page";
-import { dashboardHomeHref } from "@/lib/dashboard/section";
+import {
+  LAST_SIDE_COOKIE,
+  dashboardReturnHref,
+  parseDashboardSide,
+} from "@/lib/dashboard/last-side";
 import { getLiteraryPreferences } from "@/lib/onboarding";
 
 export const metadata: Metadata = {
@@ -21,7 +26,8 @@ export default async function HomePage() {
       redirect("/onboarding");
     }
 
-    redirect(dashboardHomeHref(preferences.primaryRole));
+    const side = parseDashboardSide((await cookies()).get(LAST_SIDE_COOKIE)?.value);
+    redirect(dashboardReturnHref(preferences.primaryRole, side));
   }
 
   return <LandingPage />;
